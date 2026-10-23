@@ -28,7 +28,7 @@ struct CameraScreen: View {
                                 measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
                                 measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
                                 Spacer(minLength: 0)
-                                Text("Tap or drag on the image to measure any point.").font(.subheadline).foregroundStyle(.secondary)
+                                if model.live { Text("Tap or drag on the image to measure any point.").font(.subheadline).foregroundStyle(.secondary) }
                             }.padding(24).frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
                         }
                     }
@@ -128,16 +128,25 @@ struct CameraScreen: View {
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    VStack(spacing: 20) {
-                        Image(systemName: "cable.connector").font(.system(size: 44, weight: .light)).foregroundStyle(accent)
-                        Text("A new way to see").font(.title2.weight(.medium))
-                        Text("Connect your P2 Pro to this iPad.\nYour thermal image will appear here.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("Connect camera", action: model.scan).buttonStyle(.borderedProminent)
-                        Button("Driver settings", action: model.openSettings).font(.subheadline)
-                    }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .blur(radius: model.live ? 0 : 18)
+                        .opacity(model.live ? 1 : 0.45)
+                        .allowsHitTesting(model.live)
+                        .accessibilityHidden(!model.live)
                 }
-            }
+                if !model.live {
+                    VStack(spacing: 14) {
+                        if model.connecting {
+                            ProgressView().controlSize(.large).tint(.white)
+                                .accessibilityIdentifier("cameraConnectingSpinner")
+                            Text(model.image == nil ? "Connecting…" : "Reconnecting…")
+                        } else {
+                            Text("Camera disconnected")
+                            Button("Retry", action: model.scan).buttonStyle(.bordered)
+                        }
+                    }.font(.subheadline).foregroundStyle(.secondary)
+                        .padding(24).accessibilityIdentifier("cameraConnectionStatus")
+                }
+            }.clipShape(RoundedRectangle(cornerRadius: 24))
         }.frame(minHeight: 160)
     }
     private func colorScale(_ picture: ThermalPicture) -> some View {
@@ -152,7 +161,7 @@ struct CameraScreen: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 5) { Circle().fill(color).frame(width: 5, height: 5); Text(title).tracking(1.3) }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(model.temperature(value, unit: false)).font(.system(size: large ? 44 : 27, weight: .light, design: .rounded)).monospacedDigit()
+                Text(model.temperature(model.live ? value : nil, unit: false)).font(.system(size: large ? 44 : 27, weight: .light, design: .rounded)).monospacedDigit()
                 Text(model.unit).font(.subheadline).foregroundStyle(.secondary)
             }.minimumScaleFactor(0.6).lineLimit(1)
         }.accessibilityElement(children: .combine)

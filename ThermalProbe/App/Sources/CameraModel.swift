@@ -10,6 +10,7 @@ import P2CameraKit
     @Published var fallbackImage: UIImage?
     @Published var status = "Connect your P2 Pro"
     @Published var live = false
+    @Published var connecting = false
     @Published var frozen = false
     @Published var frameRate = "Waiting for camera"
     @Published var palette: ThermalPalette = .spectrum { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
@@ -72,17 +73,18 @@ import P2CameraKit
         capture.onStatus = { [weak self] text in Task { @MainActor in
             guard let self, self.active else { return }
             self.status = text
+            if text.contains("permission denied") || text.contains("configuration failed") { self.connecting = false }
             if text.contains("disconnected") || text.contains("No accessible") || text.contains("Waiting") { self.live = false }
         } }
         capture.onThermal = { [weak pipeline] in pipeline?.submit($0) }
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active else { return }
-            self.lastFrame = Date(); self.live = true; self.status = "P2 Pro connected"
+            self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
             if !self.frozen { self.heldOrientation = self.orientation; self.picture = picture; self.fallbackImage = nil }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
-            self.lastFrame = Date(); self.live = true; self.status = "Video only · enable the raw driver for measurements"
+            self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "Video only · enable the raw driver for measurements"
             if !self.frozen { self.heldOrientation = self.orientation; self.picture = nil; self.fallbackImage = image }
         } }
         for name in [NSNotification.Name.AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected, .EAAccessoryDidConnect, .EAAccessoryDidDisconnect] {
@@ -101,7 +103,7 @@ import P2CameraKit
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
                 if !self.demo && Date().timeIntervalSince(self.lastFrame) > 2.5 && self.live {
-                    self.live = false; self.status = "Camera disconnected · waiting for P2 Pro"
+                    self.live = false; self.connecting = true; self.status = "Camera disconnected · waiting for P2 Pro"
                 }
                 self.reconnectIfNeeded()
             }
@@ -113,15 +115,15 @@ import P2CameraKit
         connect(automatic: true)
     }
     func stop() {
-        active = false; live = false; connectionRevision += 1
+        active = false; live = false; connecting = false; connectionRevision += 1
         watchdog?.cancel(); watchdog = nil; capture.stop()
     }
     func scan() { connect(automatic: false) }
     private func connect(automatic: Bool) {
         guard !demo else { loadDemo(); return }
-        lastAttempt = Date(); connectionRevision += 1; live = false
+        lastAttempt = Date(); connectionRevision += 1; live = false; connecting = true
         if !automatic {
-            frozen = false; picture = nil; fallbackImage = nil
+            frozen = false
             lockedScale = nil; updateDisplay()
         }
         measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil

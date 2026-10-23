@@ -1,0 +1,23 @@
+{
+  "environment": "personal-ipad-connection-presentation",
+  "build": 20,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T19:32:26.536193+00:00",
+  "status": "prepared-for-install",
+  "source_tracking": "Source and this record committed and pushed before installation",
+  "purpose": "Blur/dim retained image during disconnection, hide stale measurements, remove empty-state promotional copy and show centered connection/reconnection spinner",
+  "validation": [
+    "Unsigned and signed iPad builds passed",
+    "Existing UI workflow compiled; execution pending"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "3de194299cc354cbb6b38129c98aeeb76404a6d14fc08de2a4a009396dd9fef4",
+    "ThermalProbe.debug.dylib": "8766ecb62f8a2191b906ecdf4f3e9c25d28d90996771982506731918b963af67",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "e7b92743d6360699529f47544c7b6da95f7ed54caccb570008ce13c47cc14e28"
+  },
+  "pending_checks": [
+    "Existing UI workflow",
+    "Physical iPad installation and fresh frames",
+    "Physical disconnect blur and reconnect spinner"
+  ]
+}
