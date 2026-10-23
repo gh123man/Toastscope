@@ -3,14 +3,15 @@
   "build": 22,
   "driver_build": 12,
   "prepared_at": "2026-10-23T20:03:49.210293+00:00",
-  "status": "prepared",
+  "status": "installed-awaiting-unlock",
   "source_tracking": "Source and this record committed and pushed before simulator testing and iPad installation",
   "purpose": "Explain all exposed settings and compensation limits; animate clockwise quarter turns; remove duplicate status pill and camera video processing UI; give Iron a navy/blue cold end and make it the default, followed by Spectrum and the other palettes",
   "validation": [
     "15 Swift tests passed",
     "Unsigned and signed iPad builds passed",
-    "All three simulator UI tests passed before the final Iron-default change",
-    "Final Iron-default simulator test build passed; final workflow and persistence rerun pending"
+    "All three final simulator UI tests passed: camera workflow, Photos save, clockwise quarter-turn sequence, Iron default and order, palette persistence across relaunch, disconnected state and offline help",
+    "Screenshots reviewed for blue Iron cold end, final palette order and readable inline help",
+    "Physical iPad installation succeeded; launch was denied because the iPad is locked"
   ],
   "files_sha256": {
     "ThermalProbe": "d3e98474f91779b2dbc4b519e84207876d6eb53be8428cd14bf35f0d70f11485",
@@ -18,8 +19,9 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "a3be525e00eb587e1038fc05aa3b389f2c0b9e0dc448808c64d93c481bf3d475"
   },
   "pending_checks": [
-    "Simulator camera workflow and offline compensation help",
-    "Physical iPad installation and raw stream verification",
+    "Physical iPad launch and raw stream verification after unlock",
     "User visual confirmation of rotation animation"
-  ]
+  ],
+  "source_commit": "bbf1840",
+  "verified_at": "2026-10-23T20:05:29.897278+00:00"
 }
