@@ -70,6 +70,10 @@ import P2CameraKit
         pipeline.configure(palette: palette, scale: nil)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
+        capture.onLoading = { [weak self] loading in Task { @MainActor in
+            guard let self, self.active else { return }
+            self.connecting = loading
+        } }
         capture.onStatus = { [weak self] text in Task { @MainActor in
             guard let self, self.active else { return }
             self.status = text
@@ -103,7 +107,7 @@ import P2CameraKit
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
                 if !self.demo && Date().timeIntervalSince(self.lastFrame) > 2.5 && self.live {
-                    self.live = false; self.connecting = true; self.status = "Camera disconnected · waiting for P2 Pro"
+                    self.live = false; self.connecting = false; self.status = "Camera disconnected · waiting for P2 Pro"
                 }
                 self.reconnectIfNeeded()
             }
@@ -121,7 +125,7 @@ import P2CameraKit
     func scan() { connect(automatic: false) }
     private func connect(automatic: Bool) {
         guard !demo else { loadDemo(); return }
-        lastAttempt = Date(); connectionRevision += 1; live = false; connecting = true
+        lastAttempt = Date(); connectionRevision += 1; live = false; connecting = false
         if !automatic {
             frozen = false
             lockedScale = nil; updateDisplay()

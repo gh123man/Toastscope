@@ -65,6 +65,18 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved to Photos"].waitForExistence(timeout: 10))
         save("capture-saved-to-photos")
     }
+    func testDisconnectedDoesNotShowSpinnerWhileSearching() {
+        let app = XCUIApplication()
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label == 'Allow' OR label == 'OK'")).firstMatch
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(app.staticTexts["Camera disconnected"].waitForExistence(timeout: 8))
+        // Observe more than one automatic discovery interval with no USB camera.
+        XCTAssertFalse(app.progressIndicators["cameraConnectingSpinner"].waitForExistence(timeout: 7))
+        XCTAssertFalse(app.staticTexts["A new way to see"].exists)
+        save("disconnected-without-spinner")
+    }
     private func save(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)

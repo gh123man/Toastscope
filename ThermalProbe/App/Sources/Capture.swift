@@ -6,6 +6,7 @@ import P2CameraKit
 final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var onLog: ((String) -> Void)?
     var onStatus: ((String) -> Void)?
+    var onLoading: ((Bool) -> Void)?
     var onRate: ((String) -> Void)?
     var onFrame: ((UIImage, String) -> Void)?
     var onThermal: ((ThermalFrame) -> Void)?
@@ -44,12 +45,14 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         }
     }
     func configure() {
+        onLoading?(false)
         rawGeneration += 1
         camera.disconnect(); rawConnected = false; auditStarted = false
         session.stopRunning()
         do { try camera.connect(); rawConnected = true }
         catch { onLog?("Camera library discovery: \(error)") }
         if rawConnected {
+            onLoading?(true)
             frames = 0; rawReads = 0
             rateTime = 0; rateFrames = 0; rateCaptured = 0
             lastRawSequence = 0; sequenceGaps = 0
@@ -76,6 +79,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             onLog?("No external camera advertising 256x384. This result alone does not prove hardware absence or universal impossibility.")
             return
         }
+        onLoading?(true)
         session.stopRunning()
         session.beginConfiguration()
         session.inputs.forEach { session.removeInput($0) }
@@ -115,6 +119,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             onLog?("Capture running=\(session.isRunning)")
         } catch {
             session.commitConfiguration()
+            onLoading?(false)
             onStatus?("Capture configuration failed")
             onLog?("Capture configuration failed: \(error)")
         }
@@ -125,6 +130,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         let sample: CameraFrame?
         do { sample = try camera.readFrame() }
         catch {
+            onLoading?(false)
             onLog?("Camera read failed: \(error)"); onStatus?("Camera disconnected or driver unavailable — reconnect and scan")
             rawConnected = false; camera.disconnect(); return
         }
@@ -169,6 +175,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             rateTime = now; rateFrames = frames; rateCaptured = captured
         }
         if now - lastRawFrameTime > 2 && rawReads % 200 == 0 {
+            onLoading?(false)
             onStatus?("Waiting for raw USB frames — reconnect camera if needed")
             onLog?(report ?? "No frame ready")
         }

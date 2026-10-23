@@ -138,7 +138,7 @@ struct CameraScreen: View {
                         if model.connecting {
                             ProgressView().controlSize(.large).tint(.white)
                                 .accessibilityIdentifier("cameraConnectingSpinner")
-                            Text(model.image == nil ? "Connecting…" : "Reconnecting…")
+                            Text("Loading camera…")
                         } else {
                             Text("Camera disconnected")
                             Button("Retry", action: model.scan).buttonStyle(.bordered)
