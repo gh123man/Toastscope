@@ -1,0 +1,17 @@
+{
+  "environment": "personal-iphone-development",
+  "prepared_at": "2026-10-23T15:19:22.415290+00:00",
+  "status": "prepared",
+  "bundle_id": "io.opensnek.ThermalProbe",
+  "version": "0.1.0",
+  "build": "2",
+  "purpose": "Inspect camera child interfaces and sandbox decisions; try private IOUSBHost initializers without seize/reset/vendor commands",
+  "validation": [
+    "Unsigned and development-signed iPhoneOS builds succeeded"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "d8b114da1275dbde389117fc10b95021a03725759527d9c8d9b2d8d0175308ae",
+    "ThermalProbe.debug.dylib": "c517ac9b5509e132c5aa0b88ba48d4255b49faf10c5fca84e5cc1554c7062b0b"
+  },
+  "privacy": "No captures, vendor binaries, device identifiers or signing material included"
+}
