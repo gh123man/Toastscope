@@ -2,19 +2,19 @@
   "environment": "personal-ipad-rich-gallery",
   "build": 25,
   "driver_build": 12,
-  "prepared_at": "2026-10-23T20:38:06.474769+00:00",
+  "prepared_at": "2026-10-23T20:46:02.758098+00:00",
   "status": "prepared",
   "source_tracking": "Source and deployment record committed and pushed before simulator testing and iPad installation",
-  "purpose": "Save rich captures in app; gallery point/area measurements and non-destructive palette, scale and orientation edits; explicit clean/annotated Photos or share exports and portable thermal-capture import/share",
+  "purpose": "Save rich captures in app; gallery point/area measurements and non-destructive palette, scale and orientation edits; explicit clean/annotated Photos or share exports and portable thermal-capture import/share; bottom-right Gallery thumbnail previews the most recently saved capture",
   "validation": [
     "29 Swift tests passed, including capture byte preservation, area statistics, malformed files, atomic non-destructive edits and import copies",
     "Unsigned and signed iPad builds passed",
     "Simulator UI test build passed"
   ],
   "files_sha256": {
-    "ThermalProbe": "f0dcc73fb498e066e86d10a0f6de0584402619b88c32ecdd85903d1563f9b773",
-    "ThermalProbe.debug.dylib": "168cba77f0a51cff528f58410abce85e43514eee3746d76abcc2197c373b0015",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "c928517eefa66939158ac22ca121bc2463ee1be81768446c010e064200e0b4f7"
+    "ThermalProbe": "2496f9d19100ed32f335c728ea12b97cff7160671db04f1272b3614509c4beca",
+    "ThermalProbe.debug.dylib": "f2baf577b5737f2bf2a16f49f15c6858e4a5c3fd0b134b1b86f5d5a800ab3b44",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "9d25f8f4f56fb944e3ba95e892a4db849c4d0f33d1ebd32992ae173b57188f39"
   },
   "pending_checks": [
     "Simulator gallery workflow, editing, persistence and export screenshots",

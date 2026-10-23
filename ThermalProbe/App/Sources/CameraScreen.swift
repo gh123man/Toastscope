@@ -9,6 +9,8 @@ extension Color {
 
 struct CameraScreen: View {
     @ObservedObject var model: CameraModel
+    @ObservedObject private var gallery: CaptureGalleryStore
+    init(model: CameraModel) { self.model = model; self.gallery = model.gallery }
     @State private var controls = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
@@ -59,6 +61,7 @@ struct CameraScreen: View {
             }.padding(geometry.size.width > 700 ? 24 : 14)
         }
         .background(Color(red: 0.035, green: 0.043, blue: 0.058))
+        .task { await gallery.refresh() }
         .fullScreenCover(isPresented: $model.showGallery) { CaptureGalleryScreen(store: model.gallery) }
         .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
         .alert("Camera", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
@@ -87,10 +90,6 @@ struct CameraScreen: View {
                 Text(model.live && !model.demo ? "P2 PRO · " + model.frameRate.components(separatedBy: " • ")[0] : "P2 PRO").font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { model.gallery.path = []; model.showGallery = true } label: {
-                Label("Gallery", systemImage: "square.stack.3d.up").font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 12).frame(height: 44).background(panel, in: Capsule())
-            }.accessibilityIdentifier("openGallery")
             Button(action: model.rotateImage) {
                 Label("Rotate", systemImage: "rotate.right").font(.subheadline.weight(.medium))
                     .padding(.horizontal, 12).frame(height: 44).background(panel, in: Capsule())
@@ -189,23 +188,56 @@ struct CameraScreen: View {
             Label(model.lockedScale == nil ? "Auto scale" : "Scale locked", systemImage: model.lockedScale == nil ? "lock.open" : "lock.fill")
         }.disabled(model.picture == nil).font(.subheadline)
     }
-    private var actionBar: some View {
-        HStack(spacing: 20) {
-            Button(action: model.toggleFreeze) {
-                Label(model.frozen ? "Resume" : "Freeze", systemImage: model.frozen ? "play.fill" : "pause.fill").frame(minWidth: 78, minHeight: 44)
-            }.accessibilityIdentifier("freeze").disabled(model.image == nil).font(.subheadline.weight(.medium))
-            Spacer(minLength: 0)
-            Button(action: model.saveSnapshot) {
-                ZStack {
-                    Circle().stroke(.white.opacity(0.8), lineWidth: 2).frame(width: 64, height: 64)
-                    Circle().fill(accent).frame(width: 52, height: 52)
-                    Image(systemName: "camera.fill").font(.title3).foregroundStyle(.black)
-                }
-            }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1).accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
-            Spacer(minLength: 0)
-            scaleButton.frame(minWidth: 100, minHeight: 44)
-        }.padding(.horizontal, 12)
+    private var freezeButton: some View {
+        Button(action: model.toggleFreeze) {
+            Label(model.frozen ? "Resume" : "Freeze", systemImage: model.frozen ? "play.fill" : "pause.fill")
+                .frame(minWidth: 78, minHeight: 36)
+        }.accessibilityIdentifier("freeze").disabled(model.image == nil).font(.subheadline.weight(.medium))
     }
+    private var galleryButton: some View {
+        Button { gallery.path = []; model.showGallery = true } label: {
+            VStack(spacing: 4) {
+                ZStack(alignment: .bottomTrailing) {
+                    Group {
+                        if let image = gallery.latestThumbnail {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else {
+                            RoundedRectangle(cornerRadius: 10).fill(panel)
+                                .overlay(Image(systemName: "photo.on.rectangle.angled").font(.title3).foregroundStyle(.secondary))
+                        }
+                    }.frame(width: 62, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
+                    Image(systemName: "square.stack.fill").font(.system(size: 10, weight: .semibold))
+                        .padding(4).background(.black.opacity(0.7), in: Circle()).padding(3)
+                }.overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
+                Text("Gallery").font(.caption2.weight(.medium))
+            }
+        }.buttonStyle(.plain).accessibilityIdentifier("openGallery")
+            .accessibilityLabel(gallery.items.isEmpty ? "Gallery. No captures yet" : "Gallery. Most recent capture")
+    }
+    private var actionBar: some View {
+        GeometryReader { geo in
+            ZStack {
+                HStack {
+                    if geo.size.width > 600 {
+                        HStack(spacing: 16) { freezeButton; scaleButton.frame(minHeight: 44) }
+                    } else {
+                        VStack(spacing: 0) { freezeButton; scaleButton.frame(minHeight: 32) }
+                    }
+                    Spacer()
+                    galleryButton
+                }
+                Button(action: model.saveSnapshot) {
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.8), lineWidth: 2).frame(width: 64, height: 64)
+                        Circle().fill(accent).frame(width: 52, height: 52)
+                        Image(systemName: "camera.fill").font(.title3).foregroundStyle(.black)
+                    }
+                }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1)
+                    .accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(height: 76).padding(.horizontal, 12)
+    }
+
 }
 
 struct SnapshotCard: View {

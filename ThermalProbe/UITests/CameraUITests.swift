@@ -66,6 +66,9 @@ final class CameraUITests: XCTestCase {
         save("portrait-live")
         app.buttons["saveCapture"].tap()
         XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["openGallery"].label, "Gallery. Most recent capture")
+        XCTAssertGreaterThan(app.buttons["openGallery"].frame.midX, app.buttons["saveCapture"].frame.midX)
+        XCTAssertEqual(app.buttons["openGallery"].frame.midY, app.buttons["saveCapture"].frame.midY, accuracy: 12)
         save("capture-saved-to-gallery")
         app.terminate()
         app.launchArguments = ["--demo"]
@@ -93,7 +96,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertNotEqual(image.label, before)
         let measured = image.label
         app.buttons["capturePalette"].tap()
-        app.buttons["Spectrum"].tap()
+        app.collectionViews.buttons["Spectrum"].tap()
         XCTAssertEqual(image.label, measured)
         XCTAssertEqual(image.value as? String, "Palette Spectrum")
         app.buttons["Area"].tap()
@@ -182,7 +185,12 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(guide.exists)
         guide.tap()
         let explanation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Match the material rather than'")).firstMatch
-        XCTAssertTrue(explanation.waitForExistence(timeout: 3))
+        for _ in 0..<8 {
+            if explanation.exists { break }
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+        }
+        XCTAssertTrue(explanation.exists)
         save("temperature-compensation-help")
         XCTAssertFalse(app.staticTexts["Camera video processing"].exists)
     }

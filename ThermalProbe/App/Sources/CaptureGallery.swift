@@ -11,6 +11,7 @@ extension UTType {
 @MainActor final class CaptureGalleryStore: ObservableObject {
     let repository = CaptureRepository(directory: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalCaptures", isDirectory: true))
     @Published var items: [CaptureSummary] = []
+    @Published private(set) var latestThumbnail: UIImage?
     @Published var path: [UUID] = []
     @Published var loading = false
     @Published var message: String?
@@ -18,6 +19,7 @@ extension UTType {
         loading = true; defer { loading = false }
         do {
             let result = try await repository.list(); items = result.items
+            latestThumbnail = result.items.first.flatMap { CaptureImageExporter.thumbnail($0.previewPNG) }
             message = result.unreadable == 0 ? nil : "\(result.unreadable) capture file(s) could not be read. Their original files have been kept."
         } catch { message = "Could not load the gallery: \(error.localizedDescription)" }
     }
@@ -212,6 +214,7 @@ private struct CaptureShareSheet: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.view.accessibilityIdentifier = "captureShareSheet"
+        controller.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
         return controller
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

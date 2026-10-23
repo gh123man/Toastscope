@@ -260,7 +260,7 @@ import P2CameraKit
     func correctSensor() { perform("Sensor correction complete") { try await $0.calibrateShutter() } }
     func openSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
     private func cameraMetadata() -> [String: String] {
-        var metadata = ["Camera": demo ? "Simulated scene" : "InfiRay P2 Pro", "Encoding": "Packed YUYV 256×384; lower 192 rows are little-endian UInt16 Kelvin × 64", "Timestamp basis": "App frame receipt time; camera UTC timestamp unavailable", "App version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown", "App build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown", "OS": UIDevice.current.systemVersion, "Minimum color span (°C)": String(minimumColorSpan), "Scale smoothing (s)": String(scaleSmoothing)]
+        var metadata = ["Camera": demo ? "Simulated scene" : "InfiRay P2 Pro", "Encoding": "Packed YUYV 256×384; lower 192 rows are little-endian UInt16 Kelvin × 64", "Timestamp basis": "App frame receipt time; camera UTC timestamp unavailable", "App version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown", "App build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown", "OS": UIDevice.current.systemVersion, "Delivery rate": frameRate, "Minimum color span (°C)": String(minimumColorSpan), "Scale smoothing (s)": String(scaleSmoothing)]
         if !demo { metadata["USB vendor/product"] = "0bda:5830" }
         for (key, value) in measurements { metadata["Measurement.\(key) (raw)"] = String(value) }
         for (key, value) in shutter { metadata["Shutter.\(key) (raw)"] = String(value) }

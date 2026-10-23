@@ -79,7 +79,9 @@ public struct ThermalCapture: Codable, Identifiable, Sendable {
     public func encoded() throws -> Data {
         try validate()
         let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
-        return try encoder.encode(self)
+        let data = try encoder.encode(self)
+        guard data.count <= 2_000_000 else { throw CaptureFileError.tooLarge }
+        return data
     }
     public static func decode(_ data: Data) throws -> Self {
         guard data.count <= 2_000_000 else { throw CaptureFileError.tooLarge }
@@ -100,11 +102,12 @@ public enum CaptureFileError: Error, LocalizedError {
 public struct CaptureSummary: Identifiable, Sendable {
     public let id: UUID
     public let capturedAt: Date
+    public let savedAt: Date
     public let previewPNG: Data
     public let demo: Bool
     public let palette: String
     public init(_ capture: ThermalCapture) {
-        id = capture.id; capturedAt = capture.capturedAt; previewPNG = capture.previewPNG
+        id = capture.id; capturedAt = capture.capturedAt; savedAt = capture.savedAt; previewPNG = capture.previewPNG
         demo = capture.demo; palette = capture.presentation.palette
     }
 }
@@ -134,7 +137,7 @@ public actor CaptureRepository {
             guard let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else { unreadable += 1; continue }
             do { items.append(CaptureSummary(try load(id))) } catch { unreadable += 1 }
         }
-        return (items.sorted { $0.capturedAt > $1.capturedAt }, unreadable)
+        return (items.sorted { $0.savedAt > $1.savedAt }, unreadable)
     }
     public func update(_ id: UUID, presentation: CapturePresentation, previewPNG: Data) throws {
         var capture = try load(id)
