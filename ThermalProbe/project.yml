@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 7
+    CURRENT_PROJECT_VERSION: 8
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -80,13 +80,11 @@ targets:
             CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
             CFBundleIdentifierKernel: com.apple.kpi.iokit
             IOClass: IOUserService
-            IOProviderClass: IOUSBHostInterface
+            IOProviderClass: IOUSBHostDevice
             IOUserClass: P2USBDriver
             IOUserServerName: $(PRODUCT_BUNDLE_IDENTIFIER)
             idVendor: 3034
             idProduct: 22576
-            bConfigurationValue: 1
-            bInterfaceNumber: 1
             IOProbeScore: 100000
             UserClientProperties:
               IOClass: IOUserUserClient

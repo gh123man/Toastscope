@@ -203,7 +203,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         } else {
             onStatus?("Raw USB driver connected — capture not yet successful")
         }
-        queue.asyncAfter(deadline: .now() + 0.05) { self.readRawFrame(generation: generation) }
+        queue.asyncAfter(deadline: .now() + (bytes == nil ? 1.0 : 0.05)) { self.readRawFrame(generation: generation) }
     }
     static func matches(_ format: AVCaptureDevice.Format) -> Bool {
         let d = CMVideoFormatDescriptionGetDimensions(format.formatDescription)

@@ -2,6 +2,7 @@
 #include <DriverKit/IOMemoryMap.h>
 #include <DriverKit/IOBufferMemoryDescriptor.h>
 #include <USBDriverKit/IOUSBHostInterface.h>
+#include <USBDriverKit/USBDriverKitDefs.h>
 #include <USBDriverKit/IOUSBHostPipe.h>
 #include <os/log.h>
 #include "P2USBDriver.h"
@@ -12,6 +13,7 @@
 static constexpr uint32_t PacketCapacity = 3072;
 static constexpr uint32_t PacketCount = 800;
 struct P2USBDriver_IVars {
+    IOUSBHostDevice *device;
     IOUSBHostInterface *interface;
     IOUSBHostPipe *pipe;
     IOBufferMemoryDescriptor *control, *data, *frames;
@@ -19,7 +21,7 @@ struct P2USBDriver_IVars {
     UVCAssembler assembler;
     uint32_t status, stage;
     uint64_t sequence;
-    bool opened, stopped;
+    bool opened, deviceOpened, stopped;
 };
 bool P2USBDriver::init() {
     if (!super::init()) return false;
@@ -31,7 +33,7 @@ void P2USBDriver::free() {
     if (ivars) {
         OSSafeReleaseNULL(ivars->pipe); OSSafeReleaseNULL(ivars->control);
         OSSafeReleaseNULL(ivars->data); OSSafeReleaseNULL(ivars->frames);
-        OSSafeReleaseNULL(ivars->interface);
+        OSSafeReleaseNULL(ivars->interface); OSSafeReleaseNULL(ivars->device);
         IODelete(ivars, P2USBDriver_IVars, 1);
     }
     super::free();
@@ -39,16 +41,17 @@ void P2USBDriver::free() {
 kern_return_t IMPL(P2USBDriver, Start) {
     auto result = Start(provider, SUPERDISPATCH);
     if (result) return result;
-    ivars->interface = OSDynamicCast(IOUSBHostInterface, provider);
-    if (!ivars->interface) return kIOReturnBadArgument;
-    ivars->interface->retain();
+    ivars->device = OSDynamicCast(IOUSBHostDevice, provider);
+    if (!ivars->device) return kIOReturnBadArgument;
+    ivars->device->retain();
     ivars->stage = 1;
-    os_log(OS_LOG_DEFAULT, "P2USBDriver started on streaming interface");
+    os_log(OS_LOG_DEFAULT, "P2USBDriver started on camera device");
     return RegisterService();
 }
 kern_return_t IMPL(P2USBDriver, Stop) {
     ivars->stopped = true;
     if (ivars->opened) { ivars->interface->Close(this, 0); ivars->opened = false; }
+    if (ivars->deviceOpened) { ivars->device->Close(this, 0); ivars->deviceOpened = false; }
     return Stop(provider, SUPERDISPATCH);
 }
 kern_return_t IMPL(P2USBDriver, NewUserClient) {
@@ -69,8 +72,34 @@ static kern_return_t allocate(IOUSBHostInterface *interface, uint64_t length,
     return (*buffer)->GetAddressRange(range);
 }
 kern_return_t P2USBDriver::Configure() {
+    // Own the exact camera before the system UVC driver claims its interfaces.
+    ivars->stage = 20;
+    auto result = ivars->device->Open(this, 0, 0);
+    if (result) return result;
+    ivars->deviceOpened = true;
+    ivars->stage = 21;
+    result = ivars->device->SetConfiguration(1, false);
+    if (result) return result;
+    ivars->stage = 22;
+    uintptr_t iterator = 0;
+    result = ivars->device->CreateInterfaceIterator(&iterator);
+    if (result) return result;
+    for (unsigned i = 0; i < 8; ++i) {
+        IOUSBHostInterface *candidate = nullptr;
+        result = ivars->device->CopyInterface(iterator, &candidate);
+        if (result || !candidate) break;
+        const auto *configuration = candidate->CopyConfigurationDescriptor();
+        const auto *descriptor = configuration ? candidate->GetInterfaceDescriptor(configuration) : nullptr;
+        bool matches = descriptor && descriptor->bInterfaceNumber == 1 &&
+            descriptor->bInterfaceClass == 0x0e && descriptor->bInterfaceSubClass == 2;
+        if (configuration) IOUSBHostFreeDescriptor(configuration);
+        if (matches) { ivars->interface = candidate; break; }
+        candidate->release();
+    }
+    ivars->device->DestroyInterfaceIterator(iterator);
+    if (!ivars->interface) return kIOReturnNotFound;
     ivars->stage = 2;
-    auto result = ivars->interface->Open(this, 0, nullptr);
+    result = ivars->interface->Open(this, 0, nullptr);
     if (result) return result;
     ivars->opened = true;
     ivars->stage = 3;
