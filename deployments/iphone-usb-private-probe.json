@@ -1,7 +1,7 @@
 {
   "environment": "personal-iphone-development",
   "prepared_at": "2026-10-23T15:46:21.431033+00:00",
-  "status": "prepared",
+  "status": "installed-and-tested",
   "bundle_id": "io.opensnek.ThermalProbe",
   "version": "0.1.0",
   "build": "3",
@@ -18,5 +18,15 @@
     "build": "2",
     "source_commit": "0229aae",
     "result": "Device and both interfaces reject default and private API opens on iOS 27.0.1; private framework loads"
+  },
+  "installed_source_commit": "f4ba8e7",
+  "tested_at": "2026-10-23T15:49:01.898431+00:00",
+  "result": {
+    "runtime": "iOS 27.0.1 (24A446)",
+    "private_framework_load": "success",
+    "device_and_two_interfaces": "default IOServiceOpen denied (0xe00002e2); private framework initialization fails",
+    "legacy_usb_plugin": "0xe00002be, no interface returned",
+    "sandbox_query": "returns zero for actual USB classes and nonexistent control; not sufficient to identify the enforcing policy",
+    "registry_properties": "device/interface dictionaries expose IOCFPlugInTypes only; framework client dictionaries empty"
   }
 }

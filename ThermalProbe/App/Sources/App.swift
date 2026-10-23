@@ -20,7 +20,7 @@ import ThermalProbeCore
                             Button("Scan / Capture") { model.scan() }.buttonStyle(.borderedProminent)
                             ShareLink("Export report", item: model.reportURL).buttonStyle(.bordered)
                         }
-                        Text("First scan with no camera attached. Then plug the P2 Pro directly into the unlocked phone and scan again. This records the actual OS version, camera discovery, accessory protocols, and USB access results.").font(.callout)
+                        Text("First scan with no camera attached. Then plug the P2 Pro directly into this unlocked iPhone or iPad and scan again. Allow camera access when asked.").font(.callout)
                         Text(model.log).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }.padding()
                 }.navigationTitle("P2 Pro USB Test")
@@ -71,7 +71,11 @@ import ThermalProbeCore
         let accessories = EAAccessoryManager.shared().connectedAccessories
         append("ExternalAccessory count=\(accessories.count)")
         for a in accessories { append("EA name=\(a.name) model=\(a.modelNumber) firmware=\(a.firmwareRevision) protocols=\(a.protocolStrings)") }
-        append(ThermalUSBProbe())
+        if ProcessInfo.processInfo.arguments.contains("--usb-diagnostics") {
+            append(ThermalUSBProbe())
+        } else {
+            append("Using supported camera APIs only. Low-level USB diagnostics are disabled.")
+        }
         status = "Scanning for P2 Pro"
         capture.scan()
     }
@@ -99,6 +103,14 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         for d in all { onLog?("Camera name=\(d.localizedName) type=\(d.deviceType.rawValue) model=\(d.modelID)") }
         let external = all.filter { $0.deviceType == .external }
         onLog?("External camera count=\(external.count)")
+        for device in external {
+            for format in device.formats {
+                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                let subtype = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+                let rates = format.videoSupportedFrameRateRanges.map { "\($0.minFrameRate)-\($0.maxFrameRate)" }.joined(separator: ",")
+                onLog?("External format \(dimensions.width)x\(dimensions.height) subtype=\(String(subtype, radix: 16)) fps=\(rates)")
+            }
+        }
         guard let device = external.first(where: { $0.formats.contains(where: Self.matches) }) else {
             session.stopRunning()
             onStatus?("No accessible P2 Pro camera found")
@@ -118,7 +130,10 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             session.addOutput(output)
             session.sessionPreset = .inputPriority
             try device.lockForConfiguration()
-            device.activeFormat = device.formats.first(where: Self.matches)!
+            let matchingFormats = device.formats.filter(Self.matches)
+            device.activeFormat = matchingFormats.first {
+                CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_422YpCbCr8_yuvs
+            } ?? matchingFormats[0]
             device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 25)
             device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 25)
             device.unlockForConfiguration()
@@ -147,7 +162,8 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         frames += 1
         if frames == 1 || frames % 250 == 0 { onLog?("FRAME \(frames) \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)) pixelFormat=\(String(CVPixelBufferGetPixelFormatType(buffer),radix:16))") }
-        guard Date().timeIntervalSince(lastDisplay) >= 0.1 else { return }
+        let evidenceFrame = frames == 1 || frames % 250 == 0
+        guard evidenceFrame || Date().timeIntervalSince(lastDisplay) >= 0.1 else { return }
         lastDisplay = Date()
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_422YpCbCr8_yuvs, CVPixelBufferGetWidth(buffer) == 256, CVPixelBufferGetHeight(buffer) == 384 else { return }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -156,6 +172,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         let bytes = Data(bytes: base, count: stride * 384)
         guard let frame = try? ThermalFrame(yuyv: bytes, bytesPerRow: stride) else { return }
+        if evidenceFrame {
+            onLog?(String(format: "THERMAL frame=%d stride=%d min=%.3f center=%.3f max=%.3f Celsius", frames, stride, frame.minimum, frame.center, frame.maximum))
+        }
         let span = max(0.5, frame.maximum - frame.minimum)
         var rgba = [UInt8](); rgba.reserveCapacity(256 * 192 * 4)
         for t in frame.celsius {

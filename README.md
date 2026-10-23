@@ -50,7 +50,7 @@ The phone was subsequently connected, explicitly approved for pairing, and confi
 1. Hardware model, runtime OS version, and timestamp.
 2. Camera authorization, built-in and external AVFoundation discovery.
 3. ExternalAccessory devices and protocol strings.
-4. A dynamic IOKit diagnostic matching **only** `0bda:5830`, including matching and user-client-open return codes. It performs no USB transfers or firmware writes, and requests no private entitlements.
+4. A dynamic IOKit diagnostic matching **only** `0bda:5830`, including matching and user-client-open return codes. Build 1 performs no USB transfers. Builds 2–3 additionally inspect this device's children and initialize the private USB host framework, which may read standard descriptors; they send no vendor commands, resets, seize requests, or firmware writes. The normally installed builds request no private entitlements.
 5. If a suitable camera becomes accessible, actual raw-frame capture and decoded temperatures.
 
 Observed results (local evidence: `research/evidence/iphone-direct-camera.txt`):
@@ -65,6 +65,25 @@ Observed results (local evidence: `research/evidence/iphone-direct-camera.txt`):
 This verifies USB enumeration and an actual access denial on the target OS. It establishes failure of the tested standard camera/accessory routes and the default IOKit user-client opening path. It does not prove every undocumented entry point or future exploit impossible. The build uses SDK 26.2; a behavior gated on linking against SDK 27 has not been tested. No raw USB transfers or firmware writes were performed.
 
 The app's lower-level probe is deliberately experimental. Success finding a symbol or opening a user client is not success reading USB endpoints. A rejected default user-client open does not exhaust all undocumented possibilities. No speculative entitlement bypass or jailbreak has been installed.
+
+### Private USB API and entitlement experiments
+
+Development builds 2 and 3 were committed and pushed before wireless installation (`0229aae`, `f4ba8e7`). With the P2 Pro directly attached, fresh scans at 15:40 and 15:46 UTC found:
+
+- `/System/Library/PrivateFrameworks/IOUSBHost.framework/IOUSBHost` **loads successfully on this iPhone**. Lack of public SDK headers does not mean the runtime implementation is absent.
+- The camera's `IOUSBHostDevice` and two `IOUSBHostInterface` nodes are visible. Opening each with `IOServiceOpen(type=0)` returns `0xe00002e2` (not permitted).
+- The actual private `IOUSBHostDevice` initializer fails at `IOServiceOpen`; both private interface initializers fail in superclass initialization. No usable object or stream is returned.
+- The legacy `IOCreatePlugInInterfaceForService` path used by libusb also fails for the device and both interfaces, returning `0xe00002be` (resource shortage) and no plug-in interface. That code alone does not identify its underlying cause.
+- Registry children include `AppleUSBHostFrameworkDeviceClient` and `AppleUSBHostFrameworkInterfaceClient`. Device/interface property reads expose only `IOCFPlugInTypes`; reads of the framework-client property dictionaries return empty dictionaries. Thus these reads do not reveal any entitlement requirement.
+- `sandbox_check` for `iokit-open` returns zero for the actual Apple USB client classes, IOSurface, and a nonexistent control class. This query cannot identify or rule out the policy responsible for the actual open failure; do not treat it as proof USB access is permitted.
+
+A separate copy of build 3 was signed with the existing development identity, preserving its original entitlements and adding `com.apple.security.exception.iokit-user-client-class` for the four actual Apple USB client classes plus `com.apple.system.diagnostics.iokit-properties`. The local signature verified, including generated DER entitlements. The installation attempt was recorded and pushed first (`a40688f`). **The iPhone rejected it with `MIInstallerErrorDomain`, `0xe8008015`: a valid provisioning profile for this executable was not found.** The variant never ran. Raw reports and install diagnostics are retained locally under ignored `research/evidence/`; the deployment records contain only sanitized results and binary hashes.
+
+These experiments locate two concrete barriers: denied kernel user-client access for the normally provisioned app, and installer enforcement against adding the private entitlement claims ourselves. Apple's [published XNU source](https://github.com/apple-oss-distributions/xnu/blob/main/iokit/Kernel/IOUserClient.cpp) contains separate service/driver, entitlement, and mandatory access-control checks; more than one can reject an open. Its current public source is not a byte-for-byte identification of the iOS 27 kernel. The exact rejecting check on this phone remains unconfirmed pending a device system log.
+
+There is a [published working USB-camera implementation on jailbroken iOS 14.2](https://danylokos.github.io/0x05/) using libusb/libuvc and explicit USB client exceptions. This establishes an implementation precedent, not compatibility with this iPhone. [TrollStore's supported versions](https://github.com/opa334/TrollStore) stop at specific older releases including 17.0. [Cyanide](https://github.com/kolbicz/Cyanide) explicitly excludes iPhone 17/A19 and iOS 26.1 or later. [usbliter8](https://github.com/JoshAtticus/usbliter8) targets A12/A13. None of those is a verified route for this iPhone 17 Pro on iOS 27.0.1. This does not prove every unpublished exploit impossible.
+
+For kernel-log collection after a test, connect the unlocked phone to the Mac and run `bash research/tools/collect_iphone_usb_logs.sh` in Terminal. Apple's log collector requires a local administrator password. The script requests only recent probe/USB-related messages and saves the archive in ignored local evidence. A wireless legacy MobileDevice syslog attempt did not discover the device, and an LLDB attempt did not reach an expression-ready attached state; neither yielded a kernel denial trace.
 
 ## Usable fallback and its limits
 
@@ -91,6 +110,8 @@ Other routes:
 | Jailbreak | Not an established route for this target. [Dopamine's published supported versions](https://github.com/opa334/Dopamine) do not include iOS 27. This is not proof that every possible exploit is impossible |
 
 ## Local development
+
+Build 4 is prepared for an iPad test. By default it uses supported AVFoundation/ExternalAccessory discovery and does not run the experimental USB probe. Launch with `--usb-diagnostics` only when that additional diagnostic is needed. It records external-camera formats, prefers native packed YUYV when available, and logs decoded temperature summaries periodically to help verify real frame delivery. iPad hardware testing is pending; a successful build is not evidence of camera compatibility.
 
 Requirements: Xcode, Apple's Python 3, and XcodeGen (`brew bundle`). Descriptor probing additionally uses Homebrew libusb, already installed on this Mac. No third-party Python packages are required for the relay.
 

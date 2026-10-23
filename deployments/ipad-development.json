@@ -1,0 +1,21 @@
+{
+  "environment": "personal-ipad-development",
+  "prepared_at": "2026-10-23T16:28:29.869207+00:00",
+  "status": "prepared",
+  "bundle_id": "io.opensnek.ThermalProbe",
+  "version": "0.1.0",
+  "build": "4",
+  "target_model": "iPad Pro 11-inch (M4)",
+  "target_os": "iPadOS 27.0.1 (24A446)",
+  "purpose": "Test direct P2 Pro capture through supported AVFoundation APIs; experimental USB diagnostics disabled by default",
+  "validation": [
+    "Unsigned iPhoneOS build passed",
+    "Development-signed build passed",
+    "Target iPad included in local provisioning profile"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "0664321ea01a4b8f71f863689a4e825566223fbedaede2a35ddbdfad948f4e22",
+    "ThermalProbe.debug.dylib": "c55920d862d2dfea6d61380791ec6f9fa1782a626c77f904f9e8845eb47472bc"
+  },
+  "privacy": "Device identifiers, provisioning profiles, credentials, and raw captures excluded from Git"
+}

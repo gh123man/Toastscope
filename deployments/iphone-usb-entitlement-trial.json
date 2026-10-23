@@ -1,7 +1,7 @@
 {
   "environment": "personal-iphone-development",
   "prepared_at": "2026-10-23T15:47:30.746188+00:00",
-  "status": "prepared-installation-test",
+  "status": "rejected-by-device-installer",
   "bundle_id": "io.opensnek.ThermalProbe",
   "source_commit": "f4ba8e7",
   "build": "3",
@@ -22,5 +22,12 @@
     "ThermalProbe": "32b6cfc4dfd06a271d2b7a0c31d473bc2ddc6b98a26aa28cffd6029470912f34",
     "ThermalProbe.debug.dylib": "5fab6533f0e8b62a41f7397dbf2e793906968e25a51fa016260ba11c9d9b2e7c"
   },
-  "note": "Phone installation may reject the added entitlements. No jailbreak, kernel patch, or firmware modification."
+  "note": "Phone installation may reject the added entitlements. No jailbreak, kernel patch, or firmware modification.",
+  "tested_at": "2026-10-23T15:49:01.898103+00:00",
+  "result": {
+    "code": "0xe8008015",
+    "domain": "MIInstallerErrorDomain",
+    "reason": "A valid provisioning profile for this executable was not found",
+    "interpretation": "Stock iOS rejected the development-signed variant with additional private USB entitlement claims; it did not run."
+  }
 }
