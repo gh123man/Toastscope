@@ -2,7 +2,7 @@
 
 Investigation date: October 23, 2026. Target: the user's USB-C InfiRay P2 Pro and stock iOS 27, preferably directly connected.
 
-**The camera works, and a Mac-hosted live relay works. Direct USB-C operation on the target iPhone remains unverified.** The inspected official iOS app uses ExternalAccessory, not a bundled generic USB driver. Existing platform evidence strongly disfavors a software-only direct solution on a stock iPhone. This is not a claim of universal impossibility.
+**The camera works, and a Mac-hosted live relay works. Direct USB-C has now been tested on the iPhone 17 Pro running iOS 27.0.1: the camera is visible in the USB registry, but the app's default USB user-client open is denied, and neither AVFoundation nor ExternalAccessory exposes it.** The inspected official iOS app uses ExternalAccessory, not a bundled generic USB driver. Existing platform evidence strongly disfavors a software-only direct solution on a stock iPhone. This is not a claim of universal impossibility.
 
 ## What was actually verified
 
@@ -41,9 +41,9 @@ Apple's published answers say UVC camera support is implemented on supported USB
 - [libusb's own FAQ](https://github.com/libusb/libusb/wiki/FAQ#does-libusb-support-apple-ios-device): does not support iOS.
 - [Community P2 Pro protocol implementation](https://github.com/LeoDJ/P2Pro-Viewer): useful reference for the known frame layout; downloaded for inspection only, not bundled into the app.
 
-## Remaining direct-connection experiment
+## Direct-connection device test and remaining unknowns
 
-The user asked to continue without their phone for now. No new phone test or installation has occurred. The Mac's saved paired-device record is an iPhone 17 Pro; its cached version was 26.5.1 from an old connection, **not a current reading**. The user reports iOS 27. A pre-existing OpenP2Pro log dated June 6, 2026 contains zero external cameras, but does not establish the current OS or physical attachment conditions. It is preserved as historical evidence only.
+The phone was subsequently connected, explicitly approved for pairing, and confirmed live as an iPhone 17 Pro running iOS 27.0.1 (24A446), with Developer Mode enabled. The signed app was installed after source/deployment commit `b6c0b38` was pushed to the user-approved private repository `gh123man/thermal-cam`. Wireless development access was verified (`transportType=localNetwork`), and the report was retrieved with the camera attached directly to the phone. A pre-existing OpenP2Pro log dated June 6, 2026 contains zero external cameras, but does not establish the current OS or physical attachment conditions. It is preserved as historical evidence only.
 
 `ThermalProbe` is a new diagnostic app, separate from the existing `/Users/brian/dev/open-p2-pro` project, which was not modified. It records:
 
@@ -53,13 +53,16 @@ The user asked to continue without their phone for now. No new phone test or ins
 4. A dynamic IOKit diagnostic matching **only** `0bda:5830`, including matching and user-client-open return codes. It performs no USB transfers or firmware writes, and requests no private entitlements.
 5. If a suitable camera becomes accessible, actual raw-frame capture and decoded temperatures.
 
-When the phone is available:
+Observed results (local evidence: `research/evidence/iphone-direct-camera.txt`):
 
-1. Commit and push the deployment source/record before installing, per the user's global deployment instruction. No GitHub repository or deployment was created in this offline investigation.
-2. Generate the project, select the user's signing team, and install on the unlocked phone. The current build is unsigned. Use Xcode compatible with the phone's actual OS; the installed SDK here is 26.2, so any iOS 27 linked-SDK behavior may require a newer Xcode.
-3. Scan with the camera absent, then attach the camera directly and scan again. Keep the phone unlocked and satisfy its normal wired-accessory permission prompt if shown.
-4. Export `ThermalProbe-report.txt`; compare both runs. A known-good UVC webcam and a powered hub are useful controls if absence could be power/cable related.
-5. If external discovery succeeds, require live 256×384 YUYV frames and plausible changing temperatures before calling it working. If only IOKit opens, implement and test actual streaming before drawing a success conclusion. Zero registry matches alone can mean filtering or disconnection, and are not proof of impossibility.
+- 14:28:55 UTC: no camera attached; zero matching USB devices.
+- 14:29:10 and 14:29:41 UTC: one matching P2 Pro visible for each of the `IOUSBHostDevice` and `IOUSBDevice` class queries (these are views of the same camera, not two cameras).
+- Both attached-camera scans: `IOServiceOpen` with user-client type 0 returns `0xe00002e2`, IOKit “not permitted”.
+- Camera permission is granted; AVFoundation lists only the front/back built-in cameras, with external-camera count 0.
+- ExternalAccessory count is 0.
+- The user explicitly confirmed the camera was plugged directly into the iPhone with Thermal Probe open.
+
+This verifies USB enumeration and an actual access denial on the target OS. It establishes failure of the tested standard camera/accessory routes and the default IOKit user-client opening path. It does not prove every undocumented entry point or future exploit impossible. The build uses SDK 26.2; a behavior gated on linking against SDK 27 has not been tested. No raw USB transfers or firmware writes were performed.
 
 The app's lower-level probe is deliberately experimental. Success finding a symbol or opening a user client is not success reading USB endpoints. A rejected default user-client open does not exhaust all undocumented possibilities. No speculative entitlement bypass or jailbreak has been installed.
 
@@ -80,7 +83,7 @@ Other routes:
 
 | Route | Assessment |
 | --- | --- |
-| Same camera, direct iPhone, ordinary sideloaded app | Strong evidence against; exact iOS 27 runtime test remains |
+| Same camera, direct iPhone, ordinary sideloaded app | Tested on iOS 27.0.1: USB enumeration succeeds, default user-client open denied, no UVC/EA stream |
 | Same camera, suitable iPad | Apple supports UVC there; exact P2 raw-format behavior still needs device testing |
 | Same camera, Mac relay → iPhone browser | Mac capture and browser relay verified; target-phone/LAN test remains |
 | Lightning/MFi camera variant + appropriate adapter | Different hardware transport; not a software conversion of this camera |
