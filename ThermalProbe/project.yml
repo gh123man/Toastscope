@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 13
+    CURRENT_PROJECT_VERSION: 14
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -40,7 +40,7 @@ targets:
   ThermalProbe:
     type: application
     platform: iOS
-    sources: [App/Sources, App/Settings.bundle]
+    sources: [App/Sources, App/Settings.bundle, App/Assets.xcassets]
     dependencies:
       - target: ThermalProbeCore
       - target: P2CameraKit
@@ -63,6 +63,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ThermalProbe
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
@@ -114,3 +115,24 @@ targets:
               IOClass: IOUserUserClient
               IOUserClass: P2UserClient
     scheme: {}
+
+  ThermalProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: ThermalProbe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ThermalProbe.UITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ThermalProbe
+
+schemes:
+  ThermalProbeUI:
+    build:
+      targets:
+        ThermalProbe: all
+        ThermalProbeUITests: [test]
+    test:
+      targets: [ThermalProbeUITests]

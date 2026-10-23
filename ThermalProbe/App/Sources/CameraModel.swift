@@ -1,0 +1,209 @@
+import SwiftUI
+import AVFoundation
+import ExternalAccessory
+import ThermalProbeCore
+import P2CameraKit
+
+@MainActor final class CameraModel: ObservableObject {
+    @Published var picture: ThermalPicture?
+    @Published var fallbackImage: UIImage?
+    @Published var status = "Connect your P2 Pro"
+    @Published var live = false
+    @Published var frozen = false
+    @Published var frameRate = "Waiting for camera"
+    @Published var palette: ThermalPalette = .iron { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
+    @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
+    @Published var showExtrema = true
+    @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
+    @Published var lockedScale: ThermalScale?
+    @Published var log = ""
+    @Published var error: String?
+    @Published var notice: String?
+    @Published var busy = false
+    @Published var measurements: [MeasurementParameter: UInt16] = [:]
+    @Published var shutter: [AutoShutterParameter: UInt16] = [:]
+    @Published var images: [ImageParameter: UInt16] = [:]
+    @Published var hardwarePalette: CameraPalette?
+    @Published var shareURL: URL?
+    let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
+    private let capture = Capture()
+    private let pipeline = DisplayPipeline()
+    private var active = false
+    private var observers: [NSObjectProtocol] = []
+    private var displayRevision = 0
+    private var connectionRevision = 0
+    private var lastFrame = Date.distantPast
+    private var watchdog: Task<Void, Never>?
+    private(set) var demo = ProcessInfo.processInfo.arguments.contains("--demo")
+    var image: UIImage? { picture?.image ?? fallbackImage }
+    var canControl: Bool { live && picture != nil && !demo && !busy }
+    var unit: String { fahrenheit ? "°F" : "°C" }
+    func temperature(_ value: Double?, unit: Bool = true) -> String {
+        guard let value else { return "—" }
+        return String(format: "%.1f", fahrenheit ? value * 1.8 + 32 : value) + (unit ? " \(self.unit)" : "")
+    }
+    var spotTemperature: Double? { picture?.frame.celsius[point.index] }
+    init() {
+        palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .iron
+        fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
+        pipeline.configure(palette: palette, scale: nil)
+        capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
+        capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
+        capture.onStatus = { [weak self] text in Task { @MainActor in
+            guard let self, self.active else { return }
+            self.status = text
+            if text.contains("disconnected") || text.contains("No accessible") || text.contains("Waiting") { self.live = false }
+        } }
+        capture.onThermal = { [weak pipeline] in pipeline?.submit($0) }
+        pipeline.output = { [weak self] picture in Task { @MainActor in
+            guard let self, self.active else { return }
+            self.lastFrame = Date(); self.live = true; self.status = "P2 Pro connected"
+            if !self.frozen { self.picture = picture; self.fallbackImage = nil }
+        } }
+        capture.onFrame = { [weak self] image, _ in Task { @MainActor in
+            guard let self, self.active else { return }
+            self.lastFrame = Date(); self.live = true; self.status = "Video only · enable the raw driver for measurements"
+            if !self.frozen { self.picture = nil; self.fallbackImage = image }
+        } }
+        for name in [NSNotification.Name.AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected, .EAAccessoryDidConnect, .EAAccessoryDidDisconnect] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in guard self?.active == true else { return }; self?.scan() }
+            })
+        }
+        EAAccessoryManager.shared().registerForLocalNotifications()
+    }
+    func start() {
+        guard !active else { return }; active = true
+        if demo { loadDemo() } else { scan() }
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                if !self.demo && Date().timeIntervalSince(self.lastFrame) > 2.5 && self.live {
+                    self.live = false; self.status = "Camera stopped sending frames. Reconnect to continue."
+                }
+            }
+        }
+    }
+    func stop() {
+        active = false; live = false; connectionRevision += 1
+        watchdog?.cancel(); watchdog = nil; capture.stop()
+    }
+    func scan() {
+        guard !demo else { loadDemo(); return }
+        connectionRevision += 1; frozen = false; live = false; picture = nil; fallbackImage = nil
+        measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil
+        lockedScale = nil; updateDisplay(); frameRate = "Waiting for camera"
+        append("SCAN camera UI build \(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")")
+        status = "Connecting to P2 Pro…"; capture.scan()
+    }
+    func append(_ text: String) {
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(text)\n"
+        log += line; if log.count > 60000 { log = String(log.suffix(45000)) }
+        if !FileManager.default.fileExists(atPath: reportURL.path) { FileManager.default.createFile(atPath: reportURL.path, contents: nil) }
+        if let handle = try? FileHandle(forWritingTo: reportURL) {
+            defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: Data(line.utf8))
+        }
+    }
+    func toggleFreeze() { frozen.toggle(); displayRevision += 1 }
+    func toggleScale() {
+        lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay()
+    }
+    private func updateDisplay() {
+        pipeline.configure(palette: palette, scale: lockedScale)
+        displayRevision += 1
+        if frozen || demo, let frame = picture?.frame {
+            let revision = displayRevision, palette = palette, scale = lockedScale, capturedAt = picture?.capturedAt ?? Date()
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt) }.value
+                if revision == displayRevision { picture = result }
+            }
+        }
+    }
+    func refreshControls() async {
+        guard canControl else { return }
+        busy = true; defer { busy = false }
+        let revision = connectionRevision
+        var m: [MeasurementParameter: UInt16] = [:], s: [AutoShutterParameter: UInt16] = [:], i: [ImageParameter: UInt16] = [:]
+        for parameter in MeasurementParameter.allCases { m[parameter] = try? await capture.camera.measurement(parameter) }
+        for parameter in [AutoShutterParameter.enabled, .minimumInterval, .maximumInterval] { s[parameter] = try? await capture.camera.autoShutter(parameter) }
+        for parameter in [ImageParameter.temporalNoiseReduction, .spatialNoiseReduction, .detailEnhancement, .brightness, .contrast] { i[parameter] = try? await capture.camera.image(parameter) }
+        let p = try? await capture.camera.palette()
+        guard revision == connectionRevision else { return }
+        measurements = m; shutter = s; images = i; hardwarePalette = p
+        if m.isEmpty { error = "Camera controls could not be read. Check the connection, then try Refresh." }
+        append("UI controls read: measurement=\(m.count) shutter=\(s.count) image=\(i.count) palette=\(p != nil)")
+    }
+    private func perform(_ title: String, operation: @escaping (P2Camera) async throws -> Void) {
+        guard canControl else { return }
+        busy = true; let revision = connectionRevision
+        Task {
+            defer { busy = false }
+            do {
+                try await operation(capture.camera)
+                guard revision == connectionRevision else { return }
+                notice = title; append("UI command success: \(title)")
+            } catch {
+                guard revision == connectionRevision else { return }
+                self.error = "The camera could not apply this change. \(error)"
+                append("UI command failed: \(title): \(error)")
+            }
+        }
+    }
+    func setMeasurement(_ key: MeasurementParameter, value: UInt16) {
+        perform("Measurement setting updated") { [weak self] camera in
+            try await camera.setMeasurement(key, rawValue: value)
+            let actual = try await camera.measurement(key)
+            self?.measurements[key] = actual
+            if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
+        }
+    }
+    func setShutter(_ key: AutoShutterParameter, value: UInt16) {
+        perform("Automatic correction updated") { [weak self] camera in
+            try await camera.setAutoShutter(key, value: value)
+            let actual = try await camera.autoShutter(key); self?.shutter[key] = actual
+            if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
+        }
+    }
+    func setImage(_ key: ImageParameter, value: UInt16) {
+        perform("Camera video setting updated") { [weak self] camera in
+            try await camera.setImage(key, value: value)
+            let actual = try await camera.image(key); self?.images[key] = actual
+            if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
+        }
+    }
+    func setHardwarePalette(_ palette: CameraPalette) {
+        perform("Camera video palette updated") { [weak self] camera in
+            try await camera.setPalette(palette); let actual = try await camera.palette(); self?.hardwarePalette = actual
+            if actual != palette { throw CameraError.invalidArgument("Camera readback differs from requested value") }
+        }
+    }
+    func correctSensor() { perform("Sensor correction complete") { try await $0.calibrateShutter() } }
+    func openSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+    func saveSnapshot() {
+        guard let picture else { return }
+        let renderer = ImageRenderer(content: SnapshotCard(picture: picture, palette: palette, point: point, fahrenheit: fahrenheit, demo: demo).frame(width: 1024))
+        renderer.scale = 1
+        guard let data = renderer.uiImage?.pngData() else { error = "Could not create the image."; return }
+        do {
+            let directory = reportURL.deletingLastPathComponent().appendingPathComponent("Captures", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
+            let url = directory.appendingPathComponent("Thermal-\(formatter.string(from: Date())).png")
+            try data.write(to: url, options: .atomic)
+            shareURL = url; notice = "Capture saved to Files · Thermal Probe · Captures"
+            append("Snapshot saved with palette and temperature annotation")
+        } catch { self.error = "Could not save the capture: \(error.localizedDescription)" }
+    }
+    private func loadDemo() {
+        var data = Data(repeating: 0, count: 196608)
+        for y in 0..<192 { for x in 0..<256 {
+            let dx = Double(x)-128, dy = Double(y)-98
+            let heat = 16 * exp(-(dx*dx/2000 + dy*dy/3000)) + 6 * exp(-(pow(Double(x)-70,2)/400 + pow(Double(y)-110,2)/1200))
+            let value = UInt16((273.15 + 19 + heat + Double(y)/150) * 64), offset = 98304 + (y*256+x)*2
+            data[offset] = UInt8(value & 255); data[offset+1] = UInt8(value >> 8)
+        } }
+        if let frame = try? ThermalFrame(yuyv: data) { pipeline.submit(frame) }
+        status = "Demo · simulated data"; frameRate = "DEMO · 256 × 192"; live = true
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "environment": "personal-ipad-camera-ui-development",
+  "build": "14",
+  "driver_build": "12",
+  "status": "prepared-for-simulator-validation",
+  "purpose": "Camera-first iPad UI with thermal palettes, measurements, freeze, annotated captures and verified camera controls",
+  "validation": ["11 Swift tests passed", "Initial unsigned app build passed; final asset and UI checks pending"],
+  "deployment_sequence": "Source and this record must be pushed before simulator or device installation; update artifact hashes before physical iPad installation",
+  "privacy": "No captures, logs, device identifiers or signing credentials committed",
+  "limits": ["Camera temperature accuracy not independently calibrated", "Simulator demo data is explicitly labeled and is not hardware evidence"]
+}

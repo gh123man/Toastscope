@@ -169,3 +169,7 @@ Requirements: Xcode, Apple's Python 3, and XcodeGen (`brew bundle`). Descriptor 
 ```
 
 `ThermalProbe/project.yml` is the Xcode source of truth. Generated project/build products are ignored. Raw captures, downloaded sources, extracted proprietary app material and local logs remain under gitignored `research/`; they must not be uploaded with source commits. Auth/session tokens are not persisted in the repository. `research/tools/inspect_vendor.sh` reproduces the metadata inspection using the user's installed app.
+
+## iPad camera interface
+
+The new camera interface adds six display palettes, a draggable temperature spot, hot/cold markers, a lockable temperature scale, freeze/resume, annotated PNG captures and readback-checked camera controls. See [the iPad app guide](docs/IPAD_APP.md). The raw capture driver remains unchanged at build 12.
