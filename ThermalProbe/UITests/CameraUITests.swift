@@ -119,9 +119,11 @@ final class CameraUITests: XCTestCase {
         let guide = app.buttons["Understanding temperature compensation"]
         let form = app.collectionViews.firstMatch
         XCTAssertTrue(form.exists)
-        for _ in 0..<6 {
+        for _ in 0..<16 {
             if guide.exists { break }
-            form.swipeUp()
+            // Small drags avoid flinging past a lazily created row in the long form.
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
         }
         XCTAssertTrue(guide.exists)
         guide.tap()
