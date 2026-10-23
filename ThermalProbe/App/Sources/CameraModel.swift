@@ -20,6 +20,7 @@ import P2CameraKit
     @Published var error: String?
     @Published var notice: String?
     @Published var busy = false
+    @Published var settingsAuditRunning = ProcessInfo.processInfo.arguments.contains("--settings-audit")
     @Published var measurements: [MeasurementParameter: UInt16] = [:]
     @Published var shutter: [AutoShutterParameter: UInt16] = [:]
     @Published var images: [ImageParameter: UInt16] = [:]
@@ -36,7 +37,7 @@ import P2CameraKit
     private var watchdog: Task<Void, Never>?
     private(set) var demo = ProcessInfo.processInfo.arguments.contains("--demo")
     var image: UIImage? { picture?.image ?? fallbackImage }
-    var canControl: Bool { live && picture != nil && !demo && !busy }
+    var canControl: Bool { live && picture != nil && !demo && !busy && !settingsAuditRunning }
     var unit: String { fahrenheit ? "°F" : "°C" }
     func temperature(_ value: Double?, unit: Bool = true) -> String {
         guard let value else { return "—" }
@@ -74,6 +75,7 @@ import P2CameraKit
     }
     func start() {
         guard !active else { return }; active = true
+        if settingsAuditRunning { UIApplication.shared.isIdleTimerDisabled = true }
         if demo { loadDemo() } else { scan() }
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
@@ -98,6 +100,9 @@ import P2CameraKit
         status = "Connecting to P2 Pro…"; capture.scan()
     }
     func append(_ text: String) {
+        if text.hasPrefix("SETTINGS_AUDIT complete") || text.hasPrefix("SETTINGS_AUDIT aborted") {
+            settingsAuditRunning = false; UIApplication.shared.isIdleTimerDisabled = false
+        }
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(text)\n"
         log += line; if log.count > 60000 { log = String(log.suffix(45000)) }
         if !FileManager.default.fileExists(atPath: reportURL.path) { FileManager.default.createFile(atPath: reportURL.path, contents: nil) }
@@ -136,7 +141,7 @@ import P2CameraKit
     }
     private func perform(_ title: String, operation: @escaping (P2Camera) async throws -> Void) {
         guard canControl else { return }
-        busy = true; let revision = connectionRevision
+        busy = true; error = nil; notice = nil; let revision = connectionRevision
         Task {
             defer { busy = false }
             do {
@@ -151,7 +156,7 @@ import P2CameraKit
         }
     }
     func setMeasurement(_ key: MeasurementParameter, value: UInt16) {
-        perform("Measurement setting updated") { [weak self] camera in
+        perform("Measurement \(key) = \(value)") { [weak self] camera in
             try await camera.setMeasurement(key, rawValue: value)
             let actual = try await camera.measurement(key)
             self?.measurements[key] = actual
@@ -159,21 +164,21 @@ import P2CameraKit
         }
     }
     func setShutter(_ key: AutoShutterParameter, value: UInt16) {
-        perform("Automatic correction updated") { [weak self] camera in
+        perform("Shutter \(key) = \(value)") { [weak self] camera in
             try await camera.setAutoShutter(key, value: value)
             let actual = try await camera.autoShutter(key); self?.shutter[key] = actual
             if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
         }
     }
     func setImage(_ key: ImageParameter, value: UInt16) {
-        perform("Camera video setting updated") { [weak self] camera in
+        perform("Video \(key) = \(value)") { [weak self] camera in
             try await camera.setImage(key, value: value)
             let actual = try await camera.image(key); self?.images[key] = actual
             if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
         }
     }
     func setHardwarePalette(_ palette: CameraPalette) {
-        perform("Camera video palette updated") { [weak self] camera in
+        perform("Video palette = \(palette)") { [weak self] camera in
             try await camera.setPalette(palette); let actual = try await camera.palette(); self?.hardwarePalette = actual
             if actual != palette { throw CameraError.invalidArgument("Camera readback differs from requested value") }
         }

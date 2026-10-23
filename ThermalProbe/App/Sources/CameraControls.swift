@@ -8,6 +8,7 @@ struct CameraControls: View {
     var body: some View {
         NavigationStack {
             Form {
+                if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
                     Toggle("Hot and cold markers", isOn: $model.showExtrema)

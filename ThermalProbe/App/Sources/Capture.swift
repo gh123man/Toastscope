@@ -17,6 +17,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     let camera = P2Camera()
     var rawConnected = false
     var auditStarted = false
+    var settingsAuditConsumed = false
     var nucTestConsumed = false
     var rawGeneration = 0
     var rawReads = 0
@@ -131,6 +132,10 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             lastRawSequence = sequence
             lastRawFrameTime = now
             frames += 1
+            if !settingsAuditConsumed && sample?.hasValidRadiometry == true && ProcessInfo.processInfo.arguments.contains("--settings-audit") {
+                settingsAuditConsumed = true
+                Task { await CameraSettingsAudit.run(camera: camera, log: { [weak self] in self?.onLog?($0) }) }
+            }
             if !auditStarted && ProcessInfo.processInfo.arguments.contains("--camera-command-audit") {
                 auditStarted = true
                 let testNUC = !nucTestConsumed && ProcessInfo.processInfo.arguments.contains("--camera-nuc-test")

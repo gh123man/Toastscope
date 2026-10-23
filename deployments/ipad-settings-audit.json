@@ -1,0 +1,19 @@
+{
+  "environment": "personal-ipad-settings-audit",
+  "build": 15,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T18:41:16.163077+00:00",
+  "status": "prepared",
+  "purpose": "User-requested enumeration of settings with changed values and readback, followed by restoration",
+  "audit": "Explicit --settings-audit launch flag; journal originals before writes; restore and read back each property; abort on failed restoration; UI controls disabled during audit",
+  "scope": "Enumerate all library setting getters; all integer image ranges; exposed measurement and interval ranges; changed-value spot checks for other fields. No firmware or factory-calibration writes; no explicit NUC action.",
+  "validation": [
+    "Unsigned app build passed",
+    "Signed app build passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "b296c1575172832c7cdcb864afba5414074b630b7371c4de3e6b793d58b8e516",
+    "ThermalProbe.debug.dylib": "85a38eb63f918d98406b3995e59dd3289502864dda20a5f67b15bbd7cb08e3e2",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "e8b998c87d1ab133ba8203b575ba9aa90d37911b028c9f07edde576e9bc5519e"
+  }
+}
