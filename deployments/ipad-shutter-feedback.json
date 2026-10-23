@@ -3,11 +3,14 @@
   "build": 26,
   "driver_build": 12,
   "prepared_at": "2026-10-23T20:56:27.928890+00:00",
-  "status": "prepared",
+  "status": "validated-ready-for-ipad",
   "purpose": "Remove capture status row; overlay a short shutter flash on capture press and pop the gallery thumbnail only after a successful save; respect Reduce Motion and preserve layout",
   "validation": [
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed"
+    "Simulator UI test build passed",
+    "Camera layout and full gallery workflow UI tests passed on an isolated iPad simulator",
+    "Capture controls retain their vertical position before and after saving; no saved-status row appears",
+    "Shared-simulator attempt was invalidated by a concurrent worktree replacing its test runner; isolated rerun passed"
   ],
   "files_sha256": {
     "ThermalProbe": "0cb67121000ac8083340d78b14666c29b46bf1b7d58b62459a9438d503f0b315",
@@ -15,7 +18,7 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "8fc3f4002a7b4fcbe7ed794cc42dff63f06420138cfd64bd960d997a21aeb5c5"
   },
   "pending_checks": [
-    "Camera and gallery simulator workflows with stable shutter position before and after capture",
     "Physical iPad installation and launch"
-  ]
+  ],
+  "source_commit": "f47cf32"
 }
