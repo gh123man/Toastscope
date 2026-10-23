@@ -3,14 +3,15 @@
   "build": 17,
   "driver_build": 12,
   "prepared_at": "2026-10-23T19:08:47.701988+00:00",
-  "status": "prepared-for-simulator-validation-and-ipad-install",
+  "status": "installed-and-live-capture-verified",
   "source_tracking": "Deployment commit contains this record and the source; push before installing",
   "purpose": "Orientation-aware thermal image and touches; inline settings; automatic reconnect; Photos saving; single scale control; Spectrum default; labeled stable extrema",
   "validation": [
     "15 Swift tests passed",
     "Unsigned and signed iPad builds passed",
     "Simulator workflow passed: inline settings, touch mapping, freeze, marker labels, one scale button, actual PhotoKit save",
-    "Portrait and landscape screenshots reviewed; moved frozen/disconnected status outside image to avoid covering measurements"
+    "Portrait and landscape screenshots reviewed; moved frozen/disconnected status outside image to avoid covering measurements",
+    "Final simulator UI test passed, including one-time Spectrum-default migration and PhotoKit save; final screenshots reviewed"
   ],
   "files_sha256": {
     "ThermalProbe": "a69c095c6a08958ed41180d50abdfd905af11d42d073017bdb60ac5199d53e4e",
@@ -18,8 +19,35 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "d65fbfd3040e61c2447a6840870f8088717ffb0a409508e5df16e814a005e474"
   },
   "pending_checks": [
-    "Final simulator verification after status-label adjustment",
-    "Real iPad live capture",
-    "Physical rotation and unplug/replug behavior"
-  ]
+    "User confirmation of physical orientation in both landscape directions",
+    "Full unplug/replug cycle after an established stream"
+  ],
+  "source_commit": "fadde0b",
+  "verified_at": "2026-10-23T19:11:33.942025+00:00",
+  "device_validation": {
+    "mode": "normal; no audit flags",
+    "automatic_discovery": "No camera initially; AUTO CONNECT acquired raw USB and started frames without a manual scan",
+    "live_frame_rate_windows": [
+      24.992,
+      25.018,
+      24.998,
+      24.98,
+      25.0,
+      25.022,
+      25.0,
+      24.979,
+      24.997,
+      25.021,
+      24.984,
+      24.995,
+      24.999
+    ],
+    "packet_errors": 0,
+    "malformed_packets": 0,
+    "transfer_errors": 0,
+    "queue_drops": 0,
+    "delivered_sequence_gaps": 0,
+    "last_observed_sequence": 1633,
+    "photos_save": "PhotoKit confirmed successful save of annotated image on the physical iPad"
+  }
 }
