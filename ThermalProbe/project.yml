@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 16
+    CURRENT_PROJECT_VERSION: 17
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -55,6 +55,7 @@ targets:
         CFBundleDisplayName: Thermal Probe
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
+        NSPhotoLibraryAddUsageDescription: Save your thermal captures to your photo library.
         NSCameraUsageDescription: Read thermal frames from your connected P2 Pro.
         UISupportedExternalAccessoryProtocols: [com.xinfrared.pios1]
         UIFileSharingEnabled: true

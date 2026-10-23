@@ -3,36 +3,54 @@ import XCTest
 final class CameraUITests: XCTestCase {
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-palette", "Iron", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "-palette", "Spectrum", "-fahrenheit", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["DEMO"].waitForExistence(timeout: 10))
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
         XCTAssertTrue(thermal.exists)
-        save("landscape-live")
+        XCTAssertTrue(app.buttons["Spectrum"].isSelected)
+        XCTAssertEqual(app.buttons.matching(identifier: "Auto scale").count, 1)
+        XCTAssertTrue(app.staticTexts["hotMarkerTemperature"].exists)
+        XCTAssertTrue(app.staticTexts["coldMarkerTemperature"].exists)
+        XCTAssertLessThan(thermal.frame.width, thermal.frame.height)
+        save("landscape-live-spectrum")
         app.buttons["freeze"].tap()
         XCTAssertEqual(app.buttons["freeze"].label, "Resume")
         let previousTemperature = thermal.label
         thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
         XCTAssertNotEqual(thermal.label, previousTemperature)
         app.buttons["Arctic"].tap()
-        app.buttons["Auto scale"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Scale locked"].firstMatch.exists)
-        save("landscape-frozen-arctic")
+        app.buttons["Auto scale"].tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "Scale locked").count, 1)
         app.buttons["Camera controls and settings"].tap()
-        XCTAssertTrue(app.navigationBars["Camera controls"].waitForExistence(timeout: 3))
-        save("controls")
+        XCTAssertTrue(app.buttons["Close camera controls"].waitForExistence(timeout: 3))
+        let controls = app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch
+        XCTAssertGreaterThanOrEqual(controls.frame.minX, thermal.frame.maxX)
+        XCTAssertTrue(thermal.isHittable)
+        save("landscape-inline-controls")
         app.buttons["temperatureUnit"].tap()
         app.buttons["Fahrenheit · °F"].tap()
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["°F"].firstMatch.exists)
+        XCTAssertTrue(thermal.label.contains("°F"))
         XCUIDevice.shared.orientation = .portrait
         let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.width < app.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 5), .completed)
-        save("portrait")
-        app.buttons["Save and share annotated thermal capture"].tap()
-        XCTAssertTrue(app.cells["Save to Files"].waitForExistence(timeout: 5))
-        save("capture-share")
+        XCTAssertGreaterThanOrEqual(controls.frame.minX, thermal.frame.maxX)
+        // A frozen capture retains its orientation when the iPad moves.
+        XCTAssertLessThan(thermal.frame.width, thermal.frame.height)
+        save("portrait-inline-controls")
+        app.buttons["Close camera controls"].tap()
+        app.buttons["freeze"].tap()
+        let upright = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width > thermal.frame.height }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [upright], timeout: 5), .completed)
+        save("portrait-live")
+        app.buttons["Save thermal capture to Photos"].tap()
+        // Exercise the real add-only permission prompt and PhotoKit save on simulator.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Allow' AND NOT label CONTAINS[c] 'Don'" )).firstMatch
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(app.staticTexts["Saved to Photos"].waitForExistence(timeout: 10))
+        save("capture-saved-to-photos")
     }
     private func save(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

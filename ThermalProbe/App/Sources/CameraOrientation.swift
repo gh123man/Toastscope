@@ -1,0 +1,91 @@
+import SwiftUI
+import ThermalProbeCore
+
+/// Reads the scene orientation, including 180° transitions and window changes.
+/// Face-up/face-down device notifications cannot accidentally rotate the image.
+struct CameraOrientationReader: UIViewControllerRepresentable {
+    let update: (ThermalOrientation) -> Void
+    func makeUIViewController(context: Context) -> Reader { Reader(update: update) }
+    func updateUIViewController(_ controller: Reader, context: Context) { controller.update = update }
+    final class Reader: UIViewController {
+        var update: (ThermalOrientation) -> Void
+        private var last: ThermalOrientation?
+        init(update: @escaping (ThermalOrientation) -> Void) { self.update = update; super.init(nibName: nil, bundle: nil) }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); publish() }
+        override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); publish() }
+        override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+            super.viewWillTransition(to: size, with: coordinator)
+            coordinator.animate(alongsideTransition: { _ in self.publish() }, completion: { _ in self.publish() })
+        }
+        private func publish() {
+            guard let scene = view.window?.windowScene else { return }
+            let value: ThermalOrientation
+            switch scene.interfaceOrientation {
+            case .portrait: value = .upright
+            case .landscapeLeft: value = .clockwise
+            case .portraitUpsideDown: value = .inverted
+            case .landscapeRight: value = .counterclockwise
+            default: return
+            }
+            guard value != last else { return }; last = value
+            DispatchQueue.main.async { self.update(value) }
+        }
+    }
+}
+
+/// Both live view and export use the same rotation and overlay coordinates.
+struct ThermalCanvas: View {
+    let image: UIImage
+    let picture: ThermalPicture?
+    let orientation: ThermalOrientation
+    let point: ThermalPixel
+    let showExtrema: Bool
+    let fahrenheit: Bool
+    let size: CGSize
+    private func position(_ pixel: ThermalPixel) -> CGPoint {
+        let p = orientation.displayPosition(pixel)
+        return CGPoint(x: p.x * size.width, y: p.y * size.height)
+    }
+    private func temperature(_ value: Double) -> String {
+        String(format: "%.1f %@", fahrenheit ? value * 1.8 + 32 : value, fahrenheit ? "°F" : "°C")
+    }
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Image(uiImage: image).resizable().interpolation(.none)
+                .frame(width: orientation.swapsAxes ? size.height : size.width,
+                       height: orientation.swapsAxes ? size.width : size.height)
+                .rotationEffect(.degrees(Double(orientation.rawValue) * 90))
+                .frame(width: size.width, height: size.height)
+            if let picture {
+                if showExtrema {
+                    marker(picture.hot, value: picture.frame.celsius[picture.hot.index], color: .orange, hot: true)
+                    marker(picture.cold, value: picture.frame.celsius[picture.cold.index], color: .cyan, hot: false)
+                }
+                Image(systemName: "scope").font(.system(size: 32, weight: .ultraLight)).foregroundStyle(.white)
+                    .shadow(color: .black, radius: 2).position(position(point))
+                label(temperature(picture.frame.celsius[point.index]), color: .white)
+                    .position(labelPosition(point, dx: 0, dy: -30))
+            }
+        }.frame(width: size.width, height: size.height).allowsHitTesting(false)
+    }
+    private func label(_ value: String, color: Color) -> some View {
+        Text(value).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+            .foregroundStyle(color).padding(.horizontal, 7).padding(.vertical, 4)
+            .background(.black.opacity(0.78), in: Capsule())
+    }
+    private func labelPosition(_ pixel: ThermalPixel, dx: Double, dy: Double) -> CGPoint {
+        let p = position(pixel)
+        return CGPoint(x: max(44, min(size.width-44, p.x + dx)), y: max(14, min(size.height-14, p.y + dy)))
+    }
+    private func marker(_ pixel: ThermalPixel, value: Double, color: Color, hot: Bool) -> some View {
+        let p = position(pixel)
+        return ZStack(alignment: .topLeading) {
+            Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(color)
+                .shadow(color: .black, radius: 2).position(p)
+            label(temperature(value), color: color)
+                .position(labelPosition(pixel, dx: p.x > size.width / 2 ? -46 : 46, dy: hot ? 18 : -18))
+                .accessibilityIdentifier(hot ? "hotMarkerTemperature" : "coldMarkerTemperature")
+        }
+    }
+}

@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import ExternalAccessory
+import Photos
 import ThermalProbeCore
 import P2CameraKit
 
@@ -11,7 +12,7 @@ import P2CameraKit
     @Published var live = false
     @Published var frozen = false
     @Published var frameRate = "Waiting for camera"
-    @Published var palette: ThermalPalette = .iron { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
+    @Published var palette: ThermalPalette = .spectrum { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
@@ -25,7 +26,12 @@ import P2CameraKit
     @Published var shutter: [AutoShutterParameter: UInt16] = [:]
     @Published var images: [ImageParameter: UInt16] = [:]
     @Published var hardwarePalette: CameraPalette?
-    @Published var shareURL: URL?
+    @Published var savingPhoto = false
+    @Published var photoStatus: String?
+    @Published var photoAccessDenied = false
+    @Published var orientation: ThermalOrientation = .upright
+    private var heldOrientation: ThermalOrientation = .upright
+    var displayOrientation: ThermalOrientation { frozen || !live ? heldOrientation : orientation }
     let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
     private let capture = Capture()
     private let pipeline = DisplayPipeline()
@@ -33,6 +39,7 @@ import P2CameraKit
     private var observers: [NSObjectProtocol] = []
     private var displayRevision = 0
     private var connectionRevision = 0
+    private var lastAttempt = Date.distantPast
     private var lastFrame = Date.distantPast
     private var watchdog: Task<Void, Never>?
     private(set) var demo = ProcessInfo.processInfo.arguments.contains("--demo")
@@ -45,7 +52,12 @@ import P2CameraKit
     }
     var spotTemperature: Double? { picture?.frame.celsius[point.index] }
     init() {
-        palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .iron
+        // Apply the requested new default once; subsequent palette choices persist.
+        if !UserDefaults.standard.bool(forKey: "spectrumDefaultApplied") {
+            UserDefaults.standard.set(ThermalPalette.spectrum.rawValue, forKey: "palette")
+            UserDefaults.standard.set(true, forKey: "spectrumDefaultApplied")
+        }
+        palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .spectrum
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         pipeline.configure(palette: palette, scale: nil)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
@@ -59,16 +71,16 @@ import P2CameraKit
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active else { return }
             self.lastFrame = Date(); self.live = true; self.status = "P2 Pro connected"
-            if !self.frozen { self.picture = picture; self.fallbackImage = nil }
+            if !self.frozen { self.heldOrientation = self.orientation; self.picture = picture; self.fallbackImage = nil }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
             self.lastFrame = Date(); self.live = true; self.status = "Video only · enable the raw driver for measurements"
-            if !self.frozen { self.picture = nil; self.fallbackImage = image }
+            if !self.frozen { self.heldOrientation = self.orientation; self.picture = nil; self.fallbackImage = image }
         } }
         for name in [NSNotification.Name.AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected, .EAAccessoryDidConnect, .EAAccessoryDidDisconnect] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in guard self?.active == true else { return }; self?.scan() }
+                Task { @MainActor in self?.reconnectIfNeeded() }
             })
         }
         EAAccessoryManager.shared().registerForLocalNotifications()
@@ -82,22 +94,34 @@ import P2CameraKit
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
                 if !self.demo && Date().timeIntervalSince(self.lastFrame) > 2.5 && self.live {
-                    self.live = false; self.status = "Camera stopped sending frames. Reconnect to continue."
+                    self.live = false; self.status = "Camera disconnected · waiting for P2 Pro"
                 }
+                self.reconnectIfNeeded()
             }
         }
+    }
+    private func reconnectIfNeeded() {
+        guard active, !demo, !live, !busy, !settingsAuditRunning,
+              Date().timeIntervalSince(lastAttempt) >= 3 else { return }
+        connect(automatic: true)
     }
     func stop() {
         active = false; live = false; connectionRevision += 1
         watchdog?.cancel(); watchdog = nil; capture.stop()
     }
-    func scan() {
+    func scan() { connect(automatic: false) }
+    private func connect(automatic: Bool) {
         guard !demo else { loadDemo(); return }
-        connectionRevision += 1; frozen = false; live = false; picture = nil; fallbackImage = nil
+        lastAttempt = Date(); connectionRevision += 1; live = false
+        if !automatic {
+            frozen = false; picture = nil; fallbackImage = nil
+            lockedScale = nil; updateDisplay()
+        }
         measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil
-        lockedScale = nil; updateDisplay(); frameRate = "Waiting for camera"
-        append("SCAN camera UI build \(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")")
-        status = "Connecting to P2 Pro…"; capture.scan()
+        pipeline.resetTracking(); frameRate = "Waiting for camera"
+        append("\(automatic ? "AUTO CONNECT" : "SCAN") camera UI build \(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")")
+        status = picture == nil ? "Waiting for P2 Pro · connect camera anytime" : "Camera disconnected · reconnecting automatically"
+        capture.scan()
     }
     func append(_ text: String) {
         if text.hasPrefix("SETTINGS_AUDIT complete") || text.hasPrefix("SETTINGS_AUDIT aborted") {
@@ -110,7 +134,7 @@ import P2CameraKit
             defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: Data(line.utf8))
         }
     }
-    func toggleFreeze() { frozen.toggle(); displayRevision += 1 }
+    func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); displayRevision += 1 }
     func toggleScale() {
         lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay()
     }
@@ -119,8 +143,9 @@ import P2CameraKit
         displayRevision += 1
         if frozen || demo, let frame = picture?.frame {
             let revision = displayRevision, palette = palette, scale = lockedScale, capturedAt = picture?.capturedAt ?? Date()
+            let extrema = picture.map { (cold: $0.cold, hot: $0.hot) }
             Task {
-                let result = await Task.detached(priority: .userInitiated) { ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt) }.value
+                let result = await Task.detached(priority: .userInitiated) { ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt, extrema: extrema) }.value
                 if revision == displayRevision { picture = result }
             }
         }
@@ -197,19 +222,33 @@ import P2CameraKit
     func correctSensor() { perform("Sensor correction complete") { try await $0.calibrateShutter() } }
     func openSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
     func saveSnapshot() {
-        guard let picture else { return }
-        let renderer = ImageRenderer(content: SnapshotCard(picture: picture, palette: picture.palette, point: point, fahrenheit: fahrenheit, demo: demo).frame(width: 1024))
+        guard let picture, !savingPhoto else { return }
+        // Snapshot the selected frame and all annotations before any permission UI.
+        let renderer = ImageRenderer(content: SnapshotCard(picture: picture, palette: picture.palette, point: point,
+            fahrenheit: fahrenheit, demo: demo, orientation: displayOrientation, showExtrema: showExtrema).frame(width: 1024))
         renderer.scale = 1
         guard let data = renderer.uiImage?.pngData() else { error = "Could not create the image."; return }
-        do {
-            let directory = reportURL.deletingLastPathComponent().appendingPathComponent("Captures", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
-            let url = directory.appendingPathComponent("Thermal-\(formatter.string(from: Date())).png")
-            try data.write(to: url, options: .atomic)
-            shareURL = url; notice = "Capture saved to Files · Thermal Probe · Captures"
-            append("Snapshot saved with palette and temperature annotation")
-        } catch { self.error = "Could not save the capture: \(error.localizedDescription)" }
+        savingPhoto = true; photoStatus = "Saving capture…"; photoAccessDenied = false
+        Task {
+            defer { savingPhoto = false }
+            let authorization = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard authorization == .authorized || authorization == .limited else {
+                photoAccessDenied = true; photoStatus = "Allow adding photos in Settings to save captures."
+                return
+            }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    let options = PHAssetResourceCreationOptions(); options.originalFilename = "Thermal-\(UUID().uuidString).png"
+                    let request = PHAssetCreationRequest.forAsset()
+                    request.creationDate = picture.capturedAt
+                    request.addResource(with: .photo, data: data, options: options)
+                }
+                photoStatus = "Saved to Photos"
+                append("Snapshot saved to system Photos with orientation, palette and temperature annotations")
+            } catch {
+                photoStatus = nil; self.error = "Could not save to Photos: \(error.localizedDescription)"
+            }
+        }
     }
     private func loadDemo() {
         var data = Data(repeating: 0, count: 196608)

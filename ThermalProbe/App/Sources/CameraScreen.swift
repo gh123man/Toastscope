@@ -10,28 +10,31 @@ extension Color {
 struct CameraScreen: View {
     @ObservedObject var model: CameraModel
     @State private var controls = false
-    @State private var sharing = false
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 950 && geometry.size.height > 520
             VStack(spacing: 16) {
                 header
-                if wide {
+                if wide || (controls && geometry.size.width > 700) {
                     HStack(spacing: 20) {
                         viewfinder
-                        VStack(alignment: .leading, spacing: 24) {
-                            Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
-                            measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
-                            Divider()
-                            measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
-                            measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
-                            Spacer(minLength: 0)
-                            Text("Tap or drag on the image to measure any point.").font(.subheadline).foregroundStyle(.secondary)
-                            scaleButton
-                        }.padding(24).frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
+                        if controls {
+                            controlsPanel.frame(width: min(360, geometry.size.width * 0.42))
+                        } else {
+                            VStack(alignment: .leading, spacing: 24) {
+                                Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
+                                measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
+                                Divider()
+                                measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
+                                measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
+                                Spacer(minLength: 0)
+                                Text("Tap or drag on the image to measure any point.").font(.subheadline).foregroundStyle(.secondary)
+                            }.padding(24).frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
+                        }
                     }
                 } else {
                     viewfinder
+                    if controls { controlsPanel.frame(height: min(300, geometry.size.height * 0.35)) }
                     HStack {
                         measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
                         Spacer()
@@ -42,6 +45,13 @@ struct CameraScreen: View {
                 }
                 paletteBar
                 actionBar
+                if let status = model.photoStatus {
+                    HStack {
+                        Label(status, systemImage: model.photoAccessDenied ? "photo.badge.exclamationmark" : "photo")
+                            .accessibilityIdentifier("photoStatus")
+                        if model.photoAccessDenied { Button("Settings", action: model.openSettings) }
+                    }.font(.caption).foregroundStyle(model.photoAccessDenied ? Color.orange : Color.secondary)
+                }
                 HStack(spacing: 8) {
                     Image(systemName: "cable.connector")
                     Text(model.demo ? "Demo · simulated temperatures" : model.status).lineLimit(2)
@@ -51,12 +61,24 @@ struct CameraScreen: View {
             }.padding(geometry.size.width > 700 ? 24 : 14)
         }
         .background(Color(red: 0.035, green: 0.043, blue: 0.058))
-        .sheet(isPresented: $controls) { CameraControls(model: model) }
-        .sheet(isPresented: $sharing) { if let url = model.shareURL { ShareSheet(items: [url]) } }
+        .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
         .alert("Camera", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK", role: .cancel) { model.error = nil }
         } message: { Text(model.error ?? "") }
-        .onChange(of: model.shareURL) { _, url in if url != nil { sharing = true } }
+
+    }
+    private var controlsPanel: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Camera controls").font(.headline)
+                Spacer()
+                Button { controls = false } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
+                    .accessibilityLabel("Close camera controls")
+            }.padding(18)
+            Divider()
+            CameraControls(model: model)
+        }.background(panel, in: RoundedRectangle(cornerRadius: 24))
+            .clipShape(RoundedRectangle(cornerRadius: 24)).accessibilityIdentifier("cameraControlsPanel")
     }
     private var header: some View {
         HStack(spacing: 12) {
@@ -70,7 +92,7 @@ struct CameraScreen: View {
                 Circle().fill(model.frozen ? accent : (model.live ? Color.green : Color.gray)).frame(width: 6, height: 6)
                 Text(model.demo ? "DEMO" : model.frozen ? "FROZEN" : model.live ? "LIVE" : "OFFLINE").font(.caption.weight(.bold)).tracking(1)
             }.padding(.horizontal, 12).padding(.vertical, 9).background(.white.opacity(0.06), in: Capsule())
-            Button { controls = true } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
+            Button { controls.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
                 .accessibilityLabel("Camera controls and settings")
         }
     }
@@ -79,28 +101,29 @@ struct CameraScreen: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 24).fill(.black)
                 if let image = model.image {
-                    let width = min(max(1, geo.size.width - 60), geo.size.height * 4 / 3)
+                    let orientation = model.displayOrientation
+                    let width = min(max(1, geo.size.width - 60), geo.size.height * orientation.aspectRatio)
+                    let height = width / orientation.aspectRatio
                     HStack(spacing: 12) {
                         ZStack(alignment: .topLeading) {
-                            Image(uiImage: image).resizable().interpolation(.none).frame(width: width, height: width * 3/4)
-                            if let picture = model.picture {
-                                measurementOverlay(picture, size: CGSize(width: width, height: width*3/4))
-                            }
+                            ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
+                                point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
+                                size: CGSize(width: width, height: height))
                             if model.frozen || !model.live {
                                 Text(model.frozen ? "FROZEN FRAME" : "LAST FRAME · DISCONNECTED")
                                     .font(.caption2.weight(.bold)).tracking(1).padding(10).background(.black.opacity(0.75), in: Capsule()).padding(12)
                             }
                         }
-                        .frame(width: width, height: width * 3/4)
+                        .frame(width: width, height: height)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                            model.point = ThermalPixel(normalizedX: value.location.x / width, normalizedY: value.location.y / (width * 3/4))
+                            model.point = orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height)
                         })
-                        .accessibilityElement(children: .ignore)
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
-                        if let picture = model.picture { colorScale(picture).frame(width: 36, height: width * 3/4) }
+                        if let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     VStack(spacing: 20) {
@@ -113,26 +136,6 @@ struct CameraScreen: View {
                 }
             }
         }.frame(minHeight: 160)
-    }
-    private func measurementOverlay(_ picture: ThermalPicture, size: CGSize) -> some View {
-        ZStack(alignment: .topLeading) {
-            if model.showExtrema {
-                marker(picture.hot, size: size, color: .orange, symbol: "plus")
-                marker(picture.cold, size: size, color: .cyan, symbol: "plus")
-            }
-            Image(systemName: "scope").font(.system(size: 32, weight: .ultraLight)).foregroundStyle(.white)
-                .shadow(color: .black, radius: 2)
-                .position(x: (Double(model.point.x)+0.5)/256*size.width, y: (Double(model.point.y)+0.5)/192*size.height)
-            Text(model.temperature(model.spotTemperature)).font(.system(.subheadline, design: .rounded).weight(.semibold)).monospacedDigit()
-                .padding(.horizontal, 9).padding(.vertical, 5).background(.black.opacity(0.75), in: Capsule())
-                .position(x: max(54, min(size.width-54, (Double(model.point.x)+0.5)/256*size.width)),
-                          y: max(18, min(size.height-18, (Double(model.point.y)+0.5)/192*size.height - 30)))
-        }.allowsHitTesting(false)
-    }
-    private func marker(_ point: ThermalPixel, size: CGSize, color: Color, symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(color)
-            .shadow(color: .black, radius: 2)
-            .position(x: (Double(point.x)+0.5)/256*size.width, y: (Double(point.y)+0.5)/192*size.height)
     }
     private func colorScale(_ picture: ThermalPicture) -> some View {
         VStack(spacing: 8) {
@@ -183,7 +186,7 @@ struct CameraScreen: View {
                     Circle().fill(accent).frame(width: 52, height: 52)
                     Image(systemName: "camera.fill").font(.title3).foregroundStyle(.black)
                 }
-            }.disabled(model.picture == nil).opacity(model.picture == nil ? 0.35 : 1).accessibilityLabel("Save and share annotated thermal capture")
+            }.disabled(model.picture == nil || model.savingPhoto).opacity(model.picture == nil ? 0.35 : 1).accessibilityLabel("Save thermal capture to Photos")
             Spacer(minLength: 0)
             scaleButton.frame(minWidth: 100, minHeight: 44)
         }.padding(.horizontal, 12)
@@ -196,6 +199,8 @@ struct SnapshotCard: View {
     let point: ThermalPixel
     let fahrenheit: Bool
     let demo: Bool
+    let orientation: ThermalOrientation
+    let showExtrema: Bool
     private func label(_ c: Double) -> String { String(format: "%.1f %@", fahrenheit ? c*1.8+32 : c, fahrenheit ? "°F" : "°C") }
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -203,11 +208,9 @@ struct SnapshotCard: View {
                 Text(demo ? "THERMAL / DEMO" : "THERMAL / P2 PRO").font(.title2.weight(.semibold)).tracking(3)
                 Spacer(); Text(picture.capturedAt, style: .date); Text(picture.capturedAt, style: .time)
             }
-            ZStack(alignment: .topLeading) {
-                Image(uiImage: picture.image).resizable().interpolation(.none).frame(width: 960, height: 720)
-                Image(systemName: "scope").font(.system(size: 36)).shadow(color: .black, radius: 3)
-                    .position(x: (Double(point.x)+0.5)/256*960, y: (Double(point.y)+0.5)/192*720)
-            }.frame(width: 960, height: 720)
+            ThermalCanvas(image: picture.image, picture: picture, orientation: orientation, point: point,
+                showExtrema: showExtrema, fahrenheit: fahrenheit,
+                size: CGSize(width: 960, height: 960 / orientation.aspectRatio))
             HStack {
                 Text("MIN  \(label(picture.frame.minimum))")
                 Spacer(); Text("SPOT  \(label(picture.frame.celsius[point.index]))").foregroundStyle(accent)
@@ -220,9 +223,4 @@ struct SnapshotCard: View {
             Text("Camera-reported temperatures · Absolute accuracy not independently calibrated").font(.caption).foregroundStyle(.gray)
         }.padding(32).background(Color(rgb: 0x10131b)).foregroundStyle(.white).environment(\.colorScheme, .dark)
     }
-}
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

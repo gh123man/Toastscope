@@ -3,10 +3,9 @@ import P2CameraKit
 
 struct CameraControls: View {
     @ObservedObject var model: CameraModel
-    @Environment(\.dismiss) private var dismiss
     @State private var diagnostics = false
     var body: some View {
-        NavigationStack {
+        Group {
             Form {
                 if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
                 Section("Display") {
@@ -78,9 +77,8 @@ struct CameraControls: View {
                     Button("Diagnostics") { diagnostics = true }
                 } header: { Text("Connection") }
             }
-            .navigationTitle("Camera controls").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task { await model.refreshControls() }
+            .scrollContentBackground(.hidden)
+            .task(id: model.live) { if model.live { await model.refreshControls() } }
             .sheet(isPresented: $diagnostics) {
                 NavigationStack {
                     ScrollView { Text(model.log.isEmpty ? "No diagnostic entries yet." : model.log).font(.system(.caption, design: .monospaced)).textSelection(.enabled).padding() }

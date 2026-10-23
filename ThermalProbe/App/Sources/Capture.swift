@@ -9,7 +9,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     var onRate: ((String) -> Void)?
     var onFrame: ((UIImage, String) -> Void)?
     var onThermal: ((ThermalFrame) -> Void)?
-    func stop() { queue.async { self.rawGeneration += 1; self.rawConnected = false; self.camera.disconnect(); self.session.stopRunning() } }
+    func stop() { queue.async { self.scanningEnabled = false; self.scanRevision += 1; self.rawGeneration += 1; self.rawConnected = false; self.camera.disconnect(); self.session.stopRunning() } }
     let queue = DispatchQueue(label: "thermal.capture")
     let session = AVCaptureSession()
     var frames = 0
@@ -27,12 +27,19 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     var lastRawSequence: UInt64 = 0
     var sequenceGaps: UInt64 = 0
     var lastRawFrameTime = 0.0
+    private var scanningEnabled = false
+    private var scanRevision = 0
     func scan() {
-        AVCaptureDevice.requestAccess(for: .video) { allowed in
-            self.queue.async {
+        queue.async {
+            self.scanningEnabled = true; self.scanRevision += 1
+            let revision = self.scanRevision
+            AVCaptureDevice.requestAccess(for: .video) { allowed in
+                self.queue.async {
+                    guard self.scanningEnabled, revision == self.scanRevision else { return }
                 self.onLog?("Camera permission=\(allowed)")
                 guard allowed else { self.onStatus?("Camera permission denied — enable it in Settings"); return }
-                self.configure()
+                    self.configure()
+                }
             }
         }
     }
