@@ -77,7 +77,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
     }
-    func testLowContrastScaleControlsAndFrozenPalette() {
+    func testLowContrastScaleControlsAndFrozenPalette() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--demo-low-contrast", "-fahrenheit", "NO", "-minimumColorSpan", "3", "-scaleSmoothing", "1.2"]
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -95,7 +95,10 @@ final class CameraUITests: XCTestCase {
         save("low-contrast-spectrum-stable-scale")
         app.buttons["Camera controls and settings"].tap()
         app.sliders["Minimum color span"].adjust(toNormalizedSliderPosition: 1)
-        XCTAssertTrue((scale.value as? String ?? "").contains("Span 10.0 °C"))
+        // Slider gestures can finish a step short of their requested normalized endpoint.
+        let selectedSpan = try XCTUnwrap(Double((app.sliders["Minimum color span"].value as? String ?? "").components(separatedBy: " ")[0]))
+        XCTAssertGreaterThanOrEqual(selectedSpan, 9)
+        XCTAssertTrue((scale.value as? String ?? "").contains(String(format: "Span %.1f °C", selectedSpan)))
         XCTAssertEqual(thermal.label, temperature)
         app.buttons["Auto scale"].tap()
         let locked = scale.value as? String
@@ -103,7 +106,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(scale.value as? String, locked)
         app.buttons["temperatureUnit"].tap()
         app.buttons["Fahrenheit · °F"].tap()
-        XCTAssertTrue((scale.value as? String ?? "").contains("Span 18.0 °F"))
+        XCTAssertTrue((scale.value as? String ?? "").contains(String(format: "Span %.1f °F", selectedSpan * 1.8)))
         save("automatic-scale-controls")
     }
     func testSettingsHelpCanBeReadWithoutCamera() {
@@ -114,7 +117,12 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
         let guide = app.buttons["Understanding temperature compensation"]
-        // XCTest scrolls the form row into view before tapping it.
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.exists)
+        for _ in 0..<6 {
+            if guide.exists { break }
+            form.swipeUp()
+        }
         XCTAssertTrue(guide.exists)
         guide.tap()
         let explanation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Match the material rather than'")).firstMatch
