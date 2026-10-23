@@ -56,7 +56,7 @@ Frame analysis is independent of firmware measurement commands: original YUYV pr
 
 ## Hardware validation and supported commands
 
-Build 12 (`486e758`) was tested directly on the user's P2 Pro attached to an M4 iPad Pro running iPadOS 27.0.1. The automatic audit ran only when explicitly launched. Raw capture continued at approximately 25 fps with zero USB packet errors, malformed packets, transfer errors, queue drops or delivered sequence gaps during the recorded test. A short startup burst after an app restart can make one measured window exceed 25 fps while draining buffered frames.
+Build 12 (`486e758`) was tested directly on the user's P2 Pro attached to an M4 iPad Pro running iPadOS 27.0.1. The automatic audit ran only when explicitly launched. The final app build 13 retains driver build 12 and was also verified in normal mode at 24.993–25.019 fps with zero recorded errors or dropped frames over the first 378 frames. Raw capture continued at approximately 25 fps with zero USB packet errors, malformed packets, transfer errors, queue drops or delivered sequence gaps during the recorded test. A short startup burst after an app restart can make one measured window exceed 25 fps while draining buffered frames.
 
 **Changed-value, readback and restore verified:** all ten palette IDs; distance, reflected temperature, atmospheric temperature, emissivity, transmittance and gain. Original measurement values were restored and checked. Palette was restored to its original value after cycling through all supported IDs.
 

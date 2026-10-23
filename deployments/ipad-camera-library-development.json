@@ -1,7 +1,7 @@
 {
   "environment": "personal-ipad-camera-library-development",
   "prepared_at": "2026-10-23T18:10:41.803322+00:00",
-  "status": "prepared-final-library-build",
+  "status": "installed-camera-library-and-command-support-verified",
   "build": "13",
   "driver_build": "12",
   "purpose": "Runtime capability discovery and raw shutter flag semantics; retain hardware-tested driver source/build 12",
@@ -39,5 +39,25 @@
   ],
   "nuc_authorization": "User explicitly approved one manual shutter/NUC test in this chat; separate one-shot launch flag required.",
   "driver_source_commit": "486e758",
-  "source_commit": "a748c1c"
+  "source_commit": "a748c1c",
+  "verified_at": "2026-10-23T18:11:54.822549+00:00",
+  "final_verification": {
+    "app_build": 13,
+    "driver_build": 12,
+    "mode": "normal; no audit, setters or NUC launch flags",
+    "captured_frames_observed": 378,
+    "rate_windows_fps": [
+      25.0,
+      25.019,
+      24.993
+    ],
+    "usb_packet_errors": 0,
+    "malformed_packets": 0,
+    "transfer_errors": 0,
+    "queue_drops": 0,
+    "delivered_sequence_gaps": 0,
+    "temperature_readings": "decoded from original raw frames",
+    "command_results": "docs/camera-command-validation.json",
+    "nuc_test": "one authorized invocation accepted during build 12 audit; not repeated"
+  }
 }
