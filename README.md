@@ -153,7 +153,7 @@ Other routes:
 
 ## Camera library
 
-`P2CameraKit` separates the public Swift camera API, IOKit transport, command codec and USBDriverKit backend from the diagnostic UI. See [the camera API and command inventory](docs/CAMERA_API.md) for capabilities, protocol references, validation and current limits. Camera-command hardware verification is in progress; implemented APIs are not all verified capabilities.
+`P2CameraKit` separates the public Swift camera API, IOKit transport, command codec and USBDriverKit backend from the diagnostic UI. See [the camera API and command inventory](docs/CAMERA_API.md) for capabilities, protocol references, validation and current limits. Build 12 hardware tests verified palette and measurement changes with restoration, shutter/image/overexposure property readbacks, identity and temperature queries, and an explicitly approved runtime NUC command while maintaining 25 fps. Unsupported and untested controls are labeled in the inventory.
 
 ## Local development
 

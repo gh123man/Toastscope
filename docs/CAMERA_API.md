@@ -19,17 +19,17 @@ for try await frame in camera.frames() {
     // frame.raw contains the original 196,608 bytes; no video conversion.
     // Use thermal.celsius, minimum, maximum, center, or frame statistics.
 }
-// Commands can run concurrently with consumption after capture has started:
+// Commands can run concurrently with frame consumption:
 let gain = try await camera.gain()
 try await camera.setPalette(.ironRed)
 camera.disconnect()
 ```
 
-One frame consumer per camera. Stream delivery buffers the newest three frames; consumers can detect gaps using the driver sequence. The driver separately buffers eight frames and counts overflows. Cancel the stream to stop delivery and close the connection with `disconnect()`. The current driver keeps USB capture running while the camera remains attached; disconnecting an app client is not a camera power-off command. Reconnect cancels stale queued library commands through a session generation check. A submitted command completes or times out; Swift task cancellation before submission is honored.
+`connect()` opens the driver and initializes capture; `probeCapabilities()` can then query the command interface. One frame consumer per camera. Stream delivery buffers the newest three frames; consumers can detect gaps using the driver sequence. The driver separately buffers eight frames and counts overflows. Cancel the stream to stop delivery and close the connection with `disconnect()`. The current driver keeps USB capture running while the camera remains attached; disconnecting an app client is not a camera power-off command. Reconnect cancels stale queued library commands through a session generation check. A command already enqueued to the serialized command queue completes or times out; cancellation detected before enqueue is honored.
 
 ## Implemented command inventory
 
-The following list describes implementation, **pending build 11 hardware verification**. Getters and setters are separate operations even when grouped below. All setters validate ranges in the driver, before USB I/O. No generic vendor-command or memory-write escape is exposed.
+The following list describes the implemented protocol surface. Hardware evidence from build 12 is summarized below and recorded in [the validation manifest](camera-command-validation.json). Getters and setters are separate operations even when grouped below. All setters validate ranges in the driver, before USB I/O. No generic vendor-command or memory-write escape is exposed.
 
 | API / function | Wire command | Parameters |
 | --- | --- | --- |
@@ -40,11 +40,11 @@ The following list describes implementation, **pending build 11 hardware verific
 | `autoShutter` / `setAutoShutter` | `8214` / `C214` | Enabled; minimum/maximum interval; temperature threshold; protection enable; manual minimum interval; high/low gain protection thresholds; two startup delays; two gain-change delays |
 | `image` / `setImage` | `8314` / `C314` | Temporal/spatial noise reduction; detail enhancement; brightness; contrast; AGC mode, maximum gain, brightness offset, enable; mirror/flip |
 | `overexposure` / `setOverexposure` | `8414` / `C414` | Protection enable; pixel threshold; pixel-count threshold; close delay |
-| `shutterState` | `830C` | Enabled/open-closed flags |
+| `shutterState` | `830C` | Raw control and position flags; position polarity not independently verified |
 | `setShutterControl` | `410C` | Enable/disable shutter control |
 | `setShutter` | `420C` | Open/close shutter |
 | `calibrateShutter` | `C10D`, parameter 0 | Runtime B/NUC update; no factory OOC write |
-| `shutterReference` | `890C` SDK, `840C` legacy | Raw reference value; no unverified Celsius conversion |
+| `shutterReference` | `840C` P2 default, `890C` SDK variant (rejected by tested firmware) | Raw reference value; no unverified Celsius conversion |
 | `sensorReference` | `8B0D` | Raw sensor reference value |
 | `firmwareMaximum`, `firmwareMinimum` | `8111`, `8211` | Raw firmware temperature words |
 | `firmwareExtrema` | `8311` | Raw extrema/coordinate block |
@@ -53,6 +53,24 @@ The following list describes implementation, **pending build 11 hardware verific
 | `zoom` | `0112`–`0412` | In/out; 1–4 steps; centered or a specified pixel; path 0/1 |
 
 Frame analysis is independent of firmware measurement commands: original YUYV preview bytes, original radiometric data, Kelvin/64 to Celsius decoding, min/max/center, pixel temperature, and line/rectangle min/max/mean and locations. Library coordinates are zero-based; firmware command coordinates are converted to one-based and bounded to 256×192.
+
+## Hardware validation and supported commands
+
+Build 12 (`486e758`) was tested directly on the user's P2 Pro attached to an M4 iPad Pro running iPadOS 27.0.1. The automatic audit ran only when explicitly launched. Raw capture continued at approximately 25 fps with zero USB packet errors, malformed packets, transfer errors, queue drops or delivered sequence gaps during the recorded test. A short startup burst after an app restart can make one measured window exceed 25 fps while draining buffered frames.
+
+**Changed-value, readback and restore verified:** all ten palette IDs; distance, reflected temperature, atmospheric temperature, emissivity, transmittance and gain. Original measurement values were restored and checked. Palette was restored to its original value after cycling through all supported IDs.
+
+**Read and same-value setter/readback verified:** eight automatic shutter parameters (enabled, minimum/maximum interval, temperature threshold, protection enabled, minimum manual interval, high/low gain protection thresholds); all ten image parameters; all four overexposure parameters. These tests establish accepted commands and readback, not every setting's visual or protective effect over its entire range.
+
+**Read transactions verified:** all nine device-info selectors; shutter control/position flags; legacy P2 shutter reference; sensor reference; firmware maximum, minimum, extrema, point, line and rectangle results. Firmware temperature words remain raw because their scale differs from the streamed Kelvin/64 plane. The legacy shutter-reference query returned zero; its physical meaning is not validated. Shutter-position flag polarity is preserved rather than guessed.
+
+**One runtime NUC/B-update command accepted**, after the user's explicit approval. Capture continued afterward. Factory temperature calibration, calibration accuracy and shutter timing were not independently measured.
+
+**Rejected by this firmware:** the four extra automatic shutter delay parameters (first/second startup delay and first/second gain-change delay), and SDK shutter-reference opcode `890C`. These methods return explicit errors. Rejected commands no longer poison subsequent queries: each new transaction writes its header, clearing the previous result. A genuine command timeout instead marks the channel unavailable until reconnect, because the old command's state is uncertain.
+
+**Implemented, not hardware-verified:** shutter-control enable/disable, direct shutter open/close, zoom in/out at center or a chosen point, and palette path 1. Do not present these as verified features. `probeCapabilities()` performs an explicit getter-only scan for the current firmware; a readable getter is not evidence that its setter or physical effect has been verified.
+
+The camera emits an all-`0x8000` radiometric plane during startup. `CameraFrame.hasValidRadiometry` marks this unavailable, and measurement APIs throw `sensorNotReady` instead of reporting 238.85 °C. Raw bytes remain available. This only identifies the observed sentinel, not every possible calibration/motion artifact.
 
 ## Protocol and reliability
 

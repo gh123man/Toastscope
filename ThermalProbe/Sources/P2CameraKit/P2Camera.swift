@@ -9,9 +9,20 @@ public final class P2Camera: @unchecked Sendable {
     private let transport: any CameraTransport
     private let commands=DispatchQueue(label:"p2.camera.commands")
     public init(transport: any CameraTransport = DriverKitCameraTransport()) { self.transport=transport }
-    public func connect() throws { lifecycle.lock(); defer { lifecycle.unlock() }; try transport.connect(); generation &+= 1; primedFrame = try transport.readFrame() }
+    public func connect() throws {
+        lifecycle.lock(); defer { lifecycle.unlock() }
+        generation &+= 1
+        do { try transport.connect(); primedFrame = try transport.readFrame() }
+        catch { primedFrame=nil; transport.disconnect(); throw error }
+    }
     public func disconnect() { lifecycle.lock(); defer { lifecycle.unlock() }; generation &+= 1; primedFrame=nil; transport.disconnect() }
-    public func readFrame() throws -> CameraFrame? { lifecycle.lock(); defer { lifecycle.unlock() }; if let first=primedFrame { primedFrame=nil; return first }; return try transport.readFrame() }
+    public func readFrame() throws -> CameraFrame? { try readFrame(expected:nil) }
+    private func readFrame(expected: UInt64?) throws -> CameraFrame? {
+        lifecycle.lock(); defer { lifecycle.unlock() }
+        if let expected, expected != generation { throw CameraError.disconnected }
+        if let first=primedFrame { primedFrame=nil; return first }
+        return try transport.readFrame()
+    }
     private func currentGeneration() -> UInt64 { lifecycle.lock(); defer { lifecycle.unlock() }; return generation }
     private func sessionCommand(_ expected: UInt64, _ operation: UInt64, _ parameter: UInt64, _ value: UInt64, _ extra: UInt64, _ ticket: UInt64) throws -> CommandReply {
         lifecycle.lock(); defer { lifecycle.unlock() }
@@ -26,8 +37,7 @@ public final class P2Camera: @unchecked Sendable {
             let task=Task.detached { [self] in
                 do {
                     while !Task.isCancelled {
-                        guard currentGeneration() == session else { throw CameraError.disconnected }
-                        if let frame=try readFrame() { continuation.yield(frame) }
+                        if let frame=try readFrame(expected:session) { continuation.yield(frame) }
                         else { try await Task.sleep(nanoseconds:5_000_000) }
                     }
                     continuation.finish()
@@ -79,17 +89,17 @@ public final class P2Camera: @unchecked Sendable {
     public func setAutoShutter(_ parameter: AutoShutterParameter, value: UInt16) async throws { _ = try await execute(7,UInt64(parameter.rawValue),UInt64(value)) }
     public func image(_ parameter: ImageParameter) async throws -> UInt16 { try await word(8,UInt64(parameter.rawValue)) }
     public func setImage(_ parameter: ImageParameter, value: UInt16) async throws { _ = try await execute(9,UInt64(parameter.rawValue),UInt64(value)) }
-    public func shutterState() async throws -> (enabled: Bool, closed: Bool) {
+    public func shutterState() async throws -> ShutterStatus {
         let b=try await execute(10,expected:2)
         guard b[0] <= 1 && b[1] <= 1 else { throw CameraError.malformedResponse }
-        return (b[0] == 1,b[1] == 1)
+        return ShutterStatus(controlFlag:b[0],positionFlag:b[1])
     }
     public func setShutterControl(enabled: Bool) async throws { _ = try await execute(11,enabled ? 1 : 0) }
     public func setShutter(closed: Bool) async throws { _ = try await execute(12,closed ? 1 : 0) }
     /// Runtime non-uniformity/B update; not a factory calibration write.
     public func calibrateShutter() async throws { _ = try await execute(13) }
     /// SDK and older P2 references disagree on this opcode; use the explicit variant.
-    public func shutterReference(sdkVariant: Bool = true) async throws -> UInt16 { try await word(sdkVariant ? 28 : 14) }
+    public func shutterReference(sdkVariant: Bool = false) async throws -> UInt16 { try await word(sdkVariant ? 28 : 14) }
     public func sensorReference() async throws -> UInt16 { try await word(15) }
     /// Experimental firmware measurements use raw units; use CameraFrame for
     /// verified Celsius measurements with known coordinates and frame association.

@@ -1,0 +1,418 @@
+{
+  "source_commit": "486e758",
+  "app_build": 12,
+  "driver_build": 12,
+  "platform": "M4 iPad Pro / iPadOS 27.0.1",
+  "date": "2026-10-23",
+  "interpretation": "PASS means protocol acceptance/readback as labeled, not independent physical accuracy. Setter tests that failed on the initial getter did not issue a setter. Identification results contain byte counts only.",
+  "checks": [
+    {
+      "name": "info.chipID",
+      "result": "OK bytes=8"
+    },
+    {
+      "name": "info.firmwareDate",
+      "result": "OK bytes=8"
+    },
+    {
+      "name": "info.qualification",
+      "result": "OK bytes=8"
+    },
+    {
+      "name": "info.infraredSensor",
+      "result": "OK bytes=26"
+    },
+    {
+      "name": "info.project",
+      "result": "OK bytes=4"
+    },
+    {
+      "name": "info.firmwareVersion",
+      "result": "OK bytes=50"
+    },
+    {
+      "name": "info.partNumber",
+      "result": "OK bytes=48"
+    },
+    {
+      "name": "info.serialNumber",
+      "result": "OK bytes=16"
+    },
+    {
+      "name": "info.sensorID",
+      "result": "OK bytes=4"
+    },
+    {
+      "name": "palette",
+      "result": "OK whiteHot"
+    },
+    {
+      "name": "measurement.distance",
+      "result": "OK raw=32"
+    },
+    {
+      "name": "measurement.reflectedTemperature",
+      "result": "OK raw=300"
+    },
+    {
+      "name": "measurement.atmosphericTemperature",
+      "result": "OK raw=300"
+    },
+    {
+      "name": "measurement.emissivity",
+      "result": "OK raw=128"
+    },
+    {
+      "name": "measurement.transmittance",
+      "result": "OK raw=128"
+    },
+    {
+      "name": "measurement.gain",
+      "result": "OK raw=1"
+    },
+    {
+      "name": "autoShutter.enabled",
+      "result": "OK raw=1"
+    },
+    {
+      "name": "autoShutter.minimumInterval",
+      "result": "OK raw=5"
+    },
+    {
+      "name": "autoShutter.maximumInterval",
+      "result": "OK raw=60"
+    },
+    {
+      "name": "autoShutter.temperatureThreshold",
+      "result": "OK raw=20"
+    },
+    {
+      "name": "autoShutter.protectionEnabled",
+      "result": "OK raw=0"
+    },
+    {
+      "name": "autoShutter.minimumManualInterval",
+      "result": "OK raw=1"
+    },
+    {
+      "name": "autoShutter.highGainProtectionThreshold",
+      "result": "OK raw=100"
+    },
+    {
+      "name": "autoShutter.lowGainProtectionThreshold",
+      "result": "OK raw=50"
+    },
+    {
+      "name": "autoShutter.firstStartupDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "autoShutter.secondStartupDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "autoShutter.firstGainChangeDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "autoShutter.secondGainChangeDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "image.temporalNoiseReduction",
+      "result": "OK raw=2"
+    },
+    {
+      "name": "image.spatialNoiseReduction",
+      "result": "OK raw=3"
+    },
+    {
+      "name": "image.detailEnhancement",
+      "result": "OK raw=2"
+    },
+    {
+      "name": "image.brightness",
+      "result": "OK raw=128"
+    },
+    {
+      "name": "image.contrast",
+      "result": "OK raw=128"
+    },
+    {
+      "name": "image.automaticGainMode",
+      "result": "OK raw=3"
+    },
+    {
+      "name": "image.maximumGain",
+      "result": "OK raw=9"
+    },
+    {
+      "name": "image.brightnessOffset",
+      "result": "OK raw=96"
+    },
+    {
+      "name": "image.automaticGainEnabled",
+      "result": "OK raw=1"
+    },
+    {
+      "name": "image.mirrorFlip",
+      "result": "OK raw=0"
+    },
+    {
+      "name": "overexposure.enabled",
+      "result": "OK raw=0"
+    },
+    {
+      "name": "overexposure.pixelThreshold",
+      "result": "OK raw=0"
+    },
+    {
+      "name": "overexposure.pixelCountThreshold",
+      "result": "OK raw=0"
+    },
+    {
+      "name": "overexposure.closeDelay",
+      "result": "OK raw=0"
+    },
+    {
+      "name": "shutterState",
+      "result": "OK (enabled: true, closed: true)"
+    },
+    {
+      "name": "shutterReferenceSDK",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "shutterReferenceLegacy",
+      "result": "OK 0"
+    },
+    {
+      "name": "sensorReference",
+      "result": "OK 7795"
+    },
+    {
+      "name": "firmwareMaximum",
+      "result": "OK 5047"
+    },
+    {
+      "name": "firmwareMinimum",
+      "result": "OK 4728"
+    },
+    {
+      "name": "firmwareExtrema",
+      "result": "OK 13b61278008200ab00e6007e"
+    },
+    {
+      "name": "firmwarePoint",
+      "result": "OK 4749"
+    },
+    {
+      "name": "firmwareLine",
+      "result": "OK 14"
+    },
+    {
+      "name": "firmwareRectangle",
+      "result": "OK 14"
+    },
+    {
+      "name": "setPalette.whiteHot",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.ironRed",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.rainbow1",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.rainbow2",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.rainbow3",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.redHot",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.hotRed",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.rainbow4",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.rainbow5",
+      "result": "PASS"
+    },
+    {
+      "name": "setPalette.blackHot",
+      "result": "PASS"
+    },
+    {
+      "name": "palette",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setMeasurement.distance",
+      "result": "PASS"
+    },
+    {
+      "name": "measurement.distance",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setMeasurement.reflectedTemperature",
+      "result": "PASS"
+    },
+    {
+      "name": "measurement.reflectedTemperature",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setMeasurement.atmosphericTemperature",
+      "result": "PASS"
+    },
+    {
+      "name": "measurement.atmosphericTemperature",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setMeasurement.emissivity",
+      "result": "PASS"
+    },
+    {
+      "name": "measurement.emissivity",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setMeasurement.transmittance",
+      "result": "PASS"
+    },
+    {
+      "name": "measurement.transmittance",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setMeasurement.gain",
+      "result": "PASS"
+    },
+    {
+      "name": "measurement.gain",
+      "result": "RESTORED"
+    },
+    {
+      "name": "setAutoShutter.enabled",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.minimumInterval",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.maximumInterval",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.temperatureThreshold",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.protectionEnabled",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.minimumManualInterval",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.highGainProtectionThreshold",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.lowGainProtectionThreshold",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setAutoShutter.firstStartupDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "setAutoShutter.secondStartupDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "setAutoShutter.firstGainChangeDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "setAutoShutter.secondGainChangeDelay",
+      "result": "ERROR camera(status: 3758097098, mailbox: 10)"
+    },
+    {
+      "name": "setImage.temporalNoiseReduction",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.spatialNoiseReduction",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.detailEnhancement",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.brightness",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.contrast",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.automaticGainMode",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.maximumGain",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.brightnessOffset",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.automaticGainEnabled",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setImage.mirrorFlip",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setOverexposure.enabled",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setOverexposure.pixelThreshold",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setOverexposure.pixelCountThreshold",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "setOverexposure.closeDelay",
+      "result": "OK PASS same-value readback"
+    },
+    {
+      "name": "calibrateShutter",
+      "result": "OK accepted (explicitly approved single test)"
+    }
+  ]
+}

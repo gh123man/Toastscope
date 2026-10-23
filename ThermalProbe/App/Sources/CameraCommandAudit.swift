@@ -28,7 +28,7 @@ enum CameraCommandAudit {
             catch { log("AUDIT overexposure.\(p) ERROR \(error)") }
         }
         await check("shutterState", log) { String(describing:try await camera.shutterState()) }
-        await check("shutterReferenceSDK", log) { String(try await camera.shutterReference()) }
+        await check("shutterReferenceSDK", log) { String(try await camera.shutterReference(sdkVariant:true)) }
         await check("shutterReferenceLegacy", log) { String(try await camera.shutterReference(sdkVariant:false)) }
         await check("sensorReference", log) { String(try await camera.sensorReference()) }
         await check("firmwareMaximum", log) { String(try await camera.firmwareMaximum()) }
