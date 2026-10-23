@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 8
+    CURRENT_PROJECT_VERSION: 9
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -57,6 +57,7 @@ targets:
       - sdk: USBDriverKit.framework
     settings:
       base:
+        CURRENT_PROJECT_VERSION: 8
         SDKROOT: driverkit
         SUPPORTED_PLATFORMS: driverkit
         DRIVERKIT_DEPLOYMENT_TARGET: "23.0"

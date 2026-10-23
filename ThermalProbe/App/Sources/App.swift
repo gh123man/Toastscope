@@ -12,8 +12,8 @@ import ThermalProbeCore
                     VStack(alignment: .leading, spacing: 16) {
                         Text(model.status).font(.headline)
                         if let image = model.image {
-                            Image(uiImage: image).resizable().interpolation(.none).scaledToFit()
-                            Text(model.temperatures).monospacedDigit()
+                            Text(model.temperatures).font(.title3).monospacedDigit()
+                            Image(uiImage: image).resizable().interpolation(.none).scaledToFit().frame(maxHeight: 500)
                             if !model.temperatures.hasPrefix("Image only") {
                                 Text("Reported temperatures; calibration and camera effects have not been independently validated.").font(.caption).foregroundStyle(.secondary)
                             }
@@ -85,7 +85,7 @@ import ThermalProbeCore
         if ProcessInfo.processInfo.arguments.contains("--usb-diagnostics") {
             append(ThermalUSBProbe())
         } else {
-            append("Using supported camera APIs only. Low-level USB diagnostics are disabled.")
+            append("Supported camera and DriverKit APIs enabled. Experimental USB diagnostics disabled.")
         }
         status = "Scanning for P2 Pro"
         capture.scan()

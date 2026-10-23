@@ -1,10 +1,10 @@
 {
   "environment": "personal-ipad-raw-usb-development",
-  "prepared_at": "2026-10-23T16:55:44.697069+00:00",
-  "status": "prepared",
+  "prepared_at": "2026-10-23T17:00:54.322886+00:00",
+  "status": "prepared-ui-update-raw-driver-verified",
   "bundle_id": "io.opensnek.ThermalProbe",
-  "build": "8",
-  "purpose": "Match exact P2 Pro at device level; configure interfaces without system class-driver matching, then open streaming interface",
+  "build": "9",
+  "purpose": "Move temperature readings above the image and bound preview height; retain verified driver build 8",
   "validation": [
     "Unsigned and development-signed iOS builds passed",
     "USB development entitlement provisioned by Xcode",
@@ -12,9 +12,10 @@
     "2 thermal decoder tests passed"
   ],
   "limits": [
-    "Direct driver capture not yet verified on iPad",
     "AddressSanitizer hangs in runtime initialization on this Mac; tests ran with UndefinedBehaviorSanitizer instead",
-    "Initial bounded synchronous USB bursts; not full-rate continuous streaming"
+    "Initial bounded synchronous USB bursts; not full-rate continuous streaming",
+    "Camera-reported temperatures; independent absolute calibration not performed",
+    "User confirmed values are visible; controlled warm/cool response confirmation outstanding"
   ],
   "activation": "User must enable P2 Pro Raw USB in iPad Settings > General > Drivers, then reconnect camera",
   "matching": {
@@ -23,9 +24,9 @@
     "provider": "IOUSBHostDevice"
   },
   "files_sha256": {
-    "ThermalProbe": "94366ee6bd3ade05a477677ca81a0fe99715728efde753c84506ef410ea85f36",
-    "ThermalProbe.debug.dylib": "89b186311d5c43f2f8d93569010e33802619383f736514ab3f0a406abed0a5ba",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "d0384b6498c5aa847c80efeb23a20b3815789cc0d39520521a667dac54a4f85a"
+    "ThermalProbe": "930269ae6ab2616ed0f8fbfb75cf42a38368c6c85a1ed04b27dc32f6dc371ce4",
+    "ThermalProbe.debug.dylib": "4170441d06924c81f95f4645f8038fabe0eb879e984dd8d50845992a10b2bf65",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "87c1d10c457d7c7bdfef9e089c05ea3c8af62b1b80bf2cc1f407aa2a445ded22"
   },
   "privacy": "Raw frames, logs, device identifiers, provisioning profiles and credentials excluded from Git",
   "previous_attempts": [
@@ -39,6 +40,13 @@
       "source_commit": "8f04352",
       "build": "7",
       "result": "Installed and user enabled driver; matching service found and IOServiceOpen to driver succeeded. Interface Open failed at stage 2 with 0xe00002cd (kIOReturnNotOpen); no raw bytes."
+    },
+    {
+      "source_commit": "626ae90",
+      "build": "8",
+      "result": "Verified direct USB raw frames and decoded temperatures after reconnect. At least 200 captures plus successful app restart. User confirmed temperature readouts are visible. Raw file independently decoded; absolute calibration not independently tested."
     }
-  ]
+  ],
+  "driver_build": "8",
+  "driver_source_commit": "626ae90"
 }

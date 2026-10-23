@@ -5,7 +5,7 @@ Investigation date: October 23, 2026. Target: the user's USB-C InfiRay P2 Pro an
 **The camera works, and a Mac-hosted live relay works. Direct USB-C has now been tested on the iPhone 17 Pro running iOS 27.0.1: the camera is visible in the USB registry, but the app's default USB user-client open is denied, and neither AVFoundation nor ExternalAccessory exposes it.** The inspected official iOS app uses ExternalAccessory, not a bundled generic USB driver. Existing platform evidence strongly disfavors a software-only direct solution on a stock iPhone. This is not a claim of universal impossibility.
 
 
-**Direct USB-C thermal imaging now works on the tested M4 iPad Pro running iPadOS 27.0.1.** Build 5 receives frames through Apple’s supported AVFoundation API without private entitlements. The user confirmed a live image that follows movement. Temperature measurements remain unavailable because this iPad exposes converted 420v video rather than the original packed YUYV bytes.
+**Direct USB-C thermal imaging and temperature readings now work on the tested M4 iPad Pro running iPadOS 27.0.1.** A development-signed USBDriverKit driver reads complete original camera frames without AVFoundation conversion. The user confirmed the temperature readouts are visible. The camera’s absolute temperature accuracy has not been independently calibrated. The earlier AVFoundation-only preview remains available when the raw driver is disabled.
 
 ## What was actually verified
 
@@ -98,9 +98,28 @@ The P2 Pro was connected directly to the user’s iPad Pro 11-inch (M4), running
 - The user explicitly confirmed that the image changes with movement after being asked to point at a hand and then a cooler surface.
 - The running path uses supported AVFoundation APIs, with low-level USB diagnostics disabled and no private entitlements. Installation and launch both succeeded.
 
-This establishes direct thermal imaging on this iPad, not calibrated temperature measurement or direct iPhone compatibility. The lower-half radiometric payload has not been shown to survive iPadOS video conversion; temperature decoding is disabled for this format. Raw USB via an iPad driver would be a separate, unimplemented investigation.
+This first test established direct image-only capture. The raw USB driver test below subsequently enabled temperature readings by bypassing the video conversion entirely. Converted video still does not undergo temperature decoding.
 
 To use the installed app, plug the P2 Pro directly into the unlocked iPad and open Thermal Probe. Allow camera access if requested; tap **Scan / Capture** if automatic discovery does not start. The Mac is not in the camera data path. Operation away from the development Wi-Fi and reconnect behavior have not yet been independently tested.
+
+### Raw USB temperatures verified with USBDriverKit
+
+The first working raw driver was deployed as app/driver build 8, from source commit `626ae90`, after pushing its deployment record. The iPad runs a stock OS with Developer Mode enabled; no private entitlement, jailbreak, or camera firmware modification was needed.
+
+- Xcode automatically issued development provisioning profiles containing `com.apple.developer.driverkit` and `com.apple.developer.driverkit.transport.usb` with the development wildcard vendor value. The app profile contains `com.apple.developer.driverkit.communicates-with-drivers`.
+- The driver matches only camera VID/PID `0bda:5830` at the **device** level. Matching at the streaming-interface level initially allowed app-to-driver communication but failed to open USB with `0xe00002cd`. Claiming the device, selecting configuration 1 with interface matching disabled, and opening streaming interface 1 resolved that failure after reconnecting the camera.
+- It performs standard UVC PROBE/COMMIT for YUY2 format 1, frame 2 (256×384), 25 fps; selects alternate setting 7; and reads isochronous endpoint `0x81`. It sends no vendor-specific commands or firmware writes.
+- At 16:56:44 UTC, a successful read returned all **196,608 bytes**, with 800 packets processed, no reported packet errors in that first burst, and one complete frame. Subsequent reads reached sequence 200 by 16:57:22 UTC and continued after restarting the app.
+- An independently retrieved raw frame decodes to min **22.7875 °C**, center **30.85 °C**, max **40.0375 °C**. All 49,152 lower-half pixels are plausible temperature words. Raw evidence and hashes stay in ignored `research/evidence/`.
+- The user confirmed the temperature values are visible in the app. A UI follow-up moves them above the image so scrolling is unnecessary. User confirmation of a controlled warm/cool comparison and independent absolute calibration remain outstanding.
+
+The initial driver uses bounded synchronous bursts and displays roughly five successful captures per second, rather than continuous 25 fps. Later bursts report some failed USB packets; the assembler invalidates affected frames and publishes only complete, correctly sized frames. Packet-loss rejection, malformed headers, overflow bounds, and recovery are covered by the C++ transport tests. Temperature byte order and row layout are covered by the Swift decoder tests. AddressSanitizer stalled in its runtime initialization on this Mac; transport tests passed with UndefinedBehaviorSanitizer instead.
+
+To enable raw temperatures, use **Open driver settings** in Thermal Probe, enable **P2 Pro Raw USB** under Drivers, reconnect the camera, and tap **Scan / Capture**. After a driver update, reconnection may be necessary. Disable the driver and reconnect to restore the standard image-only camera path. The Mac and Wi-Fi carry development commands and log retrieval only; the app receives the camera data locally over USB.
+
+An initial packaging error omitted `CFBundlePackageType=DEXT`, so the driver did not appear in Settings despite successful app installation. Build 7 corrected that marker and added a Settings bundle. Earlier project build labels 1–6 had generated bundle metadata `1.0 (1)`; build 7 onward explicitly expands the project version settings into Info.plist. Deployment records and binary hashes distinguish those earlier iterations.
+
+Relevant Apple sources: [development signing without special entitlement approval](https://developer.apple.com/forums/thread/809202), [iPad driver activation and app communication](https://developer.apple.com/documentation/driverkit/creating-drivers-for-ipados), and [DTS on device-level matching when a class driver owns the interface](https://developer.apple.com/forums/thread/789712). This is a personal development installation; distribution requirements are a separate question.
 
 ## Usable fallback and its limits
 
@@ -120,7 +139,7 @@ Other routes:
 | Route | Assessment |
 | --- | --- |
 | Same camera, direct iPhone, ordinary sideloaded app | Tested on iOS 27.0.1: USB enumeration succeeds, default user-client open denied, no UVC/EA stream |
-| Same camera, tested M4 iPad Pro | Direct live thermal image verified with standard AVFoundation; converted 420v output; temperature readings unavailable |
+| Same camera, tested M4 iPad Pro | Direct raw USB thermal imaging and temperature readings verified through a development-signed USBDriverKit driver |
 | Same camera, Mac relay → iPhone browser | Mac capture and browser relay verified; target-phone/LAN test remains |
 | Lightning/MFi camera variant + appropriate adapter | Different hardware transport; not a software conversion of this camera |
 | Camera firmware rewrite / hidden alternate mode | No verified safe procedure found. Current descriptors do not prove what hardware is physically absent or every possible firmware mode. No firmware written |
@@ -128,13 +147,14 @@ Other routes:
 
 ## Local development
 
-Build 5 is installed and tested on the iPad. By default it uses supported AVFoundation/ExternalAccessory discovery and does not run the experimental USB probe. Launch with `--usb-diagnostics` only when that additional diagnostic is needed. It prefers packed YUYV when available; otherwise, supported 420v/420f output displays the upper 192 luminance rows as an image without interpreting the converted lower half as temperatures. The displayed image updates at approximately 10 fps while capture runs at the camera’s 25 fps.
+The app first looks for its enabled USBDriverKit driver and decodes complete raw frames when available. Otherwise it falls back to supported AVFoundation discovery: packed YUYV permits decoding, while converted 420v/420f provides an image-only preview. Experimental private USB diagnostics remain disabled unless launched with `--usb-diagnostics`; they are not part of the working capture path. `ThermalProbe/Driver` contains the narrowly matched driver and `ThermalProbe/Shared` contains the fixed app/driver protocol and UVC frame assembler.
 
 Requirements: Xcode, Apple's Python 3, and XcodeGen (`brew bundle`). Descriptor probing additionally uses Homebrew libusb, already installed on this Mac. No third-party Python packages are required for the relay.
 
 ```bash
 ./run.sh --capture            # save a real 256×384 frame
 ./run.sh --test               # thermal decoder tests
+./run.sh --test-usb           # UVC frame assembly and corruption tests
 ./run.sh --build-ios          # build unsigned; no installation
 ```
 
