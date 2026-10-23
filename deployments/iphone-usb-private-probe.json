@@ -1,17 +1,22 @@
 {
   "environment": "personal-iphone-development",
-  "prepared_at": "2026-10-23T15:19:22.415290+00:00",
+  "prepared_at": "2026-10-23T15:46:21.431033+00:00",
   "status": "prepared",
   "bundle_id": "io.opensnek.ThermalProbe",
   "version": "0.1.0",
-  "build": "2",
-  "purpose": "Inspect camera child interfaces and sandbox decisions; try private IOUSBHost initializers without seize/reset/vendor commands",
+  "build": "3",
+  "purpose": "Query actual AppleUSBHost client classes, inspect visible property names, and test legacy USB plug-in initialization",
   "validation": [
     "Unsigned and development-signed iPhoneOS builds succeeded"
   ],
   "files_sha256": {
-    "ThermalProbe": "d8b114da1275dbde389117fc10b95021a03725759527d9c8d9b2d8d0175308ae",
-    "ThermalProbe.debug.dylib": "c517ac9b5509e132c5aa0b88ba48d4255b49faf10c5fca84e5cc1554c7062b0b"
+    "ThermalProbe": "a8c6f767bf459741a3ab12cd9eeaf43f116387386b5ee4eb830d908bb26b8056",
+    "ThermalProbe.debug.dylib": "5fab6533f0e8b62a41f7397dbf2e793906968e25a51fa016260ba11c9d9b2e7c"
   },
-  "privacy": "No captures, vendor binaries, device identifiers or signing material included"
+  "privacy": "No captures, vendor binaries, device identifiers or signing material included",
+  "previous_build": {
+    "build": "2",
+    "source_commit": "0229aae",
+    "result": "Device and both interfaces reject default and private API opens on iOS 27.0.1; private framework loads"
+  }
 }

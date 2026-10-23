@@ -21,6 +21,8 @@ typedef struct {
     kern_return_t (*release)(mach_port_t);
     kern_return_t (*open)(mach_port_t, mach_port_t, uint32_t, mach_port_t *);
     kern_return_t (*close)(mach_port_t);
+    kern_return_t (*createPlugin)(mach_port_t, CFUUIDRef, CFUUIDRef, void ***, SInt32 *);
+    kern_return_t (*destroyPlugin)(void **);
 } ProbeAPI;
 
 static void InspectNode(ProbeAPI *api, mach_port_t service, NSUInteger depth,
@@ -41,6 +43,7 @@ static void InspectNode(ProbeAPI *api, mach_port_t service, NSUInteger depth,
             @"bConfigurationValue", @"IOUserClientClass", @"IOUserClientEntitlements",
             @"IOUserClientEntitlementsRequired", @"IOCFPlugInTypes", @"CFBundleIdentifier",
             @"IOProviderClass", @"IOClass", @"IOClassNameOverride"]];
+        [report appendFormat:@"  visible property names=%@\n", [[values allKeys] sortedArrayUsingSelector:@selector(compare:)]];
         for (NSString *key in [[values allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
             if ([allowed containsObject:key]) [report appendFormat:@"  %@=%@\n", key, values[key]];
         }
@@ -52,6 +55,19 @@ static void InspectNode(ProbeAPI *api, mach_port_t service, NSUInteger depth,
         rc = api->open(service, mach_task_self(), 0, &connection);
         [report appendFormat:@"  IOServiceOpen(type=0)=0x%08x (%s)\n", rc, mach_error_string(rc)];
         if (rc == KERN_SUCCESS) api->close(connection);
+        if (api->createPlugin && api->destroyPlugin) {
+            // Use the legacy plug-in path used by libusb, with SDK-defined UUIDs.
+            CFUUIDRef kind = CFUUIDCreateFromString(NULL, device ?
+                CFSTR("9dc7b780-9ec0-11d4-a54f-000a27052861") :
+                CFSTR("2d9786c6-9ef3-11d4-ad51-000a27052861"));
+            CFUUIDRef pluginID = CFUUIDCreateFromString(NULL, CFSTR("c244e858-109c-11d4-91d4-0050e4c6426f"));
+            void **plugin = NULL; SInt32 score = 0;
+            rc = api->createPlugin(service, kind, pluginID, &plugin, &score);
+            [report appendFormat:@"  Legacy USB plug-in create=0x%08x (%s), interface=%@\n",
+                rc, mach_error_string(rc), plugin ? @"YES" : @"NO"];
+            if (plugin) api->destroyPlugin(plugin);
+            CFRelease(kind); CFRelease(pluginID);
+        }
         Class hostClass = NSClassFromString(device ? @"IOUSBHostDevice" : @"IOUSBHostInterface");
         SEL selector = @selector(initWithIOService:options:queue:error:interestHandler:);
         if (hostClass && [hostClass instancesRespondToSelector:selector] &&
@@ -84,7 +100,7 @@ static void InspectNode(ProbeAPI *api, mach_port_t service, NSUInteger depth,
 
 NSString *ThermalUSBProbe(void) {
     NSMutableString *report = [NSMutableString stringWithString:
-        @"USB diagnostic v2: camera subtree, sandbox checks, private host initialization. No vendor commands or firmware writes.\n"];
+        @"USB diagnostic v3: camera subtree, sandbox checks for actual client classes, private host initialization. No vendor commands or firmware writes.\n"];
     // Keep Objective-C framework code loaded for the lifetime of the process.
     static void *hostLibrary;
     static dispatch_once_t once;
@@ -98,9 +114,9 @@ NSString *ThermalUSBProbe(void) {
     if (check && noReport) {
         // Filter 13 and signature are also declared in WebKit's SandboxSPI.h.
         // This queries our own sandbox and does not change policy or privileges.
-        for (NSString *name in @[@"IOUSBHostDeviceUserClient", @"IOUSBHostInterfaceUserClient",
-                                 @"IOUSBDeviceUserClient", @"IOUSBInterfaceUserClient",
-                                 @"IOSurfaceRootUserClient"]) {
+        for (NSString *name in @[@"AppleUSBHostFrameworkDeviceClient", @"AppleUSBHostFrameworkInterfaceClient",
+                                 @"AppleUSBHostDeviceUserClient", @"AppleUSBHostInterfaceUserClient",
+                                 @"IOSurfaceRootUserClient", @"ThermalProbeNonexistentClient"]) {
             errno = 0;
             int result = check(getpid(), "iokit-open", 13 | *noReport, name.UTF8String);
             [report appendFormat:@"sandbox_check iokit-open %@: result=%d errno=%d\n", name, result, errno];
@@ -117,7 +133,9 @@ NSString *ThermalUSBProbe(void) {
         .properties = dlsym(lib, "IORegistryEntryCreateCFProperties"),
         .children = dlsym(lib, "IORegistryEntryGetChildIterator"),
         .next = dlsym(lib, "IOIteratorNext"), .release = dlsym(lib, "IOObjectRelease"),
-        .open = dlsym(lib, "IOServiceOpen"), .close = dlsym(lib, "IOServiceClose")
+        .open = dlsym(lib, "IOServiceOpen"), .close = dlsym(lib, "IOServiceClose"),
+        .createPlugin = dlsym(lib, "IOCreatePlugInInterfaceForService"),
+        .destroyPlugin = dlsym(lib, "IODestroyPlugInInterface")
     };
     if (!matching || !services || !api.getClass || !api.conforms || !api.properties ||
         !api.children || !api.next || !api.release || !api.open || !api.close) {
