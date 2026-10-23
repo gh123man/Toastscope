@@ -11,12 +11,30 @@ struct CameraControls: View {
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
                     SettingHelp(text: "Changes displayed units only. The camera measurement stays the same.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Minimum color span"); Spacer()
+                            Text(String(format: "%.1f %@", model.minimumColorSpan * (model.fahrenheit ? 1.8 : 1), model.unit)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Slider(value: $model.minimumColorSpan, in: 0.5...10, step: 0.5)
+                            .accessibilityLabel("Minimum color span")
+                            .accessibilityValue(String(format: "%.1f %@", model.minimumColorSpan * (model.fahrenheit ? 1.8 : 1), model.unit))
+                        SettingHelp(text: "Keeps a nearly uniform scene from spreading tiny temperature differences across every color. Higher spans look calmer; lower spans reveal subtler differences. Default: 3°C (5.4°F). Changes colors only, across all palettes. Scale lock overrides this setting.")
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Scale smoothing"); Spacer()
+                            Text(model.scaleSmoothing == 0 ? "Off" : String(format: "%.1f s", model.scaleSmoothing)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Slider(value: $model.scaleSmoothing, in: 0...3, step: 0.1).accessibilityLabel("Scale smoothing")
+                        SettingHelp(text: "Slows automatic narrowing of the color range to reduce flicker. Higher values settle more slowly; 0 turns smoothing off. The range still widens immediately to include a new hot or cold object. At the default 1.2-second setting, narrowing is mostly settled after about 3.6 seconds. Does not smooth temperature measurements. Frozen and locked scales stay fixed.")
+                    }
                     Toggle("Hot and cold markers", isOn: $model.showExtrema)
                     SettingHelp(text: "Marks warm and cool points with their temperatures. A small tolerance keeps the markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
                     Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }
                     SettingHelp(text: "Moves the spot back to the center. Tap or drag anywhere on the image to measure that point.")
                     DisclosureGroup("Viewfinder controls explained") {
-                        SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Iron is the default; your later palette choices are remembered.\n\nAuto scale fits colors to the current frame’s temperature range. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves the displayed image, palette, orientation and measurements to Photos. This is a picture, not a file of raw temperature values.")
+                        SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Iron is the default; your later palette choices are remembered.\n\nAuto scale uses a minimum span and gradual narrowing to keep colors stable, while widening immediately for new extremes. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves the displayed image, palette, orientation and measurements to Photos. This is a picture, not a file of raw temperature values.")
                     }
                 }
                 Section {

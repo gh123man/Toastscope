@@ -1,0 +1,24 @@
+{
+  "environment": "personal-ipad-stable-auto-scale",
+  "build": 24,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T20:19:28.445397+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and deployment record committed and pushed before simulator testing and iPad installation",
+  "purpose": "Stabilize all palettes with centered 3 C minimum span, immediate expansion and time-based smooth contraction; expose adjustable span/smoothing and preserve frozen palette scale",
+  "validation": [
+    "23 Swift tests passed, including 8 new automatic-scale tests",
+    "Unsigned and signed iPad builds passed",
+    "Simulator UI test build passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "cad66402e62cb50fe2bc7f16933d2160c9db7eab9ec87ece15e318f6185cd1cb",
+    "ThermalProbe.debug.dylib": "01d46054bee82bcc9bbef728f423017a8103cfbe67a6679187508b47574ccee8",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "21322c47834403756357f3107120da4a2cfb02b8d1f5e78dd67c73a799f76fcd"
+  },
+  "pending_checks": [
+    "Simulator low-contrast image, scale controls, freeze and lock behavior",
+    "Physical iPad install and launch",
+    "User visual assessment of automatic-scale defaults"
+  ]
+}

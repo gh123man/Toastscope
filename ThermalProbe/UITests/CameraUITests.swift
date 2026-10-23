@@ -77,6 +77,35 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
     }
+    func testLowContrastScaleControlsAndFrozenPalette() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-low-contrast", "-fahrenheit", "NO", "-minimumColorSpan", "3", "-scaleSmoothing", "1.2"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch
+        XCTAssertTrue(scale.waitForExistence(timeout: 10))
+        XCTAssertTrue((scale.value as? String ?? "").contains("Span 3.0 °C"))
+        let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let temperature = thermal.label
+        app.buttons["freeze"].tap()
+        let frozenScale = scale.value as? String
+        app.buttons["Spectrum"].tap()
+        XCTAssertEqual(scale.value as? String, frozenScale)
+        XCTAssertEqual(thermal.label, temperature)
+        save("low-contrast-spectrum-stable-scale")
+        app.buttons["Camera controls and settings"].tap()
+        app.sliders["Minimum color span"].adjust(toNormalizedSliderPosition: 1)
+        XCTAssertTrue((scale.value as? String ?? "").contains("Span 10.0 °C"))
+        XCTAssertEqual(thermal.label, temperature)
+        app.buttons["Auto scale"].tap()
+        let locked = scale.value as? String
+        app.sliders["Minimum color span"].adjust(toNormalizedSliderPosition: 0)
+        XCTAssertEqual(scale.value as? String, locked)
+        app.buttons["temperatureUnit"].tap()
+        app.buttons["Fahrenheit · °F"].tap()
+        XCTAssertTrue((scale.value as? String ?? "").contains("Span 18.0 °F"))
+        save("automatic-scale-controls")
+    }
     func testSettingsHelpCanBeReadWithoutCamera() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]

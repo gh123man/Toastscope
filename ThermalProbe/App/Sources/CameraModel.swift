@@ -18,6 +18,12 @@ import P2CameraKit
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
     @Published var lockedScale: ThermalScale?
+    @Published var minimumColorSpan = 3.0 {
+        didSet { UserDefaults.standard.set(minimumColorSpan, forKey: "minimumColorSpan"); updateDisplay(recalculateScale: true) }
+    }
+    @Published var scaleSmoothing = 1.2 {
+        didSet { UserDefaults.standard.set(scaleSmoothing, forKey: "scaleSmoothing"); updateDisplay() }
+    }
     @Published var log = ""
     @Published var error: String?
     @Published var notice: String?
@@ -76,7 +82,11 @@ import P2CameraKit
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         imageRotationSteps = imageRotation.rawValue
-        pipeline.configure(palette: palette, scale: nil)
+        let span = UserDefaults.standard.object(forKey: "minimumColorSpan") as? Double ?? 3
+        minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
+        let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
+        scaleSmoothing = smoothing.isFinite ? min(3, max(0, smoothing)) : 1.2
+        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
         capture.onLoading = { [weak self] loading in Task { @MainActor in
@@ -158,13 +168,16 @@ import P2CameraKit
     }
     func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); displayRevision += 1 }
     func toggleScale() {
-        lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay()
+        lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay(recalculateScale: lockedScale == nil)
     }
-    private func updateDisplay() {
-        pipeline.configure(palette: palette, scale: lockedScale)
+    private func updateDisplay(recalculateScale: Bool = false) {
+        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing)
         displayRevision += 1
         if frozen || demo, let frame = picture?.frame {
-            let revision = displayRevision, palette = palette, scale = lockedScale, capturedAt = picture?.capturedAt ?? Date()
+            let revision = displayRevision, palette = palette, capturedAt = picture?.capturedAt ?? Date()
+            // Recoloring a frozen frame must preserve its displayed smoothed scale.
+            let target = ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: minimumColorSpan)
+            let scale = lockedScale ?? (recalculateScale ? target : picture?.scale ?? target)
             let extrema = picture.map { (cold: $0.cold, hot: $0.hot) }
             Task {
                 let result = await Task.detached(priority: .userInitiated) { ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt, extrema: extrema) }.value
@@ -277,7 +290,8 @@ import P2CameraKit
         for y in 0..<192 { for x in 0..<256 {
             let dx = Double(x)-128, dy = Double(y)-98
             let heat = 16 * exp(-(dx*dx/2000 + dy*dy/3000)) + 6 * exp(-(pow(Double(x)-70,2)/400 + pow(Double(y)-110,2)/1200))
-            let value = UInt16((273.15 + 19 + heat + Double(y)/150) * 64), offset = 98304 + (y*256+x)*2
+            let celsius = ProcessInfo.processInfo.arguments.contains("--demo-low-contrast") ? 22 + heat * 0.02 : 19 + heat + Double(y)/150
+            let value = UInt16((273.15 + celsius) * 64), offset = 98304 + (y*256+x)*2
             data[offset] = UInt8(value & 255); data[offset+1] = UInt8(value >> 8)
         } }
         if let frame = try? ThermalFrame(yuyv: data) { pipeline.submit(frame) }

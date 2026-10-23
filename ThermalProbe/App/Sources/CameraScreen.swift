@@ -154,6 +154,9 @@ struct CameraScreen: View {
             Text(model.temperature(picture.scale.lower, unit: false))
             Text(model.unit).foregroundStyle(.secondary)
         }.font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.8)).padding(.vertical, 8)
+            .accessibilityElement(children: .ignore).accessibilityIdentifier("colorScale")
+            .accessibilityLabel("Color scale")
+            .accessibilityValue("\(model.temperature(picture.scale.lower)) to \(model.temperature(picture.scale.upper)). Span " + String(format: "%.1f %@", (picture.scale.upper - picture.scale.lower) * (model.fahrenheit ? 1.8 : 1), model.unit))
     }
     private func measurement(_ title: String, value: Double?, color: Color, large: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 7) {

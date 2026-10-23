@@ -13,7 +13,7 @@ struct ThermalPicture: @unchecked Sendable {
 
 enum ThermalRenderer {
     static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date = Date(), extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil) -> ThermalPicture? {
-        let scale = scale ?? ThermalScale(minimum: frame.minimum, maximum: frame.maximum)
+        let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
         let lut = palette.lookup
         var bytes = [UInt8](repeating: 255, count: 256 * 192 * 4)
         var cold = 0, hot = 0
@@ -44,11 +44,19 @@ final class DisplayPipeline: @unchecked Sendable {
     private var palette: ThermalPalette = .iron
     private var tracker = ThermalExtremaTracker()
     private var scale: ThermalScale?
+    private var minimumSpan = 3.0
+    private var smoothing = 1.2
+    private var autoScale = ThermalAutoScale()
     var output: ((ThermalPicture) -> Void)?
-    func configure(palette: ThermalPalette, scale: ThermalScale?) {
-        lock.lock(); self.palette = palette; self.scale = scale; lock.unlock()
+    func configure(palette: ThermalPalette, scale: ThermalScale?, minimumSpan: Double, smoothing: Double) {
+        lock.lock()
+        self.palette = palette; self.scale = scale
+        self.minimumSpan = minimumSpan; self.smoothing = smoothing
+        lock.unlock()
     }
-    func resetTracking() { queue.async { self.tracker = ThermalExtremaTracker() } }
+    func resetTracking() { queue.async {
+        self.tracker = ThermalExtremaTracker(); self.autoScale = ThermalAutoScale()
+    } }
     func submit(_ frame: ThermalFrame) {
         lock.lock(); pending = frame
         let launch = !running; running = true; lock.unlock()
@@ -58,7 +66,11 @@ final class DisplayPipeline: @unchecked Sendable {
         while true {
             lock.lock()
             guard let frame = pending else { running = false; lock.unlock(); return }
-            pending = nil; let palette = palette, scale = scale; lock.unlock()
+            pending = nil
+            let palette = palette, locked = scale, minimumSpan = minimumSpan, smoothing = smoothing
+            lock.unlock()
+            let scale = autoScale.update(minimum: frame.minimum, maximum: frame.maximum,
+                timestamp: ProcessInfo.processInfo.systemUptime, minimumSpan: minimumSpan, smoothing: smoothing, locked: locked)
             if let result = ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: tracker.update(frame.celsius)) { output?(result) }
         }
     }
