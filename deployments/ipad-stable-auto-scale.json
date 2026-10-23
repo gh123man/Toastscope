@@ -3,16 +3,15 @@
   "build": 24,
   "driver_build": 12,
   "prepared_at": "2026-10-23T20:19:28.445397+00:00",
-  "status": "installed-validation-in-progress",
+  "status": "installed-and-verified",
   "source_tracking": "Source and deployment record committed and pushed before simulator testing and iPad installation",
   "purpose": "Stabilize all palettes with centered 3 C minimum span, immediate expansion and time-based smooth contraction; expose adjustable span/smoothing and preserve frozen palette scale",
   "validation": [
-    "23 Swift tests passed, including 8 new automatic-scale tests",
+    "23 Swift tests passed, including 8 automatic-scale tests covering minimum span, immediate expansion, smooth contraction, frame-rate independence, lock/unlock, disabled smoothing, changing scenes and reset",
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed",
-    "Physical iPad install and launch succeeded",
-    "Initial simulator camera workflow and disconnected-state tests passed",
-    "Low-contrast preview reviewed; remaining UI assertions corrected to compare actual slider selection and scroll the longer form"
+    "All 4 simulator UI cases passed across final checks: existing camera workflow, disconnected state, low-contrast scaling/controls/freeze/lock/unit conversion, and offscreen help navigation",
+    "Low-contrast Spectrum and scale-control screenshots reviewed",
+    "Physical iPad installation and launch succeeded; fresh build 24 report records about 25 fps, zero sequence gaps, queue drops, USB packet errors and transfer errors through sequence 1130"
   ],
   "files_sha256": {
     "ThermalProbe": "cad66402e62cb50fe2bc7f16933d2160c9db7eab9ec87ece15e318f6185cd1cb",
@@ -20,9 +19,8 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "21322c47834403756357f3107120da4a2cfb02b8d1f5e78dd67c73a799f76fcd"
   },
   "pending_checks": [
-    "Simulator low-contrast image, scale controls, freeze and lock behavior",
-    "Physical iPad install and launch",
-    "User visual assessment of automatic-scale defaults"
+    "User visual assessment of the 3 C minimum span and 1.2 second smoothing defaults"
   ],
-  "source_commit": "3bf375a"
+  "source_commit": "3bf375a",
+  "verified_at": "2026-10-23T20:25:35.950584+00:00"
 }
