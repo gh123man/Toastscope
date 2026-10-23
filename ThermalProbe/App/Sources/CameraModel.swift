@@ -30,8 +30,14 @@ import P2CameraKit
     @Published var photoStatus: String?
     @Published var photoAccessDenied = false
     @Published var orientation: ThermalOrientation = .clockwise
+    @Published private(set) var imageRotation: ThermalOrientation = .upright {
+        didSet { UserDefaults.standard.set(imageRotation.rawValue, forKey: "cameraRotation") }
+    }
     private var heldOrientation: ThermalOrientation = .clockwise
-    var displayOrientation: ThermalOrientation { frozen || !live ? heldOrientation : orientation }
+    var displayOrientation: ThermalOrientation {
+        (frozen || !live ? heldOrientation : orientation).rotated(by: imageRotation)
+    }
+    func rotateImage() { imageRotation = imageRotation.rotated(by: .clockwise) }
     let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
     private let capture = Capture()
     private let pipeline = DisplayPipeline()
@@ -59,6 +65,7 @@ import P2CameraKit
         }
         palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .spectrum
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
+        imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         pipeline.configure(palette: palette, scale: nil)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }

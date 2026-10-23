@@ -92,6 +92,12 @@ struct CameraScreen: View {
                 Circle().fill(model.frozen ? accent : (model.live ? Color.green : Color.gray)).frame(width: 6, height: 6)
                 Text(model.demo ? (model.frozen ? "DEMO · FROZEN" : "DEMO") : !model.live ? "OFFLINE" : model.frozen ? "FROZEN" : "LIVE").font(.caption.weight(.bold)).tracking(1)
             }.padding(.horizontal, 12).padding(.vertical, 9).background(.white.opacity(0.06), in: Capsule())
+            Button(action: model.rotateImage) {
+                Label("Rotate", systemImage: "rotate.right").font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 12).frame(height: 44).background(panel, in: Capsule())
+            }.disabled(model.image == nil).accessibilityIdentifier("rotateImage")
+                .accessibilityLabel("Rotate image 90 degrees clockwise")
+                .accessibilityValue("\(model.imageRotation.rawValue * 90) degrees")
             Button { controls.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
                 .accessibilityLabel("Camera controls and settings")
         }

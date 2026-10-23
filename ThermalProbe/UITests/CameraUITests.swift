@@ -3,7 +3,7 @@ import XCTest
 final class CameraUITests: XCTestCase {
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-spectrumDefaultApplied", "NO", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "-spectrumDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["DEMO"].waitForExistence(timeout: 10))
@@ -20,6 +20,19 @@ final class CameraUITests: XCTestCase {
         let previousTemperature = thermal.label
         thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
         XCTAssertNotEqual(thermal.label, previousTemperature)
+        let measuredPixel = thermal.label
+        let rotate = app.buttons["rotateImage"]
+        rotate.tap()
+        XCTAssertLessThan(thermal.frame.width, thermal.frame.height)
+        XCTAssertEqual(thermal.label, measuredPixel)
+        XCTAssertEqual(rotate.value as? String, "90 degrees")
+        save("manual-rotation-frozen")
+        rotate.tap()
+        XCTAssertGreaterThan(thermal.frame.width, thermal.frame.height)
+        XCTAssertEqual(thermal.label, measuredPixel)
+        rotate.tap(); rotate.tap()
+        XCTAssertEqual(rotate.value as? String, "0 degrees")
+        XCTAssertEqual(thermal.label, measuredPixel)
         app.buttons["Arctic"].tap()
         app.buttons["Auto scale"].tap()
         XCTAssertEqual(app.buttons.matching(identifier: "Scale locked").count, 1)

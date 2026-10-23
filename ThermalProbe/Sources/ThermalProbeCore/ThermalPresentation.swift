@@ -4,6 +4,10 @@ import Foundation
 /// Raw temperature coordinates never change; only their presentation does.
 public enum ThermalOrientation: Int, CaseIterable, Sendable {
     case upright = 0, clockwise = 1, inverted = 2, counterclockwise = 3
+    public func rotated(by offset: ThermalOrientation) -> ThermalOrientation {
+        // Both enums are restricted to 0...3, so the result is always a valid case.
+        ThermalOrientation(rawValue: (rawValue + offset.rawValue) % 4)!
+    }
     public var swapsAxes: Bool { rawValue % 2 != 0 }
     public var aspectRatio: Double { swapsAxes ? 3.0 / 4.0 : 4.0 / 3.0 }
     public func displayPosition(_ pixel: ThermalPixel) -> (x: Double, y: Double) {
