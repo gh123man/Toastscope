@@ -2,21 +2,23 @@
   "environment": "personal-ipad-camera-refinements",
   "build": 17,
   "driver_build": 12,
-  "prepared_at": "2026-10-23T19:06:33.095014+00:00",
+  "prepared_at": "2026-10-23T19:08:47.701988+00:00",
   "status": "prepared-for-simulator-validation-and-ipad-install",
   "source_tracking": "Deployment commit contains this record and the source; push before installing",
   "purpose": "Orientation-aware thermal image and touches; inline settings; automatic reconnect; Photos saving; single scale control; Spectrum default; labeled stable extrema",
   "validation": [
     "15 Swift tests passed",
-    "Unsigned and signed iPad builds passed"
+    "Unsigned and signed iPad builds passed",
+    "Simulator workflow passed: inline settings, touch mapping, freeze, marker labels, one scale button, actual PhotoKit save",
+    "Portrait and landscape screenshots reviewed; moved frozen/disconnected status outside image to avoid covering measurements"
   ],
   "files_sha256": {
-    "ThermalProbe": "1a9200b225827dea4edd55d8e23676b82ac74e3291e526011c64bdae093b4d6b",
-    "ThermalProbe.debug.dylib": "c736d3efb0d03f862268ba9cb425e33be77d5655454b824e61d35bc7cbec87c9",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "da286afa520d6945bcf175600f4e10748928e14edf12497cc2dddbb62689f26a"
+    "ThermalProbe": "a69c095c6a08958ed41180d50abdfd905af11d42d073017bdb60ac5199d53e4e",
+    "ThermalProbe.debug.dylib": "b8150d299368b9513d3a0c12c0a3e0f75a593d59c276bdd475acee8a73ffe608",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "d65fbfd3040e61c2447a6840870f8088717ffb0a409508e5df16e814a005e474"
   },
   "pending_checks": [
-    "Simulator UI and Photos save workflow",
+    "Final simulator verification after status-label adjustment",
     "Real iPad live capture",
     "Physical rotation and unplug/replug behavior"
   ]

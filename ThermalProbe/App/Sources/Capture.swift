@@ -36,8 +36,8 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             AVCaptureDevice.requestAccess(for: .video) { allowed in
                 self.queue.async {
                     guard self.scanningEnabled, revision == self.scanRevision else { return }
-                self.onLog?("Camera permission=\(allowed)")
-                guard allowed else { self.onStatus?("Camera permission denied — enable it in Settings"); return }
+                    self.onLog?("Camera permission=\(allowed)")
+                    guard allowed else { self.onStatus?("Camera permission denied — enable it in Settings"); return }
                     self.configure()
                 }
             }

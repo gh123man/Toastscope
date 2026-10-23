@@ -3,7 +3,7 @@ import XCTest
 final class CameraUITests: XCTestCase {
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-palette", "Spectrum", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "-spectrumDefaultApplied", "NO", "-fahrenheit", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["DEMO"].waitForExistence(timeout: 10))

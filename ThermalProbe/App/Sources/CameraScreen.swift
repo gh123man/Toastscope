@@ -54,7 +54,7 @@ struct CameraScreen: View {
                 }
                 HStack(spacing: 8) {
                     Image(systemName: "cable.connector")
-                    Text(model.demo ? "Demo · simulated temperatures" : model.status).lineLimit(2)
+                    Text(model.demo ? "Demo · simulated temperatures" : (!model.live && model.image != nil ? "Last frame · " : "") + model.status).lineLimit(2)
                     Spacer()
                     if model.picture != nil { Text("256 × 192").monospacedDigit().fixedSize() }
                 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -90,7 +90,7 @@ struct CameraScreen: View {
             Spacer()
             HStack(spacing: 6) {
                 Circle().fill(model.frozen ? accent : (model.live ? Color.green : Color.gray)).frame(width: 6, height: 6)
-                Text(model.demo ? "DEMO" : model.frozen ? "FROZEN" : model.live ? "LIVE" : "OFFLINE").font(.caption.weight(.bold)).tracking(1)
+                Text(model.demo ? (model.frozen ? "DEMO · FROZEN" : "DEMO") : !model.live ? "OFFLINE" : model.frozen ? "FROZEN" : "LIVE").font(.caption.weight(.bold)).tracking(1)
             }.padding(.horizontal, 12).padding(.vertical, 9).background(.white.opacity(0.06), in: Capsule())
             Button { controls.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
                 .accessibilityLabel("Camera controls and settings")
@@ -109,10 +109,7 @@ struct CameraScreen: View {
                             ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
                                 point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
                                 size: CGSize(width: width, height: height))
-                            if model.frozen || !model.live {
-                                Text(model.frozen ? "FROZEN FRAME" : "LAST FRAME · DISCONNECTED")
-                                    .font(.caption2.weight(.bold)).tracking(1).padding(10).background(.black.opacity(0.75), in: Capsule()).padding(12)
-                            }
+
                         }
                         .frame(width: width, height: height)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
