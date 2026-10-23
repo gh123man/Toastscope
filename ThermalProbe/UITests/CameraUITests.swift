@@ -6,10 +6,12 @@ final class CameraUITests: XCTestCase {
         app.launchArguments = ["--demo", "-spectrumDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
-        XCTAssertTrue(app.staticTexts["DEMO"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
         XCTAssertTrue(thermal.exists)
         XCTAssertTrue(app.buttons["Spectrum"].isSelected)
+        XCTAssertLessThan(app.buttons["Spectrum"].frame.minX, app.buttons["Iron"].frame.minX)
+        XCTAssertFalse(app.staticTexts["DEMO"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "Auto scale").count, 1)
         XCTAssertTrue(app.staticTexts["hotMarkerTemperature"].exists)
         XCTAssertTrue(app.staticTexts["coldMarkerTemperature"].exists)
@@ -42,6 +44,8 @@ final class CameraUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(controls.frame.minX, thermal.frame.maxX)
         XCTAssertTrue(thermal.isHittable)
         save("landscape-inline-controls")
+        XCTAssertTrue(app.staticTexts["Changes displayed units only. The camera measurement stays the same."].exists)
+        XCTAssertFalse(app.staticTexts["Camera video processing"].exists)
         app.buttons["temperatureUnit"].tap()
         app.buttons["Fahrenheit · °F"].tap()
         XCTAssertTrue(thermal.label.contains("°F"))
@@ -64,6 +68,26 @@ final class CameraUITests: XCTestCase {
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(app.staticTexts["Saved to Photos"].waitForExistence(timeout: 10))
         save("capture-saved-to-photos")
+    }
+    func testSettingsHelpCanBeReadWithoutCamera() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        let controls = app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch
+        let guide = app.buttons["Understanding temperature compensation"]
+        for _ in 0..<5 {
+            if guide.isHittable { break }
+            controls.swipeUp()
+        }
+        XCTAssertTrue(guide.isHittable)
+        guide.tap()
+        let explanation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Match the material rather than'")).firstMatch
+        XCTAssertTrue(explanation.waitForExistence(timeout: 3))
+        save("temperature-compensation-help")
+        XCTAssertFalse(app.staticTexts["Camera video processing"].exists)
     }
     func testDisconnectedDoesNotShowSpinnerWhileSearching() {
         let app = XCUIApplication()

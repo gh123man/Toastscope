@@ -10,6 +10,7 @@ extension Color {
 struct CameraScreen: View {
     @ObservedObject var model: CameraModel
     @State private var controls = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 950 && geometry.size.height > 520
@@ -54,7 +55,7 @@ struct CameraScreen: View {
                 }
                 HStack(spacing: 8) {
                     Image(systemName: "cable.connector")
-                    Text(model.demo ? "Demo · simulated temperatures" : (!model.live && model.image != nil ? "Last frame · " : "") + model.status).lineLimit(2)
+                    Text((model.frozen ? "Frozen frame · " : "") + (model.demo ? "Demo · simulated temperatures" : (!model.live && model.image != nil ? "Last frame · " : "") + model.status)).lineLimit(2)
                     Spacer()
                     if model.picture != nil { Text("256 × 192").monospacedDigit().fixedSize() }
                 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -88,10 +89,6 @@ struct CameraScreen: View {
                 Text(model.live && !model.demo ? "P2 PRO · " + model.frameRate.components(separatedBy: " • ")[0] : "P2 PRO").font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
             }
             Spacer()
-            HStack(spacing: 6) {
-                Circle().fill(model.frozen ? accent : (model.live ? Color.green : Color.gray)).frame(width: 6, height: 6)
-                Text(model.demo ? (model.frozen ? "DEMO · FROZEN" : "DEMO") : !model.live ? "OFFLINE" : model.frozen ? "FROZEN" : "LIVE").font(.caption.weight(.bold)).tracking(1)
-            }.padding(.horizontal, 12).padding(.vertical, 9).background(.white.opacity(0.06), in: Capsule())
             Button(action: model.rotateImage) {
                 Label("Rotate", systemImage: "rotate.right").font(.subheadline.weight(.medium))
                     .padding(.horizontal, 12).frame(height: 44).background(panel, in: Capsule())
@@ -114,7 +111,7 @@ struct CameraScreen: View {
                         ZStack(alignment: .topLeading) {
                             ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
                                 point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
-                                size: CGSize(width: width, height: height))
+                                size: CGSize(width: width, height: height), rotationDegrees: model.displayRotationDegrees)
 
                         }
                         .frame(width: width, height: height)
@@ -127,7 +124,8 @@ struct CameraScreen: View {
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.imageRotationSteps)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .blur(radius: model.live ? 0 : 18)
                         .opacity(model.live ? 1 : 0.45)
                         .allowsHitTesting(model.live)

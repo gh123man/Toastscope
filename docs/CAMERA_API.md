@@ -123,3 +123,16 @@ Build 15 ran 2,336 setter/readback trials across 33 setting entries on this P2 P
 Build 16 applies verified image limits in the Swift API (including DDE 0–4 and maximum gain 0–127), uses the same limit source in the UI, checks overexposure readback instead of treating acknowledgment as success, and records setting name, requested value and actual readback. UI writes reread the actual value even on error. The existing build-12 transport driver is retained; its broader protocol bounds do not override these stricter camera-specific API checks.
 
 App palettes and temperature scale lock are software-only. Camera image-processing parameters control firmware; this audit does not prove whether each also affects the radiometric plane. That plane contains camera-processed temperature estimates, not uncorrected sensor ADC data.
+
+
+### Measurement compensation and app help (build 22)
+
+The settings audit verified acceptance/readback, not the physical effect of each compensation parameter on the streamed temperature plane. In that audit, emissivity and transmittance both started at raw 128 (1.000); reflected and atmospheric temperature both started at 300 K. These were restored after the audit, but are not a claim about later user changes.
+
+In the usual radiometric model, reflected radiation is weighted by `(1 − emissivity)` and atmospheric emission by `(1 − transmittance)`. At unity those respective terms vanish. This provides a plausible explanation for apparently inactive reflected/ambient adjustments; it does not verify the P2 firmware's compensation implementation. Auto scaling can also hide a change visually. Compare numeric spot readings on a stable scene, with capture running, before drawing conclusions. A controlled physical-effect experiment remains outstanding.
+
+The controls panel now explains every exposed setting, distinguishes software display controls from camera measurement controls, and flags the unity cases beside the corresponding temperature sliders. Compensation help is accessible without a camera. The camera video processing section is removed from the app UI; its library API remains available.
+
+Radiometry references (general principles, not P2-specific behavior):
+- [FLIR measurement techniques](https://support.flir.com/docdownload/assets/web/2p5q/en-us/T505000.xml.html): emissivity, reflected apparent temperature, atmospheric absorption/emission and atmospheric temperature.
+- [FLIR measurement parameters](https://docs.flir.com/T810664/en-US/latest/s08.html): greater importance of reflected temperature at low emissivity and atmospheric parameters at longer distances.

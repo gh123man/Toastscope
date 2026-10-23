@@ -1,0 +1,24 @@
+{
+  "environment": "personal-ipad-settings-help",
+  "build": 22,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T19:59:01.432403+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and this record committed and pushed before simulator testing and iPad installation",
+  "purpose": "Explain all exposed settings and compensation limits; animate clockwise quarter turns; remove duplicate status pill and camera video processing UI; order Spectrum first",
+  "validation": [
+    "15 Swift tests passed",
+    "Unsigned and signed iPad builds passed",
+    "Simulator UI test build passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "a9b6e6145016f28763b7bfac92e7d1137dbcb8fd5b0a81947d8b40abb9b8577d",
+    "ThermalProbe.debug.dylib": "4cf03f3e9ca439f05aaff2ede6cd8259243fce001929845ffc82c7bea952a4cf",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "6fd9d785ec3db61b48aed2ef4af0539e86bf85113cc90007c09730e3d65c1a3e"
+  },
+  "pending_checks": [
+    "Simulator camera workflow and offline compensation help",
+    "Physical iPad installation and raw stream verification",
+    "User visual confirmation of rotation animation"
+  ]
+}

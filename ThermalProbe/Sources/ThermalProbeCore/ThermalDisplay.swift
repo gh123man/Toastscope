@@ -2,7 +2,7 @@ import Foundation
 
 /// Display palettes operate on radiometry, independently of the camera's video palette.
 public enum ThermalPalette: String, CaseIterable, Sendable {
-    case iron = "Iron", amber = "Amber", arctic = "Arctic", spectrum = "Spectrum", whiteHot = "White hot", blackHot = "Black hot"
+    case spectrum = "Spectrum", iron = "Iron", amber = "Amber", arctic = "Arctic", whiteHot = "White hot", blackHot = "Black hot"
     public var stops: [UInt32] {
         switch self {
         case .iron: return [0x080921, 0x371359, 0x962366, 0xeb5444, 0xffb64c, 0xfff5d1]

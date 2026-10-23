@@ -10,71 +10,79 @@ struct CameraControls: View {
                 if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
+                    SettingHelp(text: "Changes displayed units only. The camera measurement stays the same.")
                     Toggle("Hot and cold markers", isOn: $model.showExtrema)
+                    SettingHelp(text: "Marks warm and cool points with their temperatures. A small tolerance keeps the markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
                     Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }
+                    SettingHelp(text: "Moves the spot back to the center. Tap or drag anywhere on the image to measure that point.")
+                    DisclosureGroup("Viewfinder controls explained") {
+                        SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Spectrum is the first palette.\n\nAuto scale fits colors to the current frame’s temperature range. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves the displayed image, palette, orientation and measurements to Photos. This is a picture, not a file of raw temperature values.")
+                    }
                 }
                 Section {
                     if let raw = model.measurements[.emissivity] {
-                        CameraSlider(title: "Emissivity", raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.emissivity, value: $0) }
+                        CameraSlider(title: "Emissivity", help: ControlHelp.emissivity, raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.emissivity, value: $0) }
                     }
                     if let raw = model.measurements[.transmittance] {
-                        CameraSlider(title: "Transmittance", raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.transmittance, value: $0) }
+                        CameraSlider(title: "Transmittance", help: ControlHelp.transmittance, raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.transmittance, value: $0) }
                     }
                     if let raw = model.measurements[.reflectedTemperature] {
-                        CameraSlider(title: "Reflected temperature", raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.reflectedTemperature, value: $0) }
+                        CameraSlider(title: "Reflected temperature", help: ControlHelp.reflected, raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.reflectedTemperature, value: $0) }
+                        if model.measurements[.emissivity] == 128 { SettingHelp(text: "Emissivity is 1.000, so reflected compensation is expected to have no effect.") }
                     }
                     if let raw = model.measurements[.atmosphericTemperature] {
-                        CameraSlider(title: "Ambient temperature", raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.atmosphericTemperature, value: $0) }
+                        CameraSlider(title: "Ambient temperature", help: ControlHelp.ambient, raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.atmosphericTemperature, value: $0) }
+                        if model.measurements[.transmittance] == 128 { SettingHelp(text: "Transmittance is 1.000, so ambient compensation is expected to have no effect.") }
                     }
                     if let raw = model.measurements[.gain] {
                         Picker("Sensor gain", selection: Binding(get: { raw }, set: { model.setMeasurement(.gain, value: $0) })) {
                             Text("Low").tag(UInt16(0)); Text("High").tag(UInt16(1))
                         }
+                        SettingHelp(text: ControlHelp.gain)
                     }
-                    if model.measurements.isEmpty { Text(model.busy ? "Reading camera settings…" : "Connect the camera to adjust measurement settings.").foregroundStyle(.secondary) }
+                    if model.measurements.isEmpty {
+                        Text(model.busy ? "Reading camera settings…" : "Connect the camera to adjust measurement settings.").foregroundStyle(.secondary)
+                    }
                 } header: { Text("Measurement") } footer: {
                     Text("Settings are read from the camera. Changes are applied when you release a slider and checked against camera readback. Temperatures are camera estimates; absolute accuracy has not been independently calibrated.")
                 }.disabled(!model.canControl)
                 Section {
+                    DisclosureGroup("Understanding temperature compensation") {
+                        SettingHelp(text: "Emissivity\n" + ControlHelp.emissivity + "\n\nTransmittance\n" + ControlHelp.transmittance + "\n\nReflected temperature\n" + ControlHelp.reflected + "\n\nAmbient temperature\n" + ControlHelp.ambient + "\n\nSensor gain\n" + ControlHelp.gain)
+                        SettingHelp(text: "These controls are sent to the camera. Acceptance and readback have been tested, but their effect on this camera’s streamed temperature values has not been independently verified. A setting being accepted does not prove compensation is active.\n\nAuto scale can hide changes in the colors. Watch the spot temperature, or lock the scale, when comparing readings. A frozen frame will not show new camera settings until you resume.")
+                    }
+                }
+                Section {
                     Button { model.correctSensor() } label: { Label("Correct sensor now", systemImage: "camera.aperture") }
+                    SettingHelp(text: "Briefly closes the shutter to correct uneven response and sensor drift. Expect a click and a short pause. This is not an absolute temperature calibration and does not change factory calibration.")
                     if let raw = model.shutter[.enabled] {
                         Toggle("Automatic correction", isOn: Binding(get: { raw != 0 }, set: { model.setShutter(.enabled, value: $0 ? 1 : 0) }))
+                        SettingHelp(text: "Lets the camera perform shutter correction automatically as it operates. Turning it off avoids periodic pauses but can allow drift or unevenness to build up.")
                     }
                     if let raw = model.shutter[.minimumInterval] {
-                        CameraSlider(title: "Minimum interval", raw: raw, range: 5...Double(model.shutter[.maximumInterval] ?? 655), format: { "\(Int($0)) s" }) { model.setShutter(.minimumInterval, value: $0) }
+                        CameraSlider(title: "Minimum interval", help: ControlHelp.minimumInterval, raw: raw, range: 5...Double(model.shutter[.maximumInterval] ?? 655), format: { "\(Int($0)) s" }) { model.setShutter(.minimumInterval, value: $0) }
                     }
                     if let raw = model.shutter[.maximumInterval] {
-                        CameraSlider(title: "Maximum interval", raw: raw, range: Double(model.shutter[.minimumInterval] ?? 5)...655, format: { "\(Int($0)) s" }) { model.setShutter(.maximumInterval, value: $0) }
+                        CameraSlider(title: "Maximum interval", help: ControlHelp.maximumInterval, raw: raw, range: Double(model.shutter[.minimumInterval] ?? 5)...655, format: { "\(Int($0)) s" }) { model.setShutter(.maximumInterval, value: $0) }
                     }
                 } header: { Text("Shutter correction") } footer: {
                     Text("Correction briefly closes the shutter to reduce sensor drift. It does not write factory calibration.")
-                }.disabled(!model.canControl)
-                Section {
-                    DisclosureGroup("Camera video processing") {
-                        Text("These are camera firmware controls, separate from the app’s palettes. The main view uses the temperature plane, not the camera’s video image. Effects on the temperature plane have not been independently characterized.").font(.caption).foregroundStyle(.secondary)
-                        if let palette = model.hardwarePalette {
-                            Picker("Video palette", selection: Binding(get: { palette }, set: model.setHardwarePalette)) {
-                                ForEach(CameraPalette.allCases, id: \.self) { Text(String(describing: $0)).tag($0) }
-                            }
-                        }
-                        ForEach([ImageParameter.temporalNoiseReduction, .spatialNoiseReduction, .detailEnhancement, .brightness, .contrast], id: \.self) { key in
-                            if let raw = model.images[key] {
-                                CameraSlider(title: imageTitle(key), raw: raw, range: 0...imageMaximum(key), format: { String(Int($0)) }) { model.setImage(key, value: $0) }
-                            }
-                        }
-                    }
                 }.disabled(!model.canControl)
                 Section {
                     HStack {
                         Button("Refresh camera settings") { Task { await model.refreshControls() } }.disabled(!model.canControl)
                         Spacer(); if model.busy { ProgressView() }
                     }
+                    SettingHelp(text: "Reads back the camera’s current settings without changing them.")
                     if let notice = model.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
                     if let error = model.error { Text(error).font(.caption).foregroundStyle(.orange) }
                     Text(model.frameRate).font(.caption).monospacedDigit()
                     Button("Reconnect camera") { model.scan() }.disabled(model.busy || model.demo)
+                    SettingHelp(text: "Restarts camera discovery and capture if the stream gets stuck. Normal plug and unplug events are detected automatically.")
                     Button("Open driver settings", action: model.openSettings)
+                    SettingHelp(text: "Opens this app’s system settings. Enable P2 Pro Raw USB under Drivers for temperature readings, then reconnect the camera.")
                     Button("Diagnostics") { diagnostics = true }
+                    SettingHelp(text: "Shows connection and command logs for troubleshooting. Export shares the diagnostic report.")
                 } header: { Text("Connection") }
             }
             .scrollContentBackground(.hidden)
@@ -91,16 +99,12 @@ struct CameraControls: View {
             }
         }.preferredColorScheme(.dark)
     }
-    private func imageTitle(_ key: ImageParameter) -> String {
-        switch key { case .temporalNoiseReduction: return "Temporal noise reduction"; case .spatialNoiseReduction: return "Spatial noise reduction"; case .detailEnhancement: return "Detail enhancement"; case .brightness: return "Brightness"; default: return "Contrast" }
-    }
-    private func imageMaximum(_ key: ImageParameter) -> Double {
-        Double(CameraControlLimits.imageRange(key).upperBound)
-    }
+
 }
 
 private struct CameraSlider: View {
     let title: String
+    let help: String
     let raw: UInt16
     let range: ClosedRange<Double>
     let format: (Double) -> String
@@ -115,6 +119,24 @@ private struct CameraSlider: View {
                 else if editing { editing = false; apply(UInt16(draft)) }
             }.accessibilityLabel(title).accessibilityValue(format(editing ? draft : Double(raw)))
                 .onAppear { draft = Double(raw) }
+            SettingHelp(text: help)
         }.padding(.vertical, 4)
     }
+}
+
+private struct SettingHelp: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private enum ControlHelp {
+    static let emissivity = "How strongly the surface emits infrared, from nearly 0 to 1. Skin and matte paint usually have high emissivity; shiny metals are lower and reflect more of their surroundings. Match the material rather than using this as a brightness control."
+    static let transmittance = "The fraction of infrared that reaches the camera through the viewing path. 1 means no attenuation in the compensation model. Lower values represent a partially absorbing path. This cannot make ordinary glass transparent to thermal infrared."
+    static let reflected = "The apparent temperature of the surroundings reflected by the surface—not the surface itself and not necessarily the air. In the usual compensation model it matters more at lower emissivity; at emissivity 1 its contribution vanishes."
+    static let ambient = "The temperature of the air between camera and subject, not the sensor’s temperature. In the usual compensation model its contribution vanishes at transmittance 1 and grows as the path absorbs more infrared."
+    static let gain = "High gain favors sensitivity to small temperature differences. Low gain is intended for hotter scenes with a wider measurement range. This is a camera setting, not a display brightness control."
+    static let minimumInterval = "The shortest requested time between automatic shutter corrections. A shorter interval allows more frequent interruptions. Used when automatic correction is enabled."
+    static let maximumInterval = "The longest requested time between automatic shutter corrections. Keep it at least as long as the minimum interval. Actual timing is controlled by the camera firmware."
 }

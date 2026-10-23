@@ -37,17 +37,34 @@ struct CameraOrientationReader: UIViewControllerRepresentable {
 }
 
 /// Both live view and export use the same rotation and overlay coordinates.
-struct ThermalCanvas: View {
+struct ThermalCanvas: View, Animatable {
     let image: UIImage
     let picture: ThermalPicture?
     let orientation: ThermalOrientation
     let point: ThermalPixel
     let showExtrema: Bool
     let fahrenheit: Bool
-    let size: CGSize
+    var size: CGSize
+    var rotationDegrees: Double? = nil
+    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { .init(angle, .init(size.width, size.height)) }
+        set {
+            rotationDegrees = newValue.first
+            size = CGSize(width: newValue.second.first, height: newValue.second.second)
+        }
+    }
+    private var angle: Double { rotationDegrees ?? Double(orientation.rawValue * 90) }
+    private var radians: Double { angle * .pi / 180 }
+    // Fit the rotated sensor rectangle at every intermediate angle, without stretching.
+    private var sensorWidth: Double {
+        let c = abs(cos(radians)), s = abs(sin(radians))
+        return min(size.width / (c + 0.75 * s), size.height / (s + 0.75 * c))
+    }
     private func position(_ pixel: ThermalPixel) -> CGPoint {
-        let p = orientation.displayPosition(pixel)
-        return CGPoint(x: p.x * size.width, y: p.y * size.height)
+        let x = (Double(pixel.x) + 0.5 - 128) / 256 * sensorWidth
+        let y = (Double(pixel.y) + 0.5 - 96) / 256 * sensorWidth
+        return CGPoint(x: size.width / 2 + x * cos(radians) - y * sin(radians),
+                       y: size.height / 2 + x * sin(radians) + y * cos(radians))
     }
     private func temperature(_ value: Double) -> String {
         String(format: "%.1f %@", fahrenheit ? value * 1.8 + 32 : value, fahrenheit ? "°F" : "°C")
@@ -55,9 +72,8 @@ struct ThermalCanvas: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Image(uiImage: image).resizable().interpolation(.none)
-                .frame(width: orientation.swapsAxes ? size.height : size.width,
-                       height: orientation.swapsAxes ? size.width : size.height)
-                .rotationEffect(.degrees(Double(orientation.rawValue) * 90))
+                .frame(width: sensorWidth, height: sensorWidth * 0.75)
+                .rotationEffect(.degrees(angle))
                 .frame(width: size.width, height: size.height)
             if let picture {
                 if showExtrema {
