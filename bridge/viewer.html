@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>P2 Pro live thermal</title>
+<style>
+:root {color-scheme:dark;font-family:system-ui,sans-serif;background:#101419;color:#eaf2f3}body{max-width:780px;margin:auto;padding:24px}h1{font-size:24px;margin-bottom:4px}.sub{color:#9daeb7;font-size:14px}canvas{display:block;width:100%;image-rendering:pixelated;background:#20262d;border-radius:12px;margin:22px 0;touch-action:manipulation}.stats{display:flex;justify-content:space-between;gap:12px}.stats strong{display:block;font-size:23px;margin-top:6px}.stats span{font-size:12px;color:#9daeb7;text-transform:uppercase;letter-spacing:1px}button{background:#26333c;border:1px solid #425762;color:#fff;padding:10px 14px;border-radius:8px;font:inherit}#status{color:#91deb6}#selected{min-height:24px}footer{font-size:12px;color:#9daeb7;margin-top:24px;line-height:1.6}
+</style>
+<h1>P2 Pro</h1><div class="sub">Live thermal · camera connected to your Mac</div><p id="status" role="status">Connecting…</p>
+<canvas id="view" width="256" height="192" aria-label="Live thermal image. Tap to measure a point."></canvas>
+<div class="stats"><div><span>Minimum</span><strong id="minimum">—</strong></div><div><span>Center</span><strong id="center">—</strong></div><div><span>Maximum</span><strong id="maximum">—</strong></div></div>
+<p id="selected">Tap the image to measure a point.</p><button id="palette">Palette: heat</button> <button id="pause">Pause</button>
+<footer>Automatic temperature scale. Temperatures are reported by the camera and are not independently calibrated. This relay uses your Mac as the USB host; it does not test direct iPhone USB access.</footer>
+<script>
+'use strict';
+const token = new URLSearchParams(location.search).get('token');
+const canvas = document.getElementById('view'), ctx = canvas.getContext('2d');
+const image = ctx.createImageData(256,192), status = document.getElementById('status');
+let values=null, selected=null, heat=true, paused=false, lastStamp=null, received=0;
+const fmt = t => t.toFixed(2)+' °C';
+function color(t){
+ const stops=[[0,0,15],[63,10,94],[151,33,100],[231,92,47],[252,182,48],[255,255,220]];
+ const p=Math.max(0,Math.min(1,t))*5, i=Math.min(4,Math.floor(p)), f=p-i;
+ return stops[i].map((v,k)=>Math.round(v+(stops[i+1][k]-v)*f));
+}
+function render(){
+ if(!values)return;
+ let lo=Infinity,hi=-Infinity; for(const t of values){lo=Math.min(lo,t);hi=Math.max(hi,t)}
+ const span=Math.max(.5,hi-lo);
+ for(let i=0;i<values.length;i++){
+  const p=(values[i]-lo)/span,c=heat?color(p):[p*255,p*255,p*255];
+  image.data.set([c[0],c[1],c[2],255],i*4);
+ }
+ ctx.putImageData(image,0,0);
+ document.getElementById('minimum').textContent=fmt(lo);
+ document.getElementById('maximum').textContent=fmt(hi);
+ document.getElementById('center').textContent=fmt(values[96*256+128]);
+ if(selected){const [x,y]=selected;ctx.strokeStyle='white';ctx.beginPath();ctx.moveTo(x-4,y);ctx.lineTo(x+4,y);ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.stroke();document.getElementById('selected').textContent=`Point (${x}, ${y}): ${fmt(values[y*256+x])}`;}
+}
+canvas.addEventListener('pointerdown',e=>{const r=canvas.getBoundingClientRect();selected=[Math.min(255,Math.max(0,Math.floor((e.clientX-r.left)/r.width*256))),Math.min(191,Math.max(0,Math.floor((e.clientY-r.top)/r.height*192)))];render()});
+document.getElementById('palette').onclick=e=>{heat=!heat;e.target.textContent='Palette: '+(heat?'heat':'grayscale');render()};
+document.getElementById('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause';status.textContent=paused?'Paused — frozen image':'Reconnecting…'};
+async function poll(){
+ try{
+  if(!paused){
+   const response=await fetch('/frame?token='+encodeURIComponent(token),{cache:'no-store'});
+   if(!response.ok)throw Error('Waiting for camera — no fresh frames');
+   const stamp=response.headers.get('X-Frame-Time'), buffer=await response.arrayBuffer();
+   if(buffer.byteLength!==196608)throw Error('Unexpected camera frame size');
+   if(stamp!==lastStamp){
+    lastStamp=stamp; received++; const data=new DataView(buffer);values=new Float64Array(49152);
+    for(let i=0;i<49152;i++) values[i]=data.getUint16(98304+i*2,true)/64-273.15;
+    if(!paused){render();status.textContent='Live · '+received+' frames received';}
+   }
+  }
+ }catch(e){if(!paused){status.textContent=e.message;ctx.clearRect(0,0,256,192);values=null;for(const id of ['minimum','center','maximum'])document.getElementById(id).textContent='—';document.getElementById('selected').textContent='No current measurement';}}
+ setTimeout(poll,100);
+}
+poll();
+</script></html>

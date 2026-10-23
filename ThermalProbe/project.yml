@@ -1,0 +1,42 @@
+name: ThermalProbe
+options:
+  minimumXcodeGenVersion: 2.45.3
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 0.1.0
+targets:
+  ThermalProbeCore:
+    type: library.static
+    platform: iOS
+    sources: [Sources/ThermalProbeCore]
+    settings:
+      base:
+        DEFINES_MODULE: YES
+  ThermalProbe:
+    type: application
+    platform: iOS
+    sources: [App/Sources]
+    dependencies:
+      - target: ThermalProbeCore
+    info:
+      path: .dist/Info.plist
+      properties:
+        CFBundleDisplayName: Thermal Probe
+        NSCameraUsageDescription: Read thermal frames from your connected P2 Pro.
+        UISupportedExternalAccessoryProtocols: [com.xinfrared.pios1]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ThermalProbe
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_OBJC_BRIDGING_HEADER: App/Sources/USBProbe.h
+    scheme:
+      gatherCoverageData: false

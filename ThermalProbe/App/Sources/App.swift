@@ -1,0 +1,168 @@
+import SwiftUI
+import AVFoundation
+import ExternalAccessory
+import ThermalProbeCore
+
+@main struct ThermalProbeApp: App {
+    @StateObject private var model = ProbeModel()
+    var body: some Scene {
+        WindowGroup {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(model.status).font(.headline)
+                        if let image = model.image {
+                            Image(uiImage: image).resizable().interpolation(.none).scaledToFit()
+                            Text(model.temperatures).monospacedDigit()
+                            Text("Reported temperatures; calibration and camera effects have not been independently validated.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        HStack {
+                            Button("Scan / Capture") { model.scan() }.buttonStyle(.borderedProminent)
+                            ShareLink("Export report", item: model.reportURL).buttonStyle(.bordered)
+                        }
+                        Text("First scan with no camera attached. Then plug the P2 Pro directly into the unlocked phone and scan again. This records the actual OS version, camera discovery, accessory protocols, and USB access results.").font(.callout)
+                        Text(model.log).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    }.padding()
+                }.navigationTitle("P2 Pro USB Test")
+            }.onAppear { model.scan() }
+        }
+    }
+}
+
+@MainActor final class ProbeModel: ObservableObject {
+    @Published var log = ""
+    @Published var status = "Ready"
+    @Published var image: UIImage?
+    @Published var temperatures = ""
+    let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
+    private let capture = Capture()
+    private var observers: [NSObjectProtocol] = []
+    init() {
+        capture.onLog = { [weak self] message in Task { @MainActor in self?.append(message) } }
+        capture.onStatus = { [weak self] message in Task { @MainActor in self?.status = message } }
+        capture.onFrame = { [weak self] image, values in Task { @MainActor in
+            self?.image = image; self?.temperatures = values; self?.status = "Receiving thermal frames"
+        } }
+        for name in [NSNotification.Name.AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected, .EAAccessoryDidConnect, .EAAccessoryDidDisconnect] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+                Task { @MainActor in self?.append("EVENT \(n.name.rawValue)"); self?.scan() }
+            })
+        }
+        EAAccessoryManager.shared().registerForLocalNotifications()
+    }
+    func append(_ message: String) {
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
+        log += line
+        if log.count > 80000 { log = String(log.suffix(60000)) }
+        if !FileManager.default.fileExists(atPath: reportURL.path) { FileManager.default.createFile(atPath: reportURL.path, contents: nil) }
+        do {
+            let handle = try FileHandle(forWritingTo: reportURL)
+            defer { try? handle.close() }
+            try handle.seekToEnd(); try handle.write(contentsOf: Data(line.utf8))
+        } catch { status = "Report write failed: \(error.localizedDescription)" }
+    }
+    func scan() {
+        image = nil
+        temperatures = ""
+        let device = UIDevice.current
+        var system = utsname(); uname(&system)
+        let machine = withUnsafePointer(to: &system.machine) { p in p.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) } }
+        append("SCAN hardware=\(machine) system=\(device.systemName) \(device.systemVersion) os=\(ProcessInfo.processInfo.operatingSystemVersionString)")
+        let accessories = EAAccessoryManager.shared().connectedAccessories
+        append("ExternalAccessory count=\(accessories.count)")
+        for a in accessories { append("EA name=\(a.name) model=\(a.modelNumber) firmware=\(a.firmwareRevision) protocols=\(a.protocolStrings)") }
+        append(ThermalUSBProbe())
+        status = "Scanning for P2 Pro"
+        capture.scan()
+    }
+}
+
+final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    var onLog: ((String) -> Void)?
+    var onStatus: ((String) -> Void)?
+    var onFrame: ((UIImage, String) -> Void)?
+    let queue = DispatchQueue(label: "thermal.capture")
+    let session = AVCaptureSession()
+    var frames = 0
+    var lastDisplay = Date.distantPast
+    func scan() {
+        AVCaptureDevice.requestAccess(for: .video) { allowed in
+            self.queue.async {
+                self.onLog?("Camera permission=\(allowed)")
+                guard allowed else { self.onStatus?("Camera permission denied — enable it in Settings"); return }
+                self.configure()
+            }
+        }
+    }
+    func configure() {
+        let all = AVCaptureDevice.DiscoverySession(deviceTypes: [.external, .builtInWideAngleCamera], mediaType: .video, position: .unspecified).devices
+        for d in all { onLog?("Camera name=\(d.localizedName) type=\(d.deviceType.rawValue) model=\(d.modelID)") }
+        let external = all.filter { $0.deviceType == .external }
+        onLog?("External camera count=\(external.count)")
+        guard let device = external.first(where: { $0.formats.contains(where: Self.matches) }) else {
+            session.stopRunning()
+            onStatus?("No accessible P2 Pro camera found")
+            onLog?("No external camera advertising 256x384. This result alone does not prove hardware absence or universal impossibility.")
+            return
+        }
+        session.stopRunning()
+        session.beginConfiguration()
+        session.inputs.forEach { session.removeInput($0) }
+        session.outputs.forEach { session.removeOutput($0) }
+        do {
+            let input = try AVCaptureDeviceInput(device: device)
+            guard session.canAddInput(input) else { throw ProbeError.input }
+            session.addInput(input)
+            let output = AVCaptureVideoDataOutput()
+            guard session.canAddOutput(output) else { throw ProbeError.output }
+            session.addOutput(output)
+            session.sessionPreset = .inputPriority
+            try device.lockForConfiguration()
+            device.activeFormat = device.formats.first(where: Self.matches)!
+            device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 25)
+            device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 25)
+            device.unlockForConfiguration()
+            onLog?("Selected \(device.activeFormat); output formats=\(output.availableVideoPixelFormatTypes)")
+            guard output.availableVideoPixelFormatTypes.contains(kCVPixelFormatType_422YpCbCr8_yuvs) else { throw ProbeError.rawFormat }
+            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_422YpCbCr8_yuvs]
+            output.alwaysDiscardsLateVideoFrames = true
+            output.setSampleBufferDelegate(self, queue: queue)
+            session.commitConfiguration()
+            frames = 0
+            session.startRunning()
+            onStatus?("Capture started — waiting for frames")
+            onLog?("Capture running=\(session.isRunning)")
+        } catch {
+            session.commitConfiguration()
+            onStatus?("Capture configuration failed")
+            onLog?("Capture configuration failed: \(error)")
+        }
+    }
+    static func matches(_ format: AVCaptureDevice.Format) -> Bool {
+        let d = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        return d.width == 256 && d.height == 384 && format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 25 && $0.maxFrameRate >= 25 }
+    }
+    enum ProbeError: Error { case input, output, rawFormat }
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        frames += 1
+        if frames == 1 || frames % 250 == 0 { onLog?("FRAME \(frames) \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)) pixelFormat=\(String(CVPixelBufferGetPixelFormatType(buffer),radix:16))") }
+        guard Date().timeIntervalSince(lastDisplay) >= 0.1 else { return }
+        lastDisplay = Date()
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_422YpCbCr8_yuvs, CVPixelBufferGetWidth(buffer) == 256, CVPixelBufferGetHeight(buffer) == 384 else { return }
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        let bytes = Data(bytes: base, count: stride * 384)
+        guard let frame = try? ThermalFrame(yuyv: bytes, bytesPerRow: stride) else { return }
+        let span = max(0.5, frame.maximum - frame.minimum)
+        var rgba = [UInt8](); rgba.reserveCapacity(256 * 192 * 4)
+        for t in frame.celsius {
+            let v = UInt8(max(0, min(255, (t - frame.minimum) / span * 255)))
+            rgba.append(contentsOf: [v, v, v, 255])
+        }
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData), let cg = CGImage(width: 256, height: 192, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1024, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return }
+        onFrame?(UIImage(cgImage: cg), String(format: "Min %.2f °C • Center %.2f °C • Max %.2f °C", frame.minimum, frame.center, frame.maximum))
+    }
+}

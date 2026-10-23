@@ -1,0 +1,19 @@
+{
+  "environment": "personal-iphone-development",
+  "prepared_at": "2026-10-23T14:26:55.346012+00:00",
+  "status": "prepared-before-install",
+  "bundle_id": "io.opensnek.ThermalProbe",
+  "version": "0.1.0",
+  "build": "1",
+  "target_os": "iOS 27.0.1",
+  "signing": "Apple Development; local profile excluded from Git",
+  "files_sha256": {
+    "ThermalProbe": "7b752aa84c2808d9af276b806b1e34bd525ec9dc9106168cd539a3713c3b5999",
+    "ThermalProbe.debug.dylib": "7c67c7d44db9a70905d35a7effb449180f868ff72de85c470bebe472d9039d06"
+  },
+  "validation": [
+    "Signed iPhoneOS build succeeded with Xcode 26.2",
+    "Thermal decoder tests passed (2 tests)"
+  ],
+  "purpose": "Direct P2 Pro USB diagnostics; capture baseline without camera then scan with camera attached"
+}

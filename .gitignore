@@ -1,0 +1,58 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs and local env
+*.log
+.env
+.env.*
+!.env.example
+
+# SwiftPM
+.build/
+ThermalProbe/.build/
+.swiftpm/
+ThermalProbe/.swiftpm/
+
+# Xcode generated/user state
+DerivedData/
+ThermalProbe/ThermalProbe.xcodeproj/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Local build/release products
+ThermalProbe/.dist/
+ThermalProbe/.release/
+ThermalProbe/.xcode-dd/
+
+# Private signing and provisioning data
+*.p12
+*.cer
+*.key
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+AuthKey_*.p8
+ExportOptions.generated.plist
+
+# Optional JS tooling
+node_modules/
+
+# Local investigation downloads and private camera captures
+research/P2Pro-Viewer/
+research/tools/usb_probe
+research/evidence/
+__pycache__/
+*.pyc
