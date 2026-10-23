@@ -17,6 +17,15 @@ import P2CameraKit
     @Published var temporalUpscaling = false {
         didSet { UserDefaults.standard.set(temporalUpscaling, forKey: "temporalUpscaling"); updateDisplay() }
     }
+    @Published var previewNoiseReduction = 0.0 {
+        didSet { UserDefaults.standard.set(previewNoiseReduction, forKey: "previewNoiseReduction"); updateDisplay() }
+    }
+    @Published var previewSharpness = 0.0 {
+        didSet { UserDefaults.standard.set(previewSharpness, forKey: "previewSharpness"); updateDisplay() }
+    }
+    var previewEnhancements: PreviewEnhancements {
+        .init(noiseReduction: previewNoiseReduction, sharpness: previewSharpness)
+    }
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
@@ -92,8 +101,12 @@ import P2CameraKit
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
         scaleSmoothing = smoothing.isFinite ? min(3, max(0, smoothing)) : 1.2
+        let noise = UserDefaults.standard.double(forKey: "previewNoiseReduction")
+        let sharpness = UserDefaults.standard.double(forKey: "previewSharpness")
+        previewNoiseReduction = noise.isFinite ? min(1, max(0, noise)) : 0
+        previewSharpness = sharpness.isFinite ? min(1, max(0, sharpness)) : 0
         temporalUpscaling = temporalUpscalingSupported && UserDefaults.standard.bool(forKey: "temporalUpscaling")
-        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
+        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling, enhancements: previewEnhancements)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
         capture.onLoading = { [weak self] loading in Task { @MainActor in
@@ -110,7 +123,7 @@ import P2CameraKit
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active else { return }
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
-            if !self.frozen && picture.upscalingRequested == self.temporalUpscaling { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
+            if !self.frozen && picture.upscalingRequested == self.temporalUpscaling && picture.enhancements == self.previewEnhancements { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
@@ -178,7 +191,7 @@ import P2CameraKit
         lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay(recalculateScale: lockedScale == nil)
     }
     private func updateDisplay(recalculateScale: Bool = false) {
-        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
+        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling, enhancements: previewEnhancements)
         displayRevision += 1
         if frozen || demo || !live, let frame = picture?.frame {
             let revision = displayRevision, palette = palette, capturedAt = picture?.capturedAt ?? Date()
@@ -187,7 +200,7 @@ import P2CameraKit
             let scale = lockedScale ?? (recalculateScale ? target : picture?.scale ?? target)
             let extrema = picture.map { (cold: $0.cold, hot: $0.hot) }
             pipeline.renderStill(frame, palette: palette, scale: scale, capturedAt: capturedAt, extrema: extrema,
-                                 temporalUpscaling: temporalUpscaling) { [weak self] result in
+                                 temporalUpscaling: temporalUpscaling, enhancements: previewEnhancements) { [weak self] result in
                 Task { @MainActor in
                     guard let self, revision == self.displayRevision else { return }
                     self.picture = result
@@ -285,6 +298,9 @@ import P2CameraKit
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
             metadata["Preview enhancement when saved"] = picture.upscalingStatus
+            metadata["Preview noise reduction"] = String(picture.enhancements.noiseReduction)
+            metadata["Preview edge sharpening"] = String(picture.enhancements.sharpness)
+            metadata["Preview filters status"] = picture.enhancementStatus
             metadata["Frozen when saved"] = String(frozen)
             metadata["Connected when saved"] = String(live)
             metadata["Scale locked when saved"] = String(lockedScale != nil)

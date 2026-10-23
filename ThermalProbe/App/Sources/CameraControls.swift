@@ -8,6 +8,37 @@ struct CameraControls: View {
         Group {
             Form {
                 if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
+                Section("Enhancements") {
+                    Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
+                        .disabled(!model.temporalUpscalingSupported)
+                        .accessibilityIdentifier("temporalUpscaling")
+                    Text(!model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
+                        model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
+                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
+                    SettingHelp(text: "Combines frames for a 2× preview. Does not generate extra frames.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack { Text("Noise reduction"); Spacer(); Text(model.previewNoiseReduction == 0 ? "Off" : String(format: "%.0f%%", model.previewNoiseReduction * 100)).monospacedDigit().foregroundStyle(.secondary) }
+                        Slider(value: $model.previewNoiseReduction, in: 0...1, step: 0.05)
+                            .accessibilityLabel("Preview noise reduction")
+                        SettingHelp(text: "Smooths small variations while preserving edges. Try 25%.")
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack { Text("Edge sharpening"); Spacer(); Text(model.previewSharpness == 0 ? "Off" : String(format: "%.0f%%", model.previewSharpness * 100)).monospacedDigit().foregroundStyle(.secondary) }
+                        Slider(value: $model.previewSharpness, in: 0...1, step: 0.05)
+                            .accessibilityLabel("Preview edge sharpening")
+                        SettingHelp(text: "Makes edges clearer while limiting halos. Try 25–40%.")
+                    }
+                    if model.previewEnhancements.isEnabled {
+                        Text(model.picture?.enhancementStatus ?? "Waiting for raw thermal frames")
+                            .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("previewFiltersStatus")
+                    }
+                    Button("Turn off enhancements") {
+                        model.temporalUpscaling = false; model.previewNoiseReduction = 0; model.previewSharpness = 0
+                    }
+                    DisclosureGroup("About enhancements") {
+                        SettingHelp(text: "MetalFX combines current and previous frames at 512 × 384. Slow motion can contribute detail; fast movement may leave artifacts. It does not add temperature samples or generate extra frames.\n\nNoise reduction smooths similar colors while preserving strong boundaries. High levels can soften fine texture. Edge sharpening detects boundaries and boosts local contrast, with limits to reduce halos and noise.\n\nPreview only, including Freeze. The filters work with or without MetalFX; temperature readings and saved source data remain unchanged. Gallery edits and exports use the original frame. Image-only camera mode is unaffected. Higher settings may use more power.")
+                    }
+                }
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
                     SettingHelp(text: "Changes displayed units only. The camera measurement stays the same.")
@@ -29,13 +60,6 @@ struct CameraControls: View {
                         Slider(value: $model.scaleSmoothing, in: 0...3, step: 0.1).accessibilityLabel("Scale smoothing")
                         SettingHelp(text: "Slows automatic narrowing of the color range to reduce flicker. Higher values settle more slowly; 0 turns smoothing off. The range still widens immediately to include a new hot or cold object. At the default 1.2-second setting, narrowing is mostly settled after about 3.6 seconds. Does not smooth temperature measurements. Frozen and locked scales stay fixed.")
                     }
-                    Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
-                        .disabled(!model.temporalUpscalingSupported)
-                        .accessibilityIdentifier("temporalUpscaling")
-                    Text(!model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
-                        model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
-                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
-                    SettingHelp(text: "Experimental 2× enhancement for the raw thermal preview, including Freeze. Estimates motion between frames; fast movement can still leave artifacts. May reduce preview frame rate or use more battery. Temperature readings and saved editable data stay at the original 256 × 192 resolution. Gallery edits and exports use the original frame; a single saved frame has no temporal history. Image-only camera mode is unaffected.")
                     Toggle("Hot and cold markers", isOn: $model.showExtrema)
                     SettingHelp(text: "Marks warm and cool points with their temperatures. A small tolerance keeps the markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
                     Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }

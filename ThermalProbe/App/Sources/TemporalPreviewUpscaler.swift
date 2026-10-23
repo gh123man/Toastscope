@@ -113,22 +113,32 @@ final class TemporalPreviewUpscaler {
     static let shader = """
     #include <metal_stdlib>
     using namespace metal;
-    float errorAt(texture2d<float, access::read> a, texture2d<float, access::read> b, int2 p, int2 delta) {
+    float errorAt(texture2d<float, access::read> a, texture2d<float, access::sample> b, int2 p, int2 delta) {
         float error = 0;
-        for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
+        for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
             int2 q = clamp(p + int2(x, y), int2(0), int2(255, 191));
             int2 r = clamp(p + int2(x, y) + delta, int2(0), int2(255, 191));
             float3 d = a.read(uint2(q)).rgb - b.read(uint2(r)).rgb;
             error += dot(d, d);
         }
-        return error / 27.0;
+        return error / 75.0;
+    }
+    float subpixelError(texture2d<float, access::read> a, texture2d<float, access::sample> b, int2 p, float2 delta) {
+        constexpr sampler linear(coord::pixel, address::clamp_to_edge, filter::linear);
+        float error = 0;
+        for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
+            int2 q = clamp(p + int2(x,y), int2(0), int2(255,191));
+            float3 d = a.read(uint2(q)).rgb - b.sample(linear, float2(q) + delta + 0.5).rgb;
+            error += dot(d,d);
+        }
+        return error / 75.0;
     }
     kernel void estimateMotion(texture2d<float, access::read> current [[texture(0)]],
-                               texture2d<float, access::read> previous [[texture(1)]],
+                               texture2d<float, access::sample> previous [[texture(1)]],
                                texture2d<half, access::write> motion [[texture(2)]],
                                texture2d<float, access::write> reactive [[texture(3)]],
                                uint2 gid [[thread_position_in_grid]]) {
-        int2 p = int2(gid), bestDelta = int2(0);
+        int2 p = int2(gid), bestDelta = int2(0), secondDelta = int2(0);
         float stationary = errorAt(current, previous, p, int2(0));
         float best = stationary, second = 1e9;
         // Exact/stable pixels need no search (also avoids arbitrary motion in flat areas).
@@ -138,14 +148,33 @@ final class TemporalPreviewUpscaler {
                 int2 delta = int2(x, y), q = p + delta;
                 if (any(q < int2(1)) || any(q > int2(254, 190))) continue;
                 float e = errorAt(current, previous, p, delta);
-                if (e < best) { second = best; best = e; bestDelta = delta; }
-                else second = min(second, e);
+                if (e < best) { second = best; secondDelta = bestDelta; best = e; bestDelta = delta; }
+                else if (e < second) { second = e; secondDelta = delta; }
             }
         }
         bool ambiguous = stationary > 0.00002 && second - best < 0.00001;
         bool boundary = any(abs(bestDelta) >= int2(4));
+        float2 vector = float2(bestDelta);
+        // Refine with half- then quarter-pixel samples and verify against history.
+        // A wider patch makes weakly textured thermal motion less ambiguous.
+        // No artificial camera sampling jitter is introduced.
+        if (best > 0.00002 && !boundary && (!ambiguous || all(abs(secondDelta-bestDelta) <= int2(1)))) {
+            float refined = best;
+            float2 refinedVector = vector;
+            for (int level = 0; level < 2; ++level) {
+                float step = level == 0 ? 0.5 : 0.25;
+                float2 origin = refinedVector;
+                for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
+                    if (x == 0 && y == 0) continue;
+                    float2 candidate = origin + float2(x,y)*step;
+                    float e = subpixelError(current, previous, p, candidate);
+                    if (e < refined) { refined = e; refinedVector = candidate; }
+                }
+            }
+            if (refined < best * 0.8) { vector = refinedVector; best = refined; ambiguous = false; }
+        }
         float rejection = (ambiguous || boundary) ? 1.0 : smoothstep(0.0001, 0.0025, best);
-        motion.write(half4(half2(bestDelta), 0, 0), gid);
+        motion.write(half4(half2(vector), 0, 0), gid);
         reactive.write(float4(rejection), gid);
     }
     """
