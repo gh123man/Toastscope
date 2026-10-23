@@ -26,12 +26,14 @@ final class CameraUITests: XCTestCase {
         let measuredPixel = thermal.label
         let rotate = app.buttons["rotateImage"]
         rotate.tap()
-        XCTAssertLessThan(thermal.frame.width, thermal.frame.height)
+        let quarterTurn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height * 0.9 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [quarterTurn], timeout: 5), .completed)
         XCTAssertEqual(thermal.label, measuredPixel)
         XCTAssertEqual(rotate.value as? String, "90 degrees")
         save("manual-rotation-frozen")
         rotate.tap()
-        XCTAssertGreaterThan(thermal.frame.width, thermal.frame.height)
+        let halfTurn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width > thermal.frame.height * 1.1 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [halfTurn], timeout: 5), .completed)
         XCTAssertEqual(thermal.label, measuredPixel)
         rotate.tap(); rotate.tap()
         XCTAssertEqual(rotate.value as? String, "0 degrees")
@@ -115,7 +117,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Annotated image saved to Photos"].waitForExistence(timeout: 10))
         app.buttons["exportCapture"].tap()
         app.buttons["Share clean image"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "captureShareSheet").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "ShareSheet.RemoteContainerView").firstMatch.waitForExistence(timeout: 10))
         save("gallery-share-clean-image")
         app.terminate(); app.launchArguments = ["--demo"]; app.launch()
         app.buttons["openGallery"].tap()
@@ -126,7 +128,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "areaMeasurements").firstMatch.exists)
         app.buttons["exportCapture"].tap()
         app.buttons["Share thermal capture"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "captureShareSheet").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "ShareSheet.RemoteContainerView").firstMatch.waitForExistence(timeout: 10))
         save("gallery-share-rich-capture")
     }
     private func allowPhotosIfNeeded() {

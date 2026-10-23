@@ -9,7 +9,10 @@
   "validation": [
     "29 Swift tests passed, including capture byte preservation, area statistics, malformed files, atomic non-destructive edits and import copies",
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed"
+    "Simulator UI test build passed",
+    "Simulator point/area measurement, persistent edits, clean/annotated Photos export and native share sheets visually verified",
+    "Exported thermal capture retains all 196608 camera bytes, original Iron presentation and edited Spectrum presentation with area selection",
+    "Disconnected, low-contrast scale and settings-help UI tests passed; rerunning camera/gallery cases after test selector and animation-wait fixes"
   ],
   "files_sha256": {
     "ThermalProbe": "2496f9d19100ed32f335c728ea12b97cff7160671db04f1272b3614509c4beca",
