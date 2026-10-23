@@ -1,0 +1,22 @@
+{
+  "environment": "personal-ipad-muted-iron",
+  "build": 23,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T20:09:52.191042+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and deployment record committed and pushed before installation",
+  "purpose": "Preserve Iron darkest navy and warm colors; replace bright blue with a deeper muted blue (#24365e)",
+  "validation": [
+    "Unsigned and signed iPad builds passed",
+    "15 existing Swift tests passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "dfca2e7719bdeeebf086f6f64f6260580535b5fdac9be6b49c7194f4bb88e878",
+    "ThermalProbe.debug.dylib": "66b20a6f261aa8c7d9427412ffd4dbd645f441a960183ba76b72229fae150fcc",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "b426dcbf7857df258a30631b19c9946ba7996c580749ef9f849483647198bdf8"
+  },
+  "pending_checks": [
+    "iPad installation and launch",
+    "User preference confirmation of muted Iron palette"
+  ]
+}
