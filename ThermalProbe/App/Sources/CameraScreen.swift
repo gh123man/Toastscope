@@ -97,6 +97,7 @@ struct CameraScreen: View {
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                             model.point = ThermalPixel(normalizedX: value.location.x / width, normalizedY: value.location.y / (width * 3/4))
                         })
+                        .accessibilityElement(children: .ignore)
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if let picture = model.picture { colorScale(picture).frame(width: 36, height: width * 3/4) }
