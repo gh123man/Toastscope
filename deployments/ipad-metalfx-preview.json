@@ -3,7 +3,7 @@
   "build": 26,
   "driver_build": 12,
   "prepared_at": "2026-10-23T20:59:14.476967+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Feature source and this signed-build deployment record committed and pushed before iPad installation",
   "purpose": "Off-by-default MetalFX temporal 2x raw thermal preview with UI toggle, conservative motion estimation and history rejection; original measurements and gallery source data preserved",
   "validation": [
@@ -11,7 +11,8 @@
     "Unsigned and signed iOS builds passed",
     "Actual Mac GPU tests with Metal API validation passed: output size, motion direction, scene rejection, resets, invalid input, color and opacity",
     "Synthetic native-versus-MetalFX comparison visually inspected; no camera quality claim",
-    "Simulator build passed; UI fallback check being retried after test scrolling and runner bootstrap failures"
+    "Simulator UI test passed: disabled MetalFX toggle and unsupported-device status; real enabled-mode UI behavior still requires the iPad",
+    "Physical iPad build 26 installed and launched; fresh report confirms original 196608-byte raw frames, 24.987 fps over 5.043 seconds, zero sequence gaps, queue drops, USB errors and transfer errors. This confirms capture after deployment, not MetalFX quality or enabled-mode performance."
   ],
   "files_sha256": {
     "ThermalProbe": "0600dcca8d4e70d4149ae7de1e4a5cc25bfebc955f0cbed40b273e75b8437811",
@@ -19,8 +20,9 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "dd5b8a115e4051372ca1718a171447a64c05ac4d322be11d50efe672bcce0d22"
   },
   "pending_checks": [
-    "Physical iPad installation and launch",
     "User on/off comparison of image quality, motion artifacts and preview performance",
     "Enabled-toggle persistence and frozen-frame behavior on the iPad; Simulator has no MetalFX"
-  ]
+  ],
+  "source_commit": "e86e6c7",
+  "verified_at": "2026-10-23T21:00:39.072139+00:00"
 }
