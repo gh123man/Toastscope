@@ -1,23 +1,27 @@
 {
   "environment": "personal-ipad-camera-library-development",
-  "prepared_at": "2026-10-23T18:05:29.477334+00:00",
-  "status": "prepared-for-command-recovery-and-roundtrip-tests",
-  "build": "12",
+  "prepared_at": "2026-10-23T18:10:41.803322+00:00",
+  "status": "prepared-final-library-build",
+  "build": "13",
   "driver_build": "12",
-  "purpose": "Recover from rejected commands; suppress startup temperature sentinel; test reversible settings and one explicitly approved NUC",
+  "purpose": "Runtime capability discovery and raw shutter flag semantics; retain hardware-tested driver source/build 12",
   "validation": [
     "8 Swift tests passed",
     "C++ UVC/FIFO and command-codec tests passed",
-    "Unsigned and development-signed iOS builds passed"
+    "Unsigned and signed iOS builds passed",
+    "Driver source unchanged from hardware-tested build 12; signed artifact hashes recorded separately"
   ],
   "files_sha256": {
-    "ThermalProbe": "c4e52bd7e4b3c9f83183b269b02968151faad4e567702c7b262c33eeb0e23270",
-    "ThermalProbe.debug.dylib": "5424f7fcc66ff21f73326ef14c37c047d6f5262d6f12c15cb055e19e6cf0bb10",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "4e4dff0a05e97a1c6e3bf925688674f43cbc88cb5a6b34578fedb40f56365993"
+    "ThermalProbe": "595085a304c0c02c6a8a22d64bf0f608dceab474bd41fcdd88286ae716e5e6d1",
+    "ThermalProbe.debug.dylib": "1034740e530543a2e2d0fb4250ffa1dd5bf284b2ce021cda44d855aa29a87b54",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "d6000a528a7677b0c5fddab64dd2a4a3aebf71869121cf19258eb68425d621ae"
   },
   "limits": [
-    "Related-family command support awaiting P2 hardware verification",
-    "No destructive or persistent maintenance commands exposed"
+    "Independent calibration/measurement accuracy not established",
+    "Four additional shutter delays and SDK shutter-reference opcode rejected by tested firmware",
+    "Direct shutter positioning/control, zoom and path 1 palettes implemented but not hardware-verified",
+    "Distance encoding must be selected explicitly due conflicting references",
+    "Background/sleep/hotplug and broad firmware coverage require further product hardening"
   ],
   "privacy": "No captures, device identifiers, credentials, vendor binaries, or raw logs committed",
   "previous_attempts": [
@@ -25,7 +29,15 @@
       "build": "11",
       "source_commit": "47e8a07",
       "result": "Read identity, palette, six TPD and eight shutter properties; capture stayed 25 fps with no USB errors. Unsupported shutter property left stale mailbox error; subsequent results inconclusive."
+    },
+    {
+      "build": "12",
+      "driver_build": "12",
+      "source_commit": "486e758",
+      "result": "102 audit log entries; accepted commands and readbacks recorded in docs/camera-command-validation.json. Settings restored. One explicitly approved NUC accepted. Capture remained 25 fps with no transport errors or sequence gaps."
     }
   ],
-  "nuc_authorization": "User explicitly approved one manual shutter/NUC test in this chat; separate one-shot launch flag required."
+  "nuc_authorization": "User explicitly approved one manual shutter/NUC test in this chat; separate one-shot launch flag required.",
+  "driver_source_commit": "486e758",
+  "source_commit": "a748c1c"
 }
