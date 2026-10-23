@@ -1,0 +1,23 @@
+{
+  "environment": "personal-ipad-camera-library-development",
+  "prepared_at": "2026-10-23T18:00:47.889864+00:00",
+  "status": "prepared-for-command-audit",
+  "build": "11",
+  "driver_build": "11",
+  "purpose": "Reusable P2CameraKit and allowlisted mailbox command driver; read-only hardware audit first",
+  "validation": [
+    "7 Swift tests passed",
+    "C++ UVC and command-codec tests passed with UndefinedBehaviorSanitizer",
+    "Unsigned iOS build passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "f19d9756f727e6b8f9e1516d38a4e039bf3c24decdeec6af9e0f73747544a460",
+    "ThermalProbe.debug.dylib": "76dd9cf01825dce6b588c70728c30ba4ac58e6558279c1dab5c57cd62ac13de9",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "5125b74f49bcb5978387e7133e69affdade74b02a95cea6831540efc78298368"
+  },
+  "limits": [
+    "Related-family command support awaiting P2 hardware verification",
+    "No destructive or persistent maintenance commands exposed"
+  ],
+  "privacy": "No captures, device identifiers, credentials, vendor binaries, or raw logs committed"
+}

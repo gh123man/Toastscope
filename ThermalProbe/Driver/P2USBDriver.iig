@@ -11,6 +11,7 @@ public:
     virtual kern_return_t Stop(IOService *provider) override;
     virtual kern_return_t NewUserClient(uint32_t type, IOUserClient **userClient) override;
     virtual kern_return_t ReadFrame(IOMemoryDescriptor *output);
+    virtual kern_return_t Command(uint64_t operation, uint64_t parameter, uint64_t value, uint64_t extra, uint64_t ticket, IOMemoryDescriptor *output);
     virtual void TransferComplete(OSAction *action, IOReturn status) TYPE(IOUSBHostPipe::CompleteAsyncIsochIO);
 private:
     kern_return_t Submit(unsigned slot) LOCALONLY;

@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import ExternalAccessory
 import ThermalProbeCore
+import P2CameraKit
 
 @main struct ThermalProbeApp: App {
     @StateObject private var model = ProbeModel()
@@ -105,7 +106,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     let session = AVCaptureSession()
     var frames = 0
     var lastDisplay = Date.distantPast
-    var rawConnection: UInt32 = 0
+    let camera = P2Camera()
+    var rawConnected = false
+    var auditStarted = false
     var rawGeneration = 0
     var rawReads = 0
     var rateTime = 0.0
@@ -125,12 +128,11 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     }
     func configure() {
         rawGeneration += 1
-        if rawConnection != 0 { P2DriverClose(rawConnection); rawConnection = 0 }
+        camera.disconnect(); rawConnected = false
         session.stopRunning()
-        var driverReport: NSString?
-        rawConnection = P2DriverOpen(&driverReport)
-        onLog?(driverReport as String? ?? "Raw driver discovery returned no report")
-        if rawConnection != 0 {
+        do { try camera.connect(); rawConnected = true }
+        catch { onLog?("Camera library discovery: \(error)") }
+        if rawConnected {
             frames = 0; rawReads = 0
             rateTime = 0; rateFrames = 0; rateCaptured = 0
             lastRawSequence = 0; sequenceGaps = 0
@@ -201,18 +203,29 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         }
     }
     func readRawFrame(generation: Int) {
-        guard generation == rawGeneration, rawConnection != 0 else { return }
-        var report: NSString?
-        var sequence: UInt64 = 0, captured: UInt64 = 0, dropped: UInt64 = 0
-        let bytes = P2DriverRead(rawConnection, &report, &sequence, &captured, &dropped)
+        guard generation == rawGeneration, rawConnected else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        let sample: CameraFrame?
+        do { sample = try camera.readFrame() }
+        catch {
+            onLog?("Camera read failed: \(error)"); onStatus?("Camera disconnected or driver unavailable — reconnect and scan")
+            rawConnected = false; camera.disconnect(); return
+        }
+        let bytes = sample?.raw
+        let sequence = sample?.sequence ?? lastRawSequence
+        let captured = sample?.statistics.captured ?? rateCaptured
+        let dropped = sample?.statistics.queueDrops ?? 0
+        let report = sample.map { "RAW library sequence=\($0.sequence) captured=\($0.statistics.captured) queueDrops=\($0.statistics.queueDrops) errors=\($0.statistics.packetErrors) malformed=\($0.statistics.malformedPackets) transferErrors=\($0.statistics.transferErrors)" }
         rawReads += 1
-        if rawReads == 1 { onLog?(report as String? ?? "Raw read: no report") }
         if let bytes {
             if lastRawSequence != 0 && sequence > lastRawSequence + 1 { sequenceGaps += sequence - lastRawSequence - 1 }
             lastRawSequence = sequence
             lastRawFrameTime = now
             frames += 1
+            if !auditStarted && ProcessInfo.processInfo.arguments.contains("--camera-command-audit") {
+                auditStarted = true
+                Task { await CameraCommandAudit.run(camera: camera, writes: ProcessInfo.processInfo.arguments.contains("--camera-command-roundtrip"), log: { [weak self] in self?.onLog?($0) }) }
+            }
             if rateTime == 0 { rateTime = now; rateFrames = frames; rateCaptured = captured }
             if frames == 1 {
                 let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("P2-first-raw-frame.yuyv")
@@ -221,18 +234,18 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             }
             renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0)
         }
-        if rateTime > 0 && now - rateTime >= 5 {
+        if sample != nil && rateTime > 0 && now - rateTime >= 5 {
             let elapsed = now - rateTime
             let deliveredFPS = Double(frames - rateFrames) / elapsed
             let capturedFPS = Double(captured >= rateCaptured ? captured - rateCaptured : 0) / elapsed
             onRate?(String(format: "%.1f fps • USB %.1f fps • %llu skipped", deliveredFPS, capturedFPS, sequenceGaps))
             onLog?(String(format: "RATE seconds=%.3f delivered=%d fps=%.3f usbFPS=%.3f sequence=%llu gaps=%llu queueDrops=%llu", elapsed, frames - rateFrames, deliveredFPS, capturedFPS, sequence, sequenceGaps, dropped))
-            onLog?(report as String? ?? "Raw read: no report")
+            onLog?(report ?? "No frame ready")
             rateTime = now; rateFrames = frames; rateCaptured = captured
         }
         if now - lastRawFrameTime > 2 && rawReads % 200 == 0 {
             onStatus?("Waiting for raw USB frames — reconnect camera if needed")
-            onLog?(report as String? ?? "Raw read: no report")
+            onLog?(report ?? "No frame ready")
         }
         // Drain queued frames immediately; otherwise yield while USB runs independently.
         queue.asyncAfter(deadline: .now() + (bytes == nil ? 0.005 : 0)) { self.readRawFrame(generation: generation) }

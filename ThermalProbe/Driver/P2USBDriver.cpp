@@ -5,6 +5,8 @@
 #include <USBDriverKit/USBDriverKitDefs.h>
 #include <USBDriverKit/IOUSBHostPipe.h>
 #include <os/log.h>
+#include <time.h>
+#include "../Shared/P2CommandPlan.hpp"
 #include "P2USBDriver.h"
 #include "P2UserClient.h"
 #include "../Shared/UVCAssembler.hpp"
@@ -36,6 +38,11 @@ struct P2USBDriver_IVars {
     UVCAssembler assembler;
     uint32_t status, stage;
     bool opened, deviceOpened, stopped;
+    P2CommandPlan commandPlan;
+    P2CommandReply commandReply;
+    unsigned commandStep;
+    uint64_t commandDeadline, nextTicket;
+    bool commandActive;
 };
 bool P2USBDriver::init() {
     if (!super::init()) return false;
@@ -122,7 +129,7 @@ kern_return_t P2USBDriver::Configure() {
     if (result) return result;
     ivars->opened = true;
     ivars->stage = 3;
-    result = allocate(ivars->interface, 26, &ivars->control, &ivars->controlRange);
+    result = allocate(ivars->interface, 64, &ivars->control, &ivars->controlRange);
     if (result) return result;
     for (unsigned i = 0; i < TransferCount; ++i) {
         auto &transfer = ivars->transfers[i];
@@ -227,6 +234,66 @@ kern_return_t IMPL(P2USBDriver, ReadFrame) {
     reply->packetErrors = ivars->assembly.packetErrors;
     reply->malformed = ivars->assembly.malformed;
     reply->completeFrames = ivars->assembly.completeFrames;
+    mapping->release();
+    return kIOReturnSuccess;
+}
+
+// Commands advance one USB operation per RPC. Busy polling never sleeps on the
+// driver's dispatch queue, so isochronous completions continue during commands.
+kern_return_t IMPL(P2USBDriver, Command) {
+    if (ivars->stopped) return kIOReturnNotAttached;
+    if (ivars->stage != 9 || ivars->status) return kIOReturnNotReady;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    if (ivars->commandActive && now >= ivars->commandDeadline) {
+        ivars->commandActive = false; ivars->commandReply.status = kIOReturnTimeout;
+    }
+    if (operation) {
+        if (ticket) return kIOReturnBadArgument;
+        if (ivars->commandActive) return kIOReturnBusy;
+        P2CommandPlan plan = {};
+        if (!plan.build(operation, parameter, value, extra)) return kIOReturnBadArgument;
+        ivars->commandPlan = plan;
+        ivars->commandReply = {};
+        ivars->commandReply.version = P2_COMMAND_PROTOCOL;
+        ivars->commandReply.ticket = ++ivars->nextTicket;
+        ivars->commandReply.status = kIOReturnNotReady;
+        ivars->commandStep = 0;
+        ivars->commandDeadline = now + 5000000000ULL;
+        ivars->commandActive = true;
+    } else {
+        if (parameter || value || extra || !ticket || ticket != ivars->commandReply.ticket) return kIOReturnBadArgument;
+    }
+    if (ivars->commandActive) {
+        auto &step = ivars->commandPlan.steps[ivars->commandStep];
+        auto *buffer = reinterpret_cast<uint8_t *>(ivars->controlRange.address);
+        memset(buffer, 0, 64);
+        bool writing = step.kind == P2CommandStep::write;
+        if (writing) memcpy(buffer, step.data, step.length);
+        uint16_t transferred = 0;
+        // The same camera-owned control pipe handles the mailbox wIndex, which
+        // is an internal address, not an interface number.
+        auto result = ivars->interface->DeviceRequest(writing ? 0x41 : 0xc1,
+            writing ? 0x45 : 0x44, 0x78, step.mailbox, step.length,
+            ivars->control, &transferred, 100);
+        if (!result && transferred != step.length) result = kIOReturnUnderrun;
+        bool advance = !result;
+        if (!result && step.kind == P2CommandStep::ready) {
+            ivars->commandReply.cameraStatus = buffer[0];
+            if (buffer[0] & 0xfc) result = kIOReturnIOError;
+            else if (buffer[0] & 3) advance = false;
+        } else if (!result && step.kind == P2CommandStep::read) {
+            ivars->commandReply.length = step.length;
+            memcpy(ivars->commandReply.data, buffer, step.length);
+        }
+        if (result) { ivars->commandReply.status = result; ivars->commandActive = false; }
+        else if (advance && ++ivars->commandStep == ivars->commandPlan.count) {
+            ivars->commandReply.status = 0; ivars->commandActive = false;
+        }
+    }
+    IOMemoryMap *mapping = nullptr;
+    auto result = output->CreateMapping(0,0,0,sizeof(P2CommandReply),0,&mapping);
+    if (result) return result;
+    memcpy(reinterpret_cast<void *>(mapping->GetAddress()), &ivars->commandReply, sizeof(P2CommandReply));
     mapping->release();
     return kIOReturnSuccess;
 }

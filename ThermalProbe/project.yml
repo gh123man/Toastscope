@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 10
+    CURRENT_PROJECT_VERSION: 11
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -16,12 +16,35 @@ targets:
     settings:
       base:
         DEFINES_MODULE: YES
+  P2DriverTransport:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Sources/P2DriverTransport
+    settings:
+      base:
+        DEFINES_MODULE: YES
+        PRODUCT_MODULE_NAME: P2DriverTransport
+        CLANG_ENABLE_MODULES: NO
+  P2CameraKit:
+    type: library.static
+    platform: iOS
+    sources: [Sources/P2CameraKit]
+    dependencies:
+      - target: ThermalProbeCore
+      - target: P2DriverTransport
+      - sdk: IOKit.framework
+    settings:
+      base:
+        DEFINES_MODULE: YES
   ThermalProbe:
     type: application
     platform: iOS
     sources: [App/Sources, App/Settings.bundle]
     dependencies:
       - target: ThermalProbeCore
+      - target: P2CameraKit
+      - target: P2DriverTransport
       - target: P2USBDriver
         embed: true
         codeSign: true
@@ -57,7 +80,7 @@ targets:
       - sdk: USBDriverKit.framework
     settings:
       base:
-        CURRENT_PROJECT_VERSION: 10
+        CURRENT_PROJECT_VERSION: 11
         SDKROOT: driverkit
         SUPPORTED_PLATFORMS: driverkit
         DRIVERKIT_DEPLOYMENT_TARGET: "23.0"
