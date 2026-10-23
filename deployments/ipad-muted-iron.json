@@ -3,12 +3,14 @@
   "build": 23,
   "driver_build": 12,
   "prepared_at": "2026-10-23T20:09:52.191042+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and deployment record committed and pushed before installation",
   "purpose": "Preserve Iron darkest navy and warm colors; replace bright blue with a deeper muted blue (#24365e)",
   "validation": [
     "Unsigned and signed iPad builds passed",
-    "15 existing Swift tests passed"
+    "15 existing Swift tests passed",
+    "Physical iPad installation and launch succeeded",
+    "Fresh report confirms build 23 running; no accessible external camera detected during verification"
   ],
   "files_sha256": {
     "ThermalProbe": "dfca2e7719bdeeebf086f6f64f6260580535b5fdac9be6b49c7194f4bb88e878",
@@ -16,7 +18,8 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "b426dcbf7857df258a30631b19c9946ba7996c580749ef9f849483647198bdf8"
   },
   "pending_checks": [
-    "iPad installation and launch",
-    "User preference confirmation of muted Iron palette"
-  ]
+    "User preference confirmation of muted Iron palette with camera connected"
+  ],
+  "source_commit": "0a34175",
+  "verified_at": "2026-10-23T20:10:33.027112+00:00"
 }
