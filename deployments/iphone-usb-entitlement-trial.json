@@ -1,0 +1,26 @@
+{
+  "environment": "personal-iphone-development",
+  "prepared_at": "2026-10-23T15:47:30.746188+00:00",
+  "status": "prepared-installation-test",
+  "bundle_id": "io.opensnek.ThermalProbe",
+  "source_commit": "f4ba8e7",
+  "build": "3",
+  "purpose": "Test whether stock iOS accepts a normally signed app with explicit USB user-client exceptions not authorized by its provisioning profile",
+  "added_entitlements": {
+    "com.apple.security.exception.iokit-user-client-class": [
+      "AppleUSBHostDeviceUserClient",
+      "AppleUSBHostInterfaceUserClient",
+      "AppleUSBHostFrameworkDeviceClient",
+      "AppleUSBHostFrameworkInterfaceClient"
+    ],
+    "com.apple.system.diagnostics.iokit-properties": true
+  },
+  "validation": [
+    "Normal development signature with XML and DER entitlements; local strict signature verification passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "32b6cfc4dfd06a271d2b7a0c31d473bc2ddc6b98a26aa28cffd6029470912f34",
+    "ThermalProbe.debug.dylib": "5fab6533f0e8b62a41f7397dbf2e793906968e25a51fa016260ba11c9d9b2e7c"
+  },
+  "note": "Phone installation may reject the added entitlements. No jailbreak, kernel patch, or firmware modification."
+}
