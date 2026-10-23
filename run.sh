@@ -11,13 +11,20 @@ case "${1:---help}" in
     exec python3 bridge/serve.py "$@"
     ;;
   --build-ios)
+    shift
     ThermalProbe/scripts/generate_xcodeproj.sh
-    exec xcodebuild -project ThermalProbe/ThermalProbe.xcodeproj -scheme ThermalProbe -destination 'generic/platform=iOS' -derivedDataPath ThermalProbe/.dist/DerivedData CODE_SIGNING_ALLOWED=NO build
+    exec xcodebuild -project ThermalProbe/ThermalProbe.xcodeproj -scheme ThermalProbe -destination 'generic/platform=iOS' -derivedDataPath ThermalProbe/.dist/DerivedData CODE_SIGNING_ALLOWED=NO "$@" build
     ;;
+  --test-ui)
+    shift
+    ThermalProbe/scripts/generate_xcodeproj.sh
+    exec xcodebuild -project ThermalProbe/ThermalProbe.xcodeproj -scheme ThermalProbeUI -derivedDataPath ThermalProbe/.dist/UITestDerivedData CODE_SIGNING_ALLOWED=NO test "$@"
+    ;;
+  --test-metalfx) exec bash ThermalProbe/scripts/test_metalfx.sh ;;
   --test-usb) exec bash ThermalProbe/scripts/test_usb_transport.sh ;;
   --test) exec swift test --package-path ThermalProbe --scratch-path ThermalProbe/.dist/swift-build ;;
   *)
-    echo 'Usage: ./run.sh --capture | --bridge [--lan] [--port 8765] | --build-ios | --test | --test-usb'
+    echo 'Usage: ./run.sh --capture | --bridge [--lan] [--port 8765] | --build-ios | --test | --test-usb | --test-metalfx | --test-ui [xcodebuild options]'
     echo 'iOS build is unsigned and does not install anything. See README.md for device testing.'
     ;;
 esac

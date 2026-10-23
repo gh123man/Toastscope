@@ -172,4 +172,4 @@ Requirements: Xcode, Apple's Python 3, and XcodeGen (`brew bundle`). Descriptor 
 
 ## iPad camera interface
 
-The new camera interface adds six display palettes, a draggable temperature spot, hot/cold markers, a lockable temperature scale, freeze/resume, annotated PNG captures and readback-checked camera controls. See [the iPad app guide](docs/IPAD_APP.md). The raw capture driver remains unchanged at build 12.
+The new camera interface adds six display palettes, a draggable temperature spot, hot/cold markers, a lockable temperature scale, freeze/resume, annotated PNG captures and readback-checked camera controls. See [the iPad app guide](docs/IPAD_APP.md). An experimental, off-by-default MetalFX temporal upscaling toggle adds a 2× raw thermal preview on supported GPUs; see the guide for limits and outstanding iPad quality/performance checks. The raw capture driver remains unchanged at build 12.

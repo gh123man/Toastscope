@@ -29,6 +29,13 @@ struct CameraControls: View {
                         Slider(value: $model.scaleSmoothing, in: 0...3, step: 0.1).accessibilityLabel("Scale smoothing")
                         SettingHelp(text: "Slows automatic narrowing of the color range to reduce flicker. Higher values settle more slowly; 0 turns smoothing off. The range still widens immediately to include a new hot or cold object. At the default 1.2-second setting, narrowing is mostly settled after about 3.6 seconds. Does not smooth temperature measurements. Frozen and locked scales stay fixed.")
                     }
+                    Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
+                        .disabled(!model.temporalUpscalingSupported)
+                        .accessibilityIdentifier("temporalUpscaling")
+                    Text(!model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
+                        model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
+                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
+                    SettingHelp(text: "Experimental 2× enhancement for the raw thermal preview, including Freeze. Estimates motion between frames; fast movement can still leave artifacts. May reduce preview frame rate or use more battery. Temperature readings and saved editable data stay at the original 256 × 192 resolution. Gallery edits and exports use the original frame; a single saved frame has no temporal history. Image-only camera mode is unaffected.")
                     Toggle("Hot and cold markers", isOn: $model.showExtrema)
                     SettingHelp(text: "Marks warm and cool points with their temperatures. A small tolerance keeps the markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
                     Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }

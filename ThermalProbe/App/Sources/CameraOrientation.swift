@@ -72,7 +72,7 @@ struct ThermalCanvas: View, Animatable {
     }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Image(uiImage: image).resizable().interpolation(.none)
+            Image(uiImage: image).resizable().interpolation(image.cgImage?.width == 512 ? .high : .none)
                 .frame(width: sensorWidth, height: sensorWidth * 0.75)
                 .rotationEffect(.degrees(angle))
                 .frame(width: size.width, height: size.height)
