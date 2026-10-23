@@ -182,7 +182,7 @@ import P2CameraKit
     func openSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
     func saveSnapshot() {
         guard let picture else { return }
-        let renderer = ImageRenderer(content: SnapshotCard(picture: picture, palette: palette, point: point, fahrenheit: fahrenheit, demo: demo).frame(width: 1024))
+        let renderer = ImageRenderer(content: SnapshotCard(picture: picture, palette: picture.palette, point: point, fahrenheit: fahrenheit, demo: demo).frame(width: 1024))
         renderer.scale = 1
         guard let data = renderer.uiImage?.pngData() else { error = "Could not create the image."; return }
         do {

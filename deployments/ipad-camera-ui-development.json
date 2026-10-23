@@ -2,19 +2,27 @@
   "environment": "personal-ipad-camera-ui-development",
   "build": "14",
   "driver_build": "12",
-  "status": "prepared-for-final-simulator-validation",
+  "status": "prepared-for-ipad-installation",
   "purpose": "Camera-first iPad UI with thermal palettes, measurements, freeze, annotated captures and verified camera controls",
   "validation": [
-    "11 Swift tests passed",
-    "Signed and unsigned iOS builds passed",
-    "First simulator run exercised freeze, palettes, scale lock, controls, orientation and generated a capture; share-sheet locator assertion needs correction",
-    "Screenshots reviewed; constrain thermal overlay to image bounds to center letterboxing",
-    "Centered image and PNG reviewed; unit conversion exercised. Final test uses accessibility grouping and the actual system share cell, and waits for rotation layout."
+    "11 Swift unit tests passed",
+    "iPad UI test passed: freeze, touch measurement, palette selection, scale lock, unit conversion, controls, orientation, capture sharing",
+    "Portrait/landscape screenshots and actual saved PNG visually inspected",
+    "Signed iOS app build passed; unchanged driver build 12",
+    "Palette metadata now travels with the rendered frame to keep the legend and saved image consistent"
   ],
   "deployment_sequence": "Source and this record must be pushed before simulator or device installation; update artifact hashes before physical iPad installation",
   "privacy": "No captures, logs, device identifiers or signing credentials committed",
   "limits": [
     "Camera temperature accuracy not independently calibrated",
     "Simulator demo data is explicitly labeled and is not hardware evidence"
-  ]
+  ],
+  "prepared_at": "2026-10-23T18:30:19.692647+00:00",
+  "source_base_commit": "18e5e4d",
+  "source_tracking": "The deployment commit includes the final app source and this record.",
+  "files_sha256": {
+    "ThermalProbe": "f5768af2e1935171d266905c3740028b0433f430e9df6bf9145d6d6ef171595c",
+    "ThermalProbe.debug.dylib": "982d81b003be700d63e370cfaa47d92005864d0dc858a888d04374dc08aa1428",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "a8d1953268eaba3deacb0743e2383a23af160a33676b60159d9bcd730ed41360"
+  }
 }

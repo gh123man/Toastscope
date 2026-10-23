@@ -4,6 +4,7 @@ import ThermalProbeCore
 struct ThermalPicture: @unchecked Sendable {
     let image: UIImage
     let capturedAt: Date
+    let palette: ThermalPalette
     let frame: ThermalFrame
     let scale: ThermalScale
     let cold: ThermalPixel
@@ -28,7 +29,7 @@ enum ThermalRenderer {
               let cg = CGImage(width: 256, height: 192, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1024,
                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
-        return ThermalPicture(image: UIImage(cgImage: cg), capturedAt: capturedAt, frame: frame, scale: scale,
+        return ThermalPicture(image: UIImage(cgImage: cg), capturedAt: capturedAt, palette: palette, frame: frame, scale: scale,
             cold: ThermalPixel(normalizedX: Double(cold % 256)/256, normalizedY: Double(cold / 256)/192),
             hot: ThermalPixel(normalizedX: Double(hot % 256)/256, normalizedY: Double(hot / 256)/192))
     }

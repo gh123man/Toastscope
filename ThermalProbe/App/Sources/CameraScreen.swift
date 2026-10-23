@@ -137,7 +137,7 @@ struct CameraScreen: View {
     private func colorScale(_ picture: ThermalPicture) -> some View {
         VStack(spacing: 8) {
             Text(model.temperature(picture.scale.upper, unit: false))
-            RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: model.palette.stops.map(Color.init(rgb:)).reversed(), startPoint: .top, endPoint: .bottom)).frame(width: 8)
+            RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: picture.palette.stops.map(Color.init(rgb:)).reversed(), startPoint: .top, endPoint: .bottom)).frame(width: 8)
             Text(model.temperature(picture.scale.lower, unit: false))
             Text(model.unit).foregroundStyle(.secondary)
         }.font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.8)).padding(.vertical, 8)
