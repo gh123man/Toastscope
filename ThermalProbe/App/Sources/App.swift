@@ -14,7 +14,9 @@ import ThermalProbeCore
                         if let image = model.image {
                             Image(uiImage: image).resizable().interpolation(.none).scaledToFit()
                             Text(model.temperatures).monospacedDigit()
-                            Text("Reported temperatures; calibration and camera effects have not been independently validated.").font(.caption).foregroundStyle(.secondary)
+                            if !model.temperatures.hasPrefix("Image only") {
+                                Text("Reported temperatures; calibration and camera effects have not been independently validated.").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         HStack {
                             Button("Scan / Capture") { model.scan() }.buttonStyle(.borderedProminent)
@@ -138,8 +140,15 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 25)
             device.unlockForConfiguration()
             onLog?("Selected \(device.activeFormat); output formats=\(output.availableVideoPixelFormatTypes)")
-            guard output.availableVideoPixelFormatTypes.contains(kCVPixelFormatType_422YpCbCr8_yuvs) else { throw ProbeError.rawFormat }
-            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_422YpCbCr8_yuvs]
+            let supported = output.availableVideoPixelFormatTypes
+            let preferred = [kCVPixelFormatType_422YpCbCr8_yuvs,
+                             kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                             kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+            guard let pixelFormat = preferred.first(where: supported.contains) else { throw ProbeError.rawFormat }
+            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
+            onLog?(pixelFormat == kCVPixelFormatType_422YpCbCr8_yuvs ?
+                "Packed YUYV output: temperature decoder enabled" :
+                "Converted output: image preview only; temperature decoder disabled")
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: queue)
             session.commitConfiguration()
@@ -165,9 +174,43 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         let evidenceFrame = frames == 1 || frames % 250 == 0
         guard evidenceFrame || Date().timeIntervalSince(lastDisplay) >= 0.1 else { return }
         lastDisplay = Date()
-        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_422YpCbCr8_yuvs, CVPixelBufferGetWidth(buffer) == 256, CVPixelBufferGetHeight(buffer) == 384 else { return }
+        guard CVPixelBufferGetWidth(buffer) == 256, CVPixelBufferGetHeight(buffer) == 384 else { return }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let pixelFormat = CVPixelBufferGetPixelFormatType(buffer)
+        if pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+            pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange {
+            // The top 192 rows are the camera's visual image. Never interpret
+            // the converted bottom half as the original radiometric bytes.
+            guard CVPixelBufferGetPlaneCount(buffer) == 2,
+                  CVPixelBufferGetWidthOfPlane(buffer, 0) == 256,
+                  CVPixelBufferGetHeightOfPlane(buffer, 0) >= 192,
+                  let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return }
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+            guard stride >= 256 else { return }
+            let source = base.assumingMemoryBound(to: UInt8.self)
+            var gray = [UInt8](repeating: 0, count: 256 * 192)
+            var checksum: UInt64 = 14695981039346656037
+            for row in 0..<192 {
+                for column in 0..<256 {
+                    let sample = source[row * stride + column]
+                    checksum = (checksum ^ UInt64(sample)) &* 1099511628211
+                    gray[row * 256 + column] = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ?
+                        UInt8(clamping: (Int(sample) - 16) * 255 / 219) : sample
+                }
+            }
+            guard let provider = CGDataProvider(data: Data(gray) as CFData),
+                  let cg = CGImage(width: 256, height: 192, bitsPerComponent: 8, bitsPerPixel: 8,
+                      bytesPerRow: 256, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
+                      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return }
+            if evidenceFrame {
+                onLog?("PREVIEW frame=\(frames) stride=\(stride) lumaChecksum=\(String(checksum, radix: 16)); no temperature decoding")
+            }
+            if frames == 1 { onStatus?("Live thermal image") }
+            onFrame?(UIImage(cgImage: cg), "Image only — temperature readings unavailable in this camera mode")
+            return
+        }
+        guard pixelFormat == kCVPixelFormatType_422YpCbCr8_yuvs else { return }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         let bytes = Data(bytes: base, count: stride * 384)
@@ -175,6 +218,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         if evidenceFrame {
             onLog?(String(format: "THERMAL frame=%d stride=%d min=%.3f center=%.3f max=%.3f Celsius", frames, stride, frame.minimum, frame.center, frame.maximum))
         }
+        if frames == 1 { onStatus?("Live thermal camera") }
         let span = max(0.5, frame.maximum - frame.minimum)
         var rgba = [UInt8](); rgba.reserveCapacity(256 * 192 * 4)
         for t in frame.celsius {
