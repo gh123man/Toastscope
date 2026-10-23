@@ -64,18 +64,72 @@ final class CameraUITests: XCTestCase {
         let portraitAspect = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portraitAspect], timeout: 5), .completed)
         save("portrait-live")
-        app.buttons["Save thermal capture to Photos"].tap()
-        // Exercise the real add-only permission prompt and PhotoKit save on simulator.
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Allow' AND NOT label CONTAINS[c] 'Don'" )).firstMatch
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
-        XCTAssertTrue(app.staticTexts["Saved to Photos"].waitForExistence(timeout: 10))
-        save("capture-saved-to-photos")
+        app.buttons["saveCapture"].tap()
+        XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        save("capture-saved-to-gallery")
         app.terminate()
         app.launchArguments = ["--demo"]
         app.launch()
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
+    }
+    func testGalleryRetainsMeasurementsEditsAndExports() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-ironDefaultApplied", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["saveCapture"].waitForExistence(timeout: 10))
+        app.buttons["saveCapture"].tap()
+        XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        app.buttons["openGallery"].tap()
+        let firstCapture = app.buttons.matching(identifier: "galleryCapture").firstMatch
+        XCTAssertTrue(firstCapture.waitForExistence(timeout: 10))
+        save("gallery-grid")
+        firstCapture.tap()
+        let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        let before = image.label
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+        XCTAssertNotEqual(image.label, before)
+        let measured = image.label
+        app.buttons["capturePalette"].tap()
+        app.buttons["Spectrum"].tap()
+        XCTAssertEqual(image.label, measured)
+        XCTAssertEqual(image.value as? String, "Palette Spectrum")
+        app.buttons["Area"].tap()
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.25)).press(forDuration: 0.2,
+            thenDragTo: image.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.65)))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "areaMeasurements").firstMatch.exists)
+        app.buttons["Save edits"].tap()
+        XCTAssertTrue(app.staticTexts["Edits saved"].waitForExistence(timeout: 10))
+        save("gallery-editor-area-and-spectrum")
+        app.buttons["exportCapture"].tap()
+        app.buttons["Clean image to Photos"].tap()
+        allowPhotosIfNeeded()
+        XCTAssertTrue(app.staticTexts["Clean image saved to Photos"].waitForExistence(timeout: 10))
+        app.buttons["exportCapture"].tap()
+        app.buttons["Annotated image to Photos"].tap()
+        XCTAssertTrue(app.staticTexts["Annotated image saved to Photos"].waitForExistence(timeout: 10))
+        app.buttons["exportCapture"].tap()
+        app.buttons["Share clean image"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "captureShareSheet").firstMatch.waitForExistence(timeout: 10))
+        save("gallery-share-clean-image")
+        app.terminate(); app.launchArguments = ["--demo"]; app.launch()
+        app.buttons["openGallery"].tap()
+        XCTAssertTrue(firstCapture.waitForExistence(timeout: 10)); firstCapture.tap()
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        XCTAssertEqual(image.label, measured)
+        XCTAssertEqual(image.value as? String, "Palette Spectrum")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "areaMeasurements").firstMatch.exists)
+        app.buttons["exportCapture"].tap()
+        app.buttons["Share thermal capture"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "captureShareSheet").firstMatch.waitForExistence(timeout: 10))
+        save("gallery-share-rich-capture")
+    }
+    private func allowPhotosIfNeeded() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Allow' AND NOT label CONTAINS[c] 'Don'")).firstMatch
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
     }
     func testLowContrastScaleControlsAndFrozenPalette() throws {
         let app = XCUIApplication()

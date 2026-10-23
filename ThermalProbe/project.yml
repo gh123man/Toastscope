@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 24
+    CURRENT_PROJECT_VERSION: 25
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -55,7 +55,17 @@ targets:
         CFBundleDisplayName: Thermal Probe
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        NSPhotoLibraryAddUsageDescription: Save your thermal captures to your photo library.
+        NSPhotoLibraryAddUsageDescription: Export a selected gallery capture to your photo library when you choose.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: io.opensnek.thermalcapture
+            UTTypeDescription: Thermal capture
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [thermalcapture]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Thermal capture
+            LSHandlerRank: Owner
+            LSItemContentTypes: [io.opensnek.thermalcapture]
         NSCameraUsageDescription: Read thermal frames from your connected P2 Pro.
         UISupportedExternalAccessoryProtocols: [com.xinfrared.pios1]
         UIFileSharingEnabled: true

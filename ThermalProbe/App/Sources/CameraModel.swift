@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import ExternalAccessory
-import Photos
 import ThermalProbeCore
 import P2CameraKit
 
@@ -33,9 +32,12 @@ import P2CameraKit
     @Published var shutter: [AutoShutterParameter: UInt16] = [:]
     @Published var images: [ImageParameter: UInt16] = [:]
     @Published var hardwarePalette: CameraPalette?
-    @Published var savingPhoto = false
-    @Published var photoStatus: String?
-    @Published var photoAccessDenied = false
+    let gallery = CaptureGalleryStore()
+    @Published var showGallery = false
+    @Published var savingCapture = false
+    @Published var captureStatus: String?
+    private var pictureCameraMetadata: [String: String] = [:]
+    private var controlsReadAt: Date?
     @Published var orientation: ThermalOrientation = .clockwise
     @Published private(set) var imageRotation: ThermalOrientation = .upright {
         didSet { UserDefaults.standard.set(imageRotation.rawValue, forKey: "cameraRotation") }
@@ -103,7 +105,7 @@ import P2CameraKit
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active else { return }
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
-            if !self.frozen { self.heldOrientation = self.orientation; self.picture = picture; self.fallbackImage = nil }
+            if !self.frozen { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
@@ -149,7 +151,7 @@ import P2CameraKit
             frozen = false
             lockedScale = nil; updateDisplay()
         }
-        measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil
+        measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil; controlsReadAt = nil
         pipeline.resetTracking(); frameRate = "Waiting for camera"
         append("\(automatic ? "AUTO CONNECT" : "SCAN") camera UI build \(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")")
         status = picture == nil ? "Waiting for P2 Pro · connect camera anytime" : "Camera disconnected · reconnecting automatically"
@@ -195,7 +197,7 @@ import P2CameraKit
         for parameter in [ImageParameter.temporalNoiseReduction, .spatialNoiseReduction, .detailEnhancement, .brightness, .contrast] { i[parameter] = try? await capture.camera.image(parameter) }
         let p = try? await capture.camera.palette()
         guard revision == connectionRevision else { return }
-        measurements = m; shutter = s; images = i; hardwarePalette = p
+        measurements = m; shutter = s; images = i; hardwarePalette = p; controlsReadAt = Date()
         if m.isEmpty { error = "Camera controls could not be read. Check the connection, then try Refresh." }
         append("UI controls read: measurement=\(m.count) shutter=\(s.count) image=\(i.count) palette=\(p != nil)")
     }
@@ -228,6 +230,7 @@ import P2CameraKit
             let actual = try? await read(camera)
             guard self?.connectionRevision == revision else { throw CameraError.disconnected }
             receive(actual)
+            self?.controlsReadAt = Date()
             self?.append("UI readback \(title) requested=\(value) actual=\(actual.map(String.init) ?? "unavailable")")
             if let failure { throw failure }
             guard actual == value else { throw CameraError.invalidArgument("Requested \(value); camera reported \(actual.map(String.init) ?? "unavailable")") }
@@ -256,34 +259,38 @@ import P2CameraKit
     }
     func correctSensor() { perform("Sensor correction complete") { try await $0.calibrateShutter() } }
     func openSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+    private func cameraMetadata() -> [String: String] {
+        var metadata = ["Camera": demo ? "Simulated scene" : "InfiRay P2 Pro", "Encoding": "Packed YUYV 256×384; lower 192 rows are little-endian UInt16 Kelvin × 64", "Timestamp basis": "App frame receipt time; camera UTC timestamp unavailable", "App version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown", "App build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown", "OS": UIDevice.current.systemVersion, "Minimum color span (°C)": String(minimumColorSpan), "Scale smoothing (s)": String(scaleSmoothing)]
+        if !demo { metadata["USB vendor/product"] = "0bda:5830" }
+        for (key, value) in measurements { metadata["Measurement.\(key) (raw)"] = String(value) }
+        for (key, value) in shutter { metadata["Shutter.\(key) (raw)"] = String(value) }
+        for (key, value) in images { metadata["Video.\(key) (raw)"] = String(value) }
+        if let hardwarePalette { metadata["Hardware palette"] = String(describing: hardwarePalette) }
+        if let controlsReadAt { metadata["Last settings observation"] = ISO8601DateFormatter().string(from: controlsReadAt) }
+        return metadata
+    }
     func saveSnapshot() {
-        guard let picture, !savingPhoto else { return }
-        // Snapshot the selected frame and all annotations before any permission UI.
-        let renderer = ImageRenderer(content: SnapshotCard(picture: picture, palette: picture.palette, point: point,
-            fahrenheit: fahrenheit, demo: demo, orientation: displayOrientation, showExtrema: showExtrema).frame(width: 1024))
-        renderer.scale = 1
-        guard let data = renderer.uiImage?.pngData() else { error = "Could not create the image."; return }
-        savingPhoto = true; photoStatus = "Saving capture…"; photoAccessDenied = false
-        Task {
-            defer { savingPhoto = false }
-            let authorization = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-            guard authorization == .authorized || authorization == .limited else {
-                photoAccessDenied = true; photoStatus = "Allow adding photos in Settings to save captures."
-                return
+        guard let picture, !savingCapture else { return }
+        do {
+            let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
+                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold)
+            let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
+            var metadata = pictureCameraMetadata
+            metadata["Frozen when saved"] = String(frozen)
+            metadata["Connected when saved"] = String(live)
+            metadata["Scale locked when saved"] = String(lockedScale != nil)
+            let capture = ThermalCapture(frame: picture.frame, capturedAt: picture.capturedAt, metadata: metadata,
+                demo: demo, presentation: presentation, previewPNG: preview)
+            savingCapture = true; captureStatus = "Saving capture…"
+            Task {
+                defer { savingCapture = false }
+                do {
+                    try await gallery.save(capture)
+                    captureStatus = "Saved to gallery"
+                    append("Rich capture saved locally with original frame, temperature data and metadata")
+                } catch { captureStatus = nil; self.error = "Could not save capture: \(error.localizedDescription)" }
             }
-            do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    let options = PHAssetResourceCreationOptions(); options.originalFilename = "Thermal-\(UUID().uuidString).png"
-                    let request = PHAssetCreationRequest.forAsset()
-                    request.creationDate = picture.capturedAt
-                    request.addResource(with: .photo, data: data, options: options)
-                }
-                photoStatus = "Saved to Photos"
-                append("Snapshot saved to system Photos with orientation, palette and temperature annotations")
-            } catch {
-                photoStatus = nil; self.error = "Could not save to Photos: \(error.localizedDescription)"
-            }
-        }
+        } catch { self.error = "Could not prepare capture: \(error.localizedDescription)" }
     }
     private func loadDemo() {
         var data = Data(repeating: 0, count: 196608)

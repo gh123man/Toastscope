@@ -162,7 +162,12 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
                 catch { onLog?("Raw frame save failed: \(error)") }
             }
             if sample?.hasValidRadiometry == true {
-                renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0)
+                renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0,
+                    metadata: ["transport": "USBDriverKit", "sequence": String(sequence),
+                               "capturedFrames": String(captured), "queueDrops": String(dropped),
+                               "packetErrors": String(sample?.statistics.packetErrors ?? 0),
+                               "transferErrors": String(sample?.statistics.transferErrors ?? 0),
+                               "malformedPackets": String(sample?.statistics.malformedPackets ?? 0)])
             } else { onStatus?("Camera warming up — waiting for temperature data") }
         }
         if sample != nil && rateTime > 0 && now - rateTime >= 5 {
@@ -236,8 +241,8 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         let bytes = Data(bytes: base, count: stride * 384)
         renderThermal(bytes, stride: stride, evidenceFrame: evidenceFrame)
     }
-    func renderThermal(_ bytes: Data, stride: Int, evidenceFrame: Bool) {
-        guard let frame = try? ThermalFrame(yuyv: bytes, bytesPerRow: stride) else { return }
+    func renderThermal(_ bytes: Data, stride: Int, evidenceFrame: Bool, metadata: [String: String] = ["transport": "AVFoundation packed YUYV"]) {
+        guard let frame = try? ThermalFrame(yuyv: bytes, bytesPerRow: stride, transportMetadata: metadata) else { return }
         if evidenceFrame {
             onLog?(String(format: "THERMAL frame=%d stride=%d min=%.3f center=%.3f max=%.3f Celsius", frames, stride, frame.minimum, frame.center, frame.maximum))
         }

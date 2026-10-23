@@ -12,7 +12,7 @@ struct ThermalPicture: @unchecked Sendable {
 }
 
 enum ThermalRenderer {
-    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date = Date(), extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil) -> ThermalPicture? {
+    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil) -> ThermalPicture? {
         let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
         let lut = palette.lookup
         var bytes = [UInt8](repeating: 255, count: 256 * 192 * 4)
@@ -29,7 +29,7 @@ enum ThermalRenderer {
               let cg = CGImage(width: 256, height: 192, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1024,
                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
-        return ThermalPicture(image: UIImage(cgImage: cg), capturedAt: capturedAt, palette: palette, frame: frame, scale: scale,
+        return ThermalPicture(image: UIImage(cgImage: cg), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
             cold: extrema?.cold ?? ThermalPixel(normalizedX: Double(cold % 256)/256, normalizedY: Double(cold / 256)/192),
             hot: extrema?.hot ?? ThermalPixel(normalizedX: Double(hot % 256)/256, normalizedY: Double(hot / 256)/192))
     }

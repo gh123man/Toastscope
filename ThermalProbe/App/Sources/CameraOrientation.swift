@@ -46,6 +46,7 @@ struct ThermalCanvas: View, Animatable {
     let fahrenheit: Bool
     var size: CGSize
     var rotationDegrees: Double? = nil
+    var region: ThermalRegion? = nil
     var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
         get { .init(angle, .init(size.width, size.height)) }
         set {
@@ -76,6 +77,13 @@ struct ThermalCanvas: View, Animatable {
                 .rotationEffect(.degrees(angle))
                 .frame(width: size.width, height: size.height)
             if let picture {
+                if let region {
+                    let a = position(ThermalPixel(normalizedX: (Double(region.x0)+0.5)/256, normalizedY: (Double(region.y0)+0.5)/192))
+                    let b = position(ThermalPixel(normalizedX: (Double(region.x1)+0.5)/256, normalizedY: (Double(region.y1)+0.5)/192))
+                    Rectangle().stroke(.white, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                        .frame(width: max(2, abs(b.x-a.x)), height: max(2, abs(b.y-a.y)))
+                        .position(x: (a.x+b.x)/2, y: (a.y+b.y)/2)
+                }
                 if showExtrema {
                     marker(picture.hot, value: picture.frame.celsius[picture.hot.index], color: .orange, hot: true)
                     marker(picture.cold, value: picture.frame.celsius[picture.cold.index], color: .cyan, hot: false)
