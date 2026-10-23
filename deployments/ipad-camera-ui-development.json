@@ -2,7 +2,7 @@
   "environment": "personal-ipad-camera-ui-development",
   "build": "14",
   "driver_build": "12",
-  "status": "installed-awaiting-camera-reconnection",
+  "status": "installed-and-live-raw-capture-verified",
   "purpose": "Camera-first iPad UI with thermal palettes, measurements, freeze, annotated captures and verified camera controls",
   "validation": [
     "11 Swift unit tests passed",
@@ -31,7 +31,33 @@
     "installation": "succeeded",
     "normal_launch": "succeeded",
     "app_reported_build": 14,
-    "camera_discovery": "No raw driver service and no external video camera at initial launch; user asked to reconnect camera.",
-    "live_rate": "pending physical camera connection"
-  }
+    "camera_discovery": "P2 Pro reconnected; raw capture resumed in the new interface",
+    "fps_windows": [
+      25.097,
+      24.999,
+      24.995,
+      24.998,
+      25.024,
+      24.99,
+      24.99,
+      24.995,
+      24.999,
+      25.023,
+      24.989,
+      24.992,
+      24.995,
+      25.012,
+      24.996,
+      24.994
+    ],
+    "observed_captured_frames": 2008,
+    "queue_drops": 0,
+    "packet_errors": 0,
+    "malformed_packets": 0,
+    "transfer_errors": 0,
+    "sequence_gaps": 0,
+    "temperatures": "Original raw plane decoded throughout capture",
+    "camera_controls": "UI routes to previously hardware-tested library; no new automatic writes or NUC test performed"
+  },
+  "verified_at": "2026-10-23T18:33:23.733316+00:00"
 }
