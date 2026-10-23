@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 6
+    CURRENT_PROJECT_VERSION: 7
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -19,7 +19,7 @@ targets:
   ThermalProbe:
     type: application
     platform: iOS
-    sources: [App/Sources]
+    sources: [App/Sources, App/Settings.bundle]
     dependencies:
       - target: ThermalProbeCore
       - target: P2USBDriver
@@ -30,6 +30,8 @@ targets:
       path: .dist/Info.plist
       properties:
         CFBundleDisplayName: Thermal Probe
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         NSCameraUsageDescription: Read thermal frames from your connected P2 Pro.
         UISupportedExternalAccessoryProtocols: [com.xinfrared.pios1]
         UIFileSharingEnabled: true
@@ -69,6 +71,9 @@ targets:
       path: .dist/DriverInfo.plist
       properties:
         CFBundleDisplayName: P2 Pro Raw USB
+        CFBundlePackageType: DEXT
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         OSBundleUsageDescription: Read original thermal camera data for temperature measurements.
         IOKitPersonalities:
           P2USBDriver:

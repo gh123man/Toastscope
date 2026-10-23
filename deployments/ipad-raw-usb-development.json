@@ -1,10 +1,10 @@
 {
   "environment": "personal-ipad-raw-usb-development",
-  "prepared_at": "2026-10-23T16:48:56.851876+00:00",
+  "prepared_at": "2026-10-23T16:51:59.190255+00:00",
   "status": "prepared",
   "bundle_id": "io.opensnek.ThermalProbe",
-  "build": "6",
-  "purpose": "Use USBDriverKit to negotiate UVC 256x384 YUY2 and read unchanged endpoint bytes for temperature decoding",
+  "build": "7",
+  "purpose": "Correct driver bundle type and version metadata; include Settings bundle and shortcut for activation; raw USB capture implementation unchanged",
   "validation": [
     "Unsigned and development-signed iOS builds passed",
     "USB development entitlement provisioned by Xcode",
@@ -24,9 +24,17 @@
     "interface": 1
   },
   "files_sha256": {
-    "ThermalProbe": "caf83f987cfb1f36b7cdbdd703ce3859dd0c20c694e3ae8f10cc96b8cf46611d",
-    "ThermalProbe.debug.dylib": "752df80177fe841c9e1be4ec05a81cd85e5d14682477253df6d62d9091650e98",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "abf24a687d6f80ac4cc67be13789f0ea236496ecc3d3450eb973720655203254"
+    "ThermalProbe": "f7088d1b8a27af14d9a74c169013d881ad4536e24252d165d23afe5cc64f9021",
+    "ThermalProbe.debug.dylib": "79acdd5a6444ecaa9e46404c372e7fac189736f64dee75cb5cd4c24c4bc3d702",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "f560742a7e0911d21d0909fed023fa37e17d1b17dfce892a50c7488b8baba9c7"
   },
-  "privacy": "Raw frames, logs, device identifiers, provisioning profiles and credentials excluded from Git"
+  "privacy": "Raw frames, logs, device identifiers, provisioning profiles and credentials excluded from Git",
+  "previous_attempts": [
+    {
+      "source_commit": "6e8fc21",
+      "build_label": "6",
+      "actual_bundle_version": "1",
+      "result": "Installed successfully; user reported no driver Settings entry. Generated driver Info.plist lacked CFBundlePackageType. No raw capture tested."
+    }
+  ]
 }

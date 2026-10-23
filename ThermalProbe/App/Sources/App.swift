@@ -22,11 +22,20 @@ import ThermalProbeCore
                             Button("Scan / Capture") { model.scan() }.buttonStyle(.borderedProminent)
                             ShareLink("Export report", item: model.reportURL).buttonStyle(.bordered)
                         }
+                        Button("Open driver settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
                         Text("First scan with no camera attached. Then plug the P2 Pro directly into this unlocked iPhone or iPad and scan again. Allow camera access when asked.").font(.callout)
                         Text(model.log).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }.padding()
                 }.navigationTitle("P2 Pro USB Test")
-            }.onAppear { model.scan() }
+            }.onAppear {
+                model.scan()
+                if ProcessInfo.processInfo.arguments.contains("--open-driver-settings"),
+                   let url = URL(string: UIApplication.openSettingsURLString) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { UIApplication.shared.open(url) }
+                }
+            }
         }
     }
 }
