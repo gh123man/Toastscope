@@ -1,7 +1,7 @@
 {
   "environment": "personal-ipad-raw-usb-development",
   "prepared_at": "2026-10-23T17:44:17.728314+00:00",
-  "status": "prepared-for-hardware-verification",
+  "status": "installed-full-rate-raw-capture-verified",
   "build": "10",
   "driver_build": "10",
   "purpose": "Continuous asynchronous USB capture with ordered frame buffering and measured delivery/capture rates",
@@ -23,8 +23,27 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "ad177f3e4f73f8ed4b6900fc89dab619be90c7ef2b62fe9693e6f89629372bca"
   },
   "limits": [
-    "Full-rate raw capture on hardware not yet verified",
-    "Independent temperature calibration not performed"
+    "Independent temperature calibration not performed",
+    "Hardware verification covers about one minute of foreground capture; long-duration, background/resume and sleep/wake behavior not yet measured",
+    "App suspension or a slow reader can overflow the bounded FIFO; drops are counted"
   ],
-  "privacy": "Raw captures, logs, device identifiers, provisioning profiles and credentials excluded from Git"
+  "privacy": "Raw captures, logs, device identifiers, provisioning profiles and credentials excluded from Git",
+  "source_commit": "23b1399",
+  "verified_at": "2026-10-23T17:46:45.292565+00:00",
+  "hardware_verification": {
+    "window_count": 12,
+    "seconds": 60.05,
+    "delivered_frames": 1501,
+    "average_fps": 24.996,
+    "window_min_fps": 24.917,
+    "window_max_fps": 25.171,
+    "sequence_gaps": 0,
+    "queue_drops": 0,
+    "captured_frames": 1502,
+    "usb_packets": 480800,
+    "usb_packet_errors": 0,
+    "malformed_packets": 0,
+    "transfer_errors": 0
+  },
+  "user_confirmation": "After reconnecting and scanning, user reports the image looks amazing. Live temperature output also recorded."
 }
