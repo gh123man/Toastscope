@@ -48,6 +48,15 @@ final class CameraLibraryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(mock.calls.first?.2,122)
         XCTAssertThrowsError(try CameraPoint(x:256,y:0))
     }
+    func testStartupSentinelIsNotTemperature() throws {
+        var raw=Data(count:196608)
+        for i in stride(from:98305,to:196608,by:2) { raw[i]=128 }
+        let frame=try CameraFrame(raw:raw,sequence:1,statistics:.init(captured:1,queueDrops:0,transferErrors:0,packetErrors:0,malformedPackets:0))
+        XCTAssertFalse(frame.hasValidRadiometry)
+        XCTAssertEqual(frame.raw,raw)
+        XCTAssertThrowsError(try frame.temperatures()) { XCTAssertEqual($0 as? CameraError,.sensorNotReady) }
+        XCTAssertThrowsError(try frame.temperature(at:CameraPoint(x:128,y:96)))
+    }
     func testFrameMeasurementsAndRawPreservation() throws {
         var bytes=Data(count:196608)
         for i in 0..<49152 { let raw=UInt16(19000+i%256); bytes[98304+i*2]=UInt8(raw & 255); bytes[98305+i*2]=UInt8(raw>>8) }

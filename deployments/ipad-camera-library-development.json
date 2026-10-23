@@ -1,23 +1,31 @@
 {
   "environment": "personal-ipad-camera-library-development",
-  "prepared_at": "2026-10-23T18:00:47.889864+00:00",
-  "status": "prepared-for-command-audit",
-  "build": "11",
-  "driver_build": "11",
-  "purpose": "Reusable P2CameraKit and allowlisted mailbox command driver; read-only hardware audit first",
+  "prepared_at": "2026-10-23T18:05:29.477334+00:00",
+  "status": "prepared-for-command-recovery-and-roundtrip-tests",
+  "build": "12",
+  "driver_build": "12",
+  "purpose": "Recover from rejected commands; suppress startup temperature sentinel; test reversible settings and one explicitly approved NUC",
   "validation": [
-    "7 Swift tests passed",
-    "C++ UVC and command-codec tests passed with UndefinedBehaviorSanitizer",
-    "Unsigned iOS build passed"
+    "8 Swift tests passed",
+    "C++ UVC/FIFO and command-codec tests passed",
+    "Unsigned and development-signed iOS builds passed"
   ],
   "files_sha256": {
-    "ThermalProbe": "f19d9756f727e6b8f9e1516d38a4e039bf3c24decdeec6af9e0f73747544a460",
-    "ThermalProbe.debug.dylib": "76dd9cf01825dce6b588c70728c30ba4ac58e6558279c1dab5c57cd62ac13de9",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "5125b74f49bcb5978387e7133e69affdade74b02a95cea6831540efc78298368"
+    "ThermalProbe": "c4e52bd7e4b3c9f83183b269b02968151faad4e567702c7b262c33eeb0e23270",
+    "ThermalProbe.debug.dylib": "5424f7fcc66ff21f73326ef14c37c047d6f5262d6f12c15cb055e19e6cf0bb10",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "4e4dff0a05e97a1c6e3bf925688674f43cbc88cb5a6b34578fedb40f56365993"
   },
   "limits": [
     "Related-family command support awaiting P2 hardware verification",
     "No destructive or persistent maintenance commands exposed"
   ],
-  "privacy": "No captures, device identifiers, credentials, vendor binaries, or raw logs committed"
+  "privacy": "No captures, device identifiers, credentials, vendor binaries, or raw logs committed",
+  "previous_attempts": [
+    {
+      "build": "11",
+      "source_commit": "47e8a07",
+      "result": "Read identity, palette, six TPD and eight shutter properties; capture stayed 25 fps with no USB errors. Unsupported shutter property left stale mailbox error; subsequent results inconclusive."
+    }
+  ],
+  "nuc_authorization": "User explicitly approved one manual shutter/NUC test in this chat; separate one-shot launch flag required."
 }

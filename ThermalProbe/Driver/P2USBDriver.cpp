@@ -42,7 +42,7 @@ struct P2USBDriver_IVars {
     P2CommandReply commandReply;
     unsigned commandStep;
     uint64_t commandDeadline, nextTicket;
-    bool commandActive;
+    bool commandActive, commandTimedOut;
 };
 bool P2USBDriver::init() {
     if (!super::init()) return false;
@@ -245,9 +245,10 @@ kern_return_t IMPL(P2USBDriver, Command) {
     if (ivars->stage != 9 || ivars->status) return kIOReturnNotReady;
     uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
     if (ivars->commandActive && now >= ivars->commandDeadline) {
-        ivars->commandActive = false; ivars->commandReply.status = kIOReturnTimeout;
+        ivars->commandActive = false; ivars->commandReply.status = kIOReturnTimeout; ivars->commandTimedOut = true;
     }
     if (operation) {
+        if (ivars->commandTimedOut) return kIOReturnNotResponding;
         if (ticket) return kIOReturnBadArgument;
         if (ivars->commandActive) return kIOReturnBusy;
         P2CommandPlan plan = {};

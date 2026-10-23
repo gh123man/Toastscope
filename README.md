@@ -151,6 +151,10 @@ Other routes:
 | Camera firmware rewrite / hidden alternate mode | No verified safe procedure found. Current descriptors do not prove what hardware is physically absent or every possible firmware mode. No firmware written |
 | Jailbreak | Not an established route for this target. [Dopamine's published supported versions](https://github.com/opa334/Dopamine) do not include iOS 27. This is not proof that every possible exploit is impossible |
 
+## Camera library
+
+`P2CameraKit` separates the public Swift camera API, IOKit transport, command codec and USBDriverKit backend from the diagnostic UI. See [the camera API and command inventory](docs/CAMERA_API.md) for capabilities, protocol references, validation and current limits. Camera-command hardware verification is in progress; implemented APIs are not all verified capabilities.
+
 ## Local development
 
 The app first looks for its enabled USBDriverKit driver and decodes complete raw frames when available. Otherwise it falls back to supported AVFoundation discovery: packed YUYV permits decoding, while converted 420v/420f provides an image-only preview. Experimental private USB diagnostics remain disabled unless launched with `--usb-diagnostics`; they are not part of the working capture path. `ThermalProbe/Driver` contains the narrowly matched driver and `ThermalProbe/Shared` contains the fixed app/driver protocol and UVC frame assembler.

@@ -2,7 +2,7 @@ import Foundation
 import ThermalProbeCore
 
 public enum CameraError: Error, Equatable, Sendable {
-    case disconnected, invalidArgument(String), malformedResponse, commandTimedOut, unsupportedValue(UInt16)
+    case disconnected, sensorNotReady, invalidArgument(String), malformedResponse, commandTimedOut, unsupportedValue(UInt16)
     case usb(UInt32), camera(status: UInt32, mailbox: UInt32)
 }
 public enum CameraPalette: UInt8, CaseIterable, Sendable {
@@ -51,12 +51,25 @@ public struct CameraFrame: Sendable {
     public let receivedAt: TimeInterval
     public let statistics: CameraStreamStatistics
     public var previewYUYV: Data { raw.prefix(98304) }
-    public func temperatures() throws -> ThermalFrame { try ThermalFrame(yuyv: raw) }
+    /// The tested camera emits an all-0x8000 radiometric plane during startup.
+    /// Preserve that raw frame, but never report its 238.85 °C sentinel as a measurement.
+    public var hasValidRadiometry: Bool {
+        raw.withUnsafeBytes { buffer in
+            let b=buffer.bindMemory(to:UInt8.self)
+            for i in stride(from:98304,to:196608,by:2) { if b[i] != 0 || b[i+1] != 128 { return true } }
+            return false
+        }
+    }
+    public func temperatures() throws -> ThermalFrame {
+        guard hasValidRadiometry else { throw CameraError.sensorNotReady }
+        return try ThermalFrame(yuyv: raw)
+    }
     public init(raw: Data, sequence: UInt64, statistics: CameraStreamStatistics) throws {
         guard raw.count == 196608 else { throw CameraError.malformedResponse }
         self.raw=raw; self.sequence=sequence; self.statistics=statistics; receivedAt=ProcessInfo.processInfo.systemUptime
     }
-    public func temperature(at point: CameraPoint) -> Double {
+    public func temperature(at point: CameraPoint) throws -> Double {
+        guard hasValidRadiometry else { throw CameraError.sensorNotReady }
         let offset = 98304 + (point.y * 256 + point.x)*2
         return Double(UInt16(raw[offset]) | UInt16(raw[offset+1])<<8)/64 - 273.15
     }
@@ -75,7 +88,7 @@ public struct CameraFrame: Sendable {
             guard start.x <= end.x, start.y <= end.y else { throw CameraError.invalidArgument("Reversed rectangle") }
             for y in start.y...end.y { for x in start.x...end.x { points.append(try CameraPoint(x:x,y:y)) } }
         }
-        let values=points.map { temperature(at:$0) }
+        let values=try points.map { try temperature(at:$0) }
         let minIndex=values.indices.min { values[$0]<values[$1] }!, maxIndex=values.indices.max { values[$0]<values[$1] }!
         return TemperatureStatistics(minimum:values[minIndex],maximum:values[maxIndex],average:values.reduce(0,+)/Double(values.count),minimumPoint:points[minIndex],maximumPoint:points[maxIndex])
     }

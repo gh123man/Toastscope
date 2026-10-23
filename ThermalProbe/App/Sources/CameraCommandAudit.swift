@@ -3,7 +3,7 @@ import P2CameraKit
 
 // Explicit diagnostic launch mode; the normal app never probes or changes settings.
 enum CameraCommandAudit {
-    static func run(camera: P2Camera, writes: Bool, log: @escaping @Sendable (String) -> Void) async {
+    static func run(camera: P2Camera, nuc: Bool, writes: Bool, log: @escaping @Sendable (String) -> Void) async {
         log("AUDIT begin writes=\(writes)")
         for item in DeviceInfo.allCases {
             do { let data=try await camera.deviceInformation(item); log("AUDIT info.\(item) OK bytes=\(data.count)") }
@@ -39,6 +39,9 @@ enum CameraCommandAudit {
         await check("firmwareLine", log) { String((try await camera.firmwareLine(from:a,to:b)).count) }
         await check("firmwareRectangle", log) { String((try await camera.firmwareRectangle(from:a,to:b)).count) }
         if writes { await roundtrip(camera,log) }
+        if nuc {
+            await check("calibrateShutter",log) { try await camera.calibrateShutter(); return "accepted (explicitly approved single test)" }
+        }
         log("AUDIT complete")
     }
     static func check(_ name: String, _ log: (String)->Void, _ block: () async throws -> String) async {
@@ -80,6 +83,5 @@ enum CameraCommandAudit {
         for p in OverexposureParameter.allCases {
             await check("setOverexposure.\(p)",log) { let old=try await camera.overexposure(p); try await camera.setOverexposure(p,value:old); guard try await camera.overexposure(p) == old else { throw CameraError.malformedResponse }; return "PASS same-value readback" }
         }
-        await check("calibrateShutter",log) { try await camera.calibrateShutter(); return "accepted" }
     }
 }

@@ -5,12 +5,13 @@ import Foundation
 public final class P2Camera: @unchecked Sendable {
     private let lifecycle=NSLock()
     private var generation: UInt64 = 0
+    private var primedFrame: CameraFrame?
     private let transport: any CameraTransport
     private let commands=DispatchQueue(label:"p2.camera.commands")
     public init(transport: any CameraTransport = DriverKitCameraTransport()) { self.transport=transport }
-    public func connect() throws { lifecycle.lock(); defer { lifecycle.unlock() }; try transport.connect(); generation &+= 1 }
-    public func disconnect() { lifecycle.lock(); defer { lifecycle.unlock() }; generation &+= 1; transport.disconnect() }
-    public func readFrame() throws -> CameraFrame? { lifecycle.lock(); defer { lifecycle.unlock() }; return try transport.readFrame() }
+    public func connect() throws { lifecycle.lock(); defer { lifecycle.unlock() }; try transport.connect(); generation &+= 1; primedFrame = try transport.readFrame() }
+    public func disconnect() { lifecycle.lock(); defer { lifecycle.unlock() }; generation &+= 1; primedFrame=nil; transport.disconnect() }
+    public func readFrame() throws -> CameraFrame? { lifecycle.lock(); defer { lifecycle.unlock() }; if let first=primedFrame { primedFrame=nil; return first }; return try transport.readFrame() }
     private func currentGeneration() -> UInt64 { lifecycle.lock(); defer { lifecycle.unlock() }; return generation }
     private func sessionCommand(_ expected: UInt64, _ operation: UInt64, _ parameter: UInt64, _ value: UInt64, _ extra: UInt64, _ ticket: UInt64) throws -> CommandReply {
         lifecycle.lock(); defer { lifecycle.unlock() }

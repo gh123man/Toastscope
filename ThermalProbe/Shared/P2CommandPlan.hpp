@@ -23,14 +23,14 @@ struct P2CommandPlan {
         uint8_t header[8] = {uint8_t(code), uint8_t(code >> 8)};
         for (unsigned i = 0; i < 4; ++i) header[2+i] = param >> (8*i);
         be16(header + 6, length);
-        wait(); add(P2CommandStep::write, !reading && length ? 0x9d00 : 0x1d00, 8, header); wait();
+        add(P2CommandStep::write, !reading && length ? 0x9d00 : 0x1d00, 8, header); wait();
         if (reading) add(P2CommandStep::read, 0x1d08, length);
         else if (length) { add(P2CommandStep::write, 0x1d08, 1, &value); wait(); }
     }
     void extended(uint16_t code, uint16_t p1, uint32_t p2, uint32_t p3, uint16_t readLength) {
         uint8_t header[8] = {uint8_t(code), uint8_t(code >> 8)}, tail[8] = {};
         be16(header+2,p1); be32(header+4,p2); be32(tail,p3); be32(tail+4,readLength);
-        wait(); add(P2CommandStep::write, 0x9d00, 8, header);
+        add(P2CommandStep::write, 0x9d00, 8, header);
         add(P2CommandStep::write, 0x1d08, 8, tail); wait();
         if (readLength) add(P2CommandStep::read, 0x1d10, readLength);
     }

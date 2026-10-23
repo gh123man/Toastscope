@@ -109,6 +109,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     let camera = P2Camera()
     var rawConnected = false
     var auditStarted = false
+    var nucTestConsumed = false
     var rawGeneration = 0
     var rawReads = 0
     var rateTime = 0.0
@@ -128,7 +129,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     }
     func configure() {
         rawGeneration += 1
-        camera.disconnect(); rawConnected = false
+        camera.disconnect(); rawConnected = false; auditStarted = false
         session.stopRunning()
         do { try camera.connect(); rawConnected = true }
         catch { onLog?("Camera library discovery: \(error)") }
@@ -224,7 +225,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             frames += 1
             if !auditStarted && ProcessInfo.processInfo.arguments.contains("--camera-command-audit") {
                 auditStarted = true
-                Task { await CameraCommandAudit.run(camera: camera, writes: ProcessInfo.processInfo.arguments.contains("--camera-command-roundtrip"), log: { [weak self] in self?.onLog?($0) }) }
+                let testNUC = !nucTestConsumed && ProcessInfo.processInfo.arguments.contains("--camera-nuc-test")
+                nucTestConsumed = nucTestConsumed || testNUC
+                Task { await CameraCommandAudit.run(camera: camera, nuc: testNUC, writes: ProcessInfo.processInfo.arguments.contains("--camera-command-roundtrip"), log: { [weak self] in self?.onLog?($0) }) }
             }
             if rateTime == 0 { rateTime = now; rateFrames = frames; rateCaptured = captured }
             if frames == 1 {
@@ -232,7 +235,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
                 do { try bytes.write(to: url); onLog?("Saved first direct USB frame: \(bytes.count) unchanged bytes") }
                 catch { onLog?("Raw frame save failed: \(error)") }
             }
-            renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0)
+            if sample?.hasValidRadiometry == true {
+                renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0)
+            } else { onStatus?("Camera warming up — waiting for temperature data") }
         }
         if sample != nil && rateTime > 0 && now - rateTime >= 5 {
             let elapsed = now - rateTime
