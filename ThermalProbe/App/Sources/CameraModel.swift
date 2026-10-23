@@ -35,7 +35,7 @@ import P2CameraKit
     let gallery = CaptureGalleryStore()
     @Published var showGallery = false
     @Published var savingCapture = false
-    @Published var captureStatus: String?
+    @Published private(set) var savedCaptureCount = 0
     private var pictureCameraMetadata: [String: String] = [:]
     private var controlsReadAt: Date?
     @Published var orientation: ThermalOrientation = .clockwise
@@ -281,14 +281,15 @@ import P2CameraKit
             metadata["Scale locked when saved"] = String(lockedScale != nil)
             let capture = ThermalCapture(frame: picture.frame, capturedAt: picture.capturedAt, metadata: metadata,
                 demo: demo, presentation: presentation, previewPNG: preview)
-            savingCapture = true; captureStatus = "Saving capture…"
+            savingCapture = true
             Task {
                 defer { savingCapture = false }
                 do {
                     try await gallery.save(capture)
-                    captureStatus = "Saved to gallery"
+                    savedCaptureCount += 1
+                    if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: "Capture saved") }
                     append("Rich capture saved locally with original frame, temperature data and metadata")
-                } catch { captureStatus = nil; self.error = "Could not save capture: \(error.localizedDescription)" }
+                } catch { self.error = "Could not save capture: \(error.localizedDescription)" }
             }
         } catch { self.error = "Could not prepare capture: \(error.localizedDescription)" }
     }

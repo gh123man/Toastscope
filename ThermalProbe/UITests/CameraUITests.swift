@@ -66,8 +66,12 @@ final class CameraUITests: XCTestCase {
         let portraitAspect = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portraitAspect], timeout: 5), .completed)
         save("portrait-live")
+        let shutterPosition = app.buttons["saveCapture"].frame
         app.buttons["saveCapture"].tap()
-        XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 captures saved"), object: app.buttons["saveCapture"])
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
+        XCTAssertFalse(app.staticTexts["Saved to gallery"].exists)
+        XCTAssertEqual(app.buttons["saveCapture"].frame.minY, shutterPosition.minY, accuracy: 1)
         XCTAssertEqual(app.buttons["openGallery"].label, "Gallery. Most recent capture")
         XCTAssertGreaterThan(app.buttons["openGallery"].frame.midX, app.buttons["saveCapture"].frame.midX)
         XCTAssertEqual(app.buttons["openGallery"].frame.midY, app.buttons["saveCapture"].frame.midY, accuracy: 12)
@@ -84,8 +88,12 @@ final class CameraUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["saveCapture"].waitForExistence(timeout: 10))
+        let shutterPosition = app.buttons["saveCapture"].frame
         app.buttons["saveCapture"].tap()
-        XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 captures saved"), object: app.buttons["saveCapture"])
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
+        XCTAssertFalse(app.staticTexts["Saved to gallery"].exists)
+        XCTAssertEqual(app.buttons["saveCapture"].frame.minY, shutterPosition.minY, accuracy: 1)
         app.buttons["openGallery"].tap()
         let firstCapture = app.buttons.matching(identifier: "galleryCapture").firstMatch
         XCTAssertTrue(firstCapture.waitForExistence(timeout: 10))

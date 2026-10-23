@@ -12,6 +12,7 @@ struct CameraScreen: View {
     @ObservedObject private var gallery: CaptureGalleryStore
     init(model: CameraModel) { self.model = model; self.gallery = model.gallery }
     @State private var controls = false
+    @State private var shutterCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
@@ -48,10 +49,6 @@ struct CameraScreen: View {
                 }
                 paletteBar
                 actionBar
-                if let status = model.captureStatus {
-                    Label(status, systemImage: "square.stack.3d.up").font(.caption).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("captureStatus")
-                }
                 HStack(spacing: 8) {
                     Image(systemName: "cable.connector")
                     Text((model.frozen ? "Frozen frame · " : "") + (model.demo ? "Demo · simulated temperatures" : (!model.live && model.image != nil ? "Last frame · " : "") + model.status)).lineLimit(2)
@@ -145,6 +142,14 @@ struct CameraScreen: View {
                     }.font(.subheadline).foregroundStyle(.secondary)
                         .padding(24).accessibilityIdentifier("cameraConnectionStatus")
                 }
+                Rectangle().fill(.white)
+                    .keyframeAnimator(initialValue: 0.0, trigger: shutterCount) { content, opacity in
+                        content.opacity(opacity)
+                    } keyframes: { _ in
+                        LinearKeyframe(reduceMotion ? 0.08 : 0.2, duration: 0.04)
+                        LinearKeyframe(0.0, duration: 0.22)
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }.clipShape(RoundedRectangle(cornerRadius: 24))
         }.frame(minHeight: 160)
     }
@@ -211,7 +216,14 @@ struct CameraScreen: View {
                 }.overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
                 Text("Gallery").font(.caption2.weight(.medium))
             }
-        }.buttonStyle(.plain).accessibilityIdentifier("openGallery")
+        }.buttonStyle(.plain)
+            .keyframeAnimator(initialValue: 1.0, trigger: model.savedCaptureCount) { content, scale in
+                content.scaleEffect(reduceMotion ? 1 : scale)
+            } keyframes: { _ in
+                CubicKeyframe(1.16, duration: 0.12)
+                SpringKeyframe(1.0, duration: 0.32)
+            }
+            .accessibilityIdentifier("openGallery")
             .accessibilityLabel(gallery.items.isEmpty ? "Gallery. No captures yet" : "Gallery. Most recent capture")
     }
     private var actionBar: some View {
@@ -226,7 +238,11 @@ struct CameraScreen: View {
                     Spacer()
                     galleryButton
                 }
-                Button(action: model.saveSnapshot) {
+                Button {
+                    guard model.picture != nil, !model.savingCapture else { return }
+                    shutterCount += 1
+                    model.saveSnapshot()
+                } label: {
                     ZStack {
                         Circle().stroke(.white.opacity(0.8), lineWidth: 2).frame(width: 64, height: 64)
                         Circle().fill(accent).frame(width: 52, height: 52)
@@ -234,6 +250,7 @@ struct CameraScreen: View {
                     }
                 }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1)
                     .accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
+                    .accessibilityValue("\(model.savedCaptureCount) captures saved")
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(height: 76).padding(.horizontal, 12)
     }
