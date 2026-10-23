@@ -3,24 +3,35 @@
   "build": 19,
   "driver_build": 12,
   "prepared_at": "2026-10-23T19:27:38.628168+00:00",
-  "status": "prepared-for-install",
+  "status": "installed-and-verified",
   "source_tracking": "Source and this record committed and pushed before installation",
   "purpose": "Persistent main-screen 90-degree Rotate button, composed with automatic iPad orientation; shared by image, touch mapping, markers and Photos export",
   "validation": [
     "15 Swift tests passed",
     "Unsigned and signed iPad builds passed",
-    "UI test compiled; execution pending"
+    "UI test passed: four manual quarter turns, unchanged temperature at selected sensor pixel, frozen orientation, portrait/landscape layout and Photos save",
+    "Manual-rotation screenshot reviewed",
+    "Physical iPad automatically connected and delivered raw frames at 24.985 fps in the observed five-second window"
   ],
   "files_sha256": {
     "ThermalProbe": "df936d8ef53a4f9c9a94735dd336f54960a3e44a3120153aafc4efc2a50c2e77",
     "ThermalProbe.debug.dylib": "4a0f6baefab92b8c560681c9d1ccabdd5a5ebe621a4dedf837e48e2c10f076d0",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "beac1cfe306b218873a55881fa5572f3ead9401590a7b0f0739e6c8171e8461d"
   },
-  "pending_checks": [
-    "Simulator manual-rotation and Photos workflow",
-    "Physical iPad installation and live frames"
-  ],
+  "pending_checks": [],
   "limitations": [
     "USB-C insertion direction is not detected automatically"
-  ]
+  ],
+  "source_commit": "4b92318",
+  "verified_at": "2026-10-23T19:29:01.659579+00:00",
+  "device_validation": {
+    "mode": "normal; no audit flags",
+    "fps": 24.985,
+    "last_observed_sequence": 126,
+    "queue_drops": 0,
+    "sequence_gaps": 0,
+    "packet_errors": 0,
+    "transfer_errors": 0,
+    "malformed_packets": 0
+  }
 }
