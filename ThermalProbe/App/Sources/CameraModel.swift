@@ -150,38 +150,49 @@ import P2CameraKit
                 notice = title; append("UI command success: \(title)")
             } catch {
                 guard revision == connectionRevision else { return }
-                self.error = "The camera could not apply this change. \(error)"
+                self.error = "Could not apply \(title). \(error)"
                 append("UI command failed: \(title): \(error)")
             }
         }
     }
-    func setMeasurement(_ key: MeasurementParameter, value: UInt16) {
-        perform("Measurement \(key) = \(value)") { [weak self] camera in
-            try await camera.setMeasurement(key, rawValue: value)
-            let actual = try await camera.measurement(key)
-            self?.measurements[key] = actual
-            if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
+    /// Always query the actual value after a write attempt. A rejected or
+    /// interrupted request must not leave an optimistic UI value on screen.
+    private func setValue(_ title: String, value: UInt16,
+                          read: @escaping (P2Camera) async throws -> UInt16,
+                          write: @escaping (P2Camera, UInt16) async throws -> Void,
+                          receive: @escaping (UInt16?) -> Void) {
+        let revision = connectionRevision
+        perform("\(title) = \(value)") { [weak self] camera in
+            var failure: Error?
+            do { try await write(camera, value) } catch { failure = error }
+            let actual = try? await read(camera)
+            guard self?.connectionRevision == revision else { throw CameraError.disconnected }
+            receive(actual)
+            self?.append("UI readback \(title) requested=\(value) actual=\(actual.map(String.init) ?? "unavailable")")
+            if let failure { throw failure }
+            guard actual == value else { throw CameraError.invalidArgument("Requested \(value); camera reported \(actual.map(String.init) ?? "unavailable")") }
         }
+    }
+    func setMeasurement(_ key: MeasurementParameter, value: UInt16) {
+        setValue("Measurement \(key)", value: value,
+                 read: { try await $0.measurement(key) }, write: { try await $0.setMeasurement(key, rawValue: $1) },
+                 receive: { [weak self] in self?.measurements[key] = $0 })
     }
     func setShutter(_ key: AutoShutterParameter, value: UInt16) {
-        perform("Shutter \(key) = \(value)") { [weak self] camera in
-            try await camera.setAutoShutter(key, value: value)
-            let actual = try await camera.autoShutter(key); self?.shutter[key] = actual
-            if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
-        }
+        setValue("Shutter \(key)", value: value,
+                 read: { try await $0.autoShutter(key) }, write: { try await $0.setAutoShutter(key, value: $1) },
+                 receive: { [weak self] in self?.shutter[key] = $0 })
     }
     func setImage(_ key: ImageParameter, value: UInt16) {
-        perform("Video \(key) = \(value)") { [weak self] camera in
-            try await camera.setImage(key, value: value)
-            let actual = try await camera.image(key); self?.images[key] = actual
-            if actual != value { throw CameraError.invalidArgument("Camera readback differs from requested value") }
-        }
+        setValue("Video \(key)", value: value,
+                 read: { try await $0.image(key) }, write: { try await $0.setImage(key, value: $1) },
+                 receive: { [weak self] in self?.images[key] = $0 })
     }
     func setHardwarePalette(_ palette: CameraPalette) {
-        perform("Video palette = \(palette)") { [weak self] camera in
-            try await camera.setPalette(palette); let actual = try await camera.palette(); self?.hardwarePalette = actual
-            if actual != palette { throw CameraError.invalidArgument("Camera readback differs from requested value") }
-        }
+        setValue("Video palette", value: UInt16(palette.rawValue),
+                 read: { UInt16(try await $0.palette().rawValue) },
+                 write: { camera, _ in try await camera.setPalette(palette) },
+                 receive: { [weak self] value in self?.hardwarePalette = value.flatMap { UInt8(exactly: $0) }.flatMap(CameraPalette.init(rawValue:)) })
     }
     func correctSensor() { perform("Sensor correction complete") { try await $0.calibrateShutter() } }
     func openSettings() { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }

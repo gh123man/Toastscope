@@ -88,7 +88,12 @@ public final class P2Camera: @unchecked Sendable {
     public func autoShutter(_ parameter: AutoShutterParameter) async throws -> UInt16 { try await word(6,UInt64(parameter.rawValue)) }
     public func setAutoShutter(_ parameter: AutoShutterParameter, value: UInt16) async throws { _ = try await execute(7,UInt64(parameter.rawValue),UInt64(value)) }
     public func image(_ parameter: ImageParameter) async throws -> UInt16 { try await word(8,UInt64(parameter.rawValue)) }
-    public func setImage(_ parameter: ImageParameter, value: UInt16) async throws { _ = try await execute(9,UInt64(parameter.rawValue),UInt64(value)) }
+    public func setImage(_ parameter: ImageParameter, value: UInt16) async throws {
+        guard CameraControlLimits.imageRange(parameter).contains(value) else {
+            throw CameraError.invalidArgument("\(parameter) value \(value) is outside the supported range \(CameraControlLimits.imageRange(parameter))")
+        }
+        _ = try await execute(9,UInt64(parameter.rawValue),UInt64(value))
+    }
     public func shutterState() async throws -> ShutterStatus {
         let b=try await execute(10,expected:2)
         guard b[0] <= 1 && b[1] <= 1 else { throw CameraError.malformedResponse }
@@ -115,7 +120,13 @@ public final class P2Camera: @unchecked Sendable {
         _ = try await execute(center == nil ? (inwards ? 22 : 23) : (inwards ? 24 : 25),UInt64(path),UInt64(steps),center?.packed ?? 0)
     }
     public func overexposure(_ parameter: OverexposureParameter) async throws -> UInt16 { try await word(26,UInt64(parameter.rawValue)) }
-    public func setOverexposure(_ parameter: OverexposureParameter, value: UInt16) async throws { _ = try await execute(27,UInt64(parameter.rawValue),UInt64(value)) }
+    public func setOverexposure(_ parameter: OverexposureParameter, value: UInt16) async throws {
+        _ = try await execute(27,UInt64(parameter.rawValue),UInt64(value))
+        let actual = try await overexposure(parameter)
+        guard actual == value else {
+            throw CameraError.invalidArgument("Camera acknowledged overexposure \(parameter)=\(value), but readback is \(actual)")
+        }
+    }
     public func gain() async throws -> CameraGain {
         let raw=try await measurement(.gain)
         guard let gain=CameraGain(rawValue:raw) else { throw CameraError.unsupportedValue(raw) }; return gain

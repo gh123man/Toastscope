@@ -48,6 +48,29 @@ final class CameraLibraryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(mock.calls.first?.2,122)
         XCTAssertThrowsError(try CameraPoint(x:256,y:0))
     }
+    func testVerifiedImageRangesRejectInvalidValuesBeforeUSB() async throws {
+        let mock = MockCameraTransport(); let camera = P2Camera(transport: mock)
+        mock.replies = [.init(status: 0, cameraStatus: 0, ticket: 1, data: Data()),
+                        .init(status: 0, cameraStatus: 0, ticket: 2, data: Data())]
+        try await camera.setImage(.detailEnhancement, value: 4)
+        try await camera.setImage(.maximumGain, value: 127)
+        let invalid: [(ImageParameter, UInt16)] = [(.detailEnhancement,5), (.detailEnhancement,6), (.maximumGain,128), (.maximumGain,255)]
+        for (parameter, value) in invalid {
+            do { try await camera.setImage(parameter, value: value); XCTFail("Unverified SDK value must not reach USB") }
+            catch { guard case CameraError.invalidArgument = error else { return XCTFail("Wrong error: \(error)") } }
+        }
+        XCTAssertEqual(mock.calls.count, 2)
+        XCTAssertEqual(mock.calls[0].2, 4)
+        XCTAssertEqual(mock.calls[1].2, 127)
+    }
+    func testIgnoredOverexposureWriteIsNotReportedAsSuccess() async throws {
+        let mock = MockCameraTransport(); let camera = P2Camera(transport: mock)
+        mock.replies = [.init(status: 0, cameraStatus: 0, ticket: 1, data: Data()),
+                        .init(status: 0, cameraStatus: 0, ticket: 2, data: Data([0,0]))]
+        do { try await camera.setOverexposure(.enabled, value: 1); XCTFail("Acknowledgment alone is not success") }
+        catch { guard case CameraError.invalidArgument = error else { return XCTFail("Wrong error: \(error)") } }
+        XCTAssertEqual(mock.calls.map { $0.0 }, [27,26])
+    }
     func testStartupSentinelIsNotTemperature() throws {
         var raw=Data(count:196608)
         for i in stride(from:98305,to:196608,by:2) { raw[i]=128 }

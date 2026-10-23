@@ -8,7 +8,7 @@ Reusable Swift library and USBDriverKit backend for the USB-C InfiRay P2 Pro (`0
 - `Sources/P2DriverTransport`: public-IOKit adapter with version/length checks.
 - `Shared/P2CommandPlan.hpp`: bounded, allowlisted command packet codec shared with native tests.
 - `Driver`: continuous asynchronous USB capture plus a polled command transaction state machine. Each call performs at most one control transfer; busy waits yield so USB completions keep running.
-- `ThermalProbe` is the diagnostic host. The future app can use the same library without its UI or experimental USB probes.
+- `ThermalProbe` is the iPad camera UI and diagnostic host. Other apps can use the same library without its UI or experimental USB probes.
 
 ```swift
 import P2CameraKit
@@ -94,3 +94,32 @@ Protocol constants and behavior were cross-checked against public repositories o
 - [danjulio/iCam Falcon definitions](https://github.com/danjulio/iCam/tree/main/firmware/components/tiny1c): related SDK command IDs and parameter layouts; source explicitly identifies SDK origin. Related-family commands require P2 hardware verification.
 - [Tiny-1C SDK header mirror](https://github.com/matbeedotcom/thermal-tiny-1c-usb-control/blob/main/include/falcon_cmd.h): parameter ranges and unit descriptions.
 - [HeatPeek](https://github.com/heatpeek/HeatPeek) and [thermal-cat](https://github.com/alufers/thermal-cat): architecture comparison. HeatPeek's P3 shutter protocol is not the P2 protocol; neither viewer's advertised capabilities substitute for a P2 device test.
+
+## Exhaustive settings audit after UI error report
+
+Build 15 ran 2,336 setter/readback trials across 33 setting entries on this P2 Pro. All 29 readable properties were restored and verified before ending. Four shutter-delay getters were rejected and were never mutated. The compact evidence is [camera-settings-validation.json](camera-settings-validation.json). These are acceptance/readback results in the tested camera configuration, not independent validation of physical effects or accuracy.
+
+| Setting | Accepted values tested | Exceptions / scope |
+| --- | --- | --- |
+| Camera palettes, path 0 | IDs 1, 3–11 | All ten IDs |
+| Temporal / spatial noise reduction | 0–3 | Exhaustive |
+| Detail enhancement | **0–4** | **5 and 6 rejected** with mailbox 22; related SDK's 0–6 range was wrong for this camera |
+| Brightness / contrast / brightness offset | 0–255 | Exhaustive |
+| Automatic gain mode | 0–5 | Exhaustive |
+| Maximum gain | **0–127** | **128–255 rejected**; related SDK range was wrong |
+| Automatic gain enabled | 0–1 | Both values |
+| Mirror/flip | 0–3 | All four values; physical coordinate effects not separately characterized |
+| Reflected / ambient temperature | Raw 230–373 K | Every integer exposed by the UI; current gain/configuration |
+| Emissivity / transmittance | Raw 1–128 | Every integer exposed by the UI |
+| Sensor gain | 0–1 | Both values |
+| Distance | Raw 32–33 | Changed-value spot check; units remain unresolved |
+| Automatic shutter enabled / protection enabled | 0–1 | Both values |
+| Minimum shutter interval | 5–60 s | Maximum held at original 60 s |
+| Maximum shutter interval | 5–655 s | Minimum held at original 5 s |
+| Temperature / gain-protection thresholds, manual interval | Original and neighboring value | Spot checks only; see manifest |
+| Four extra shutter delays | None | Getters rejected; not exposed |
+| Four overexposure fields | 0 reads back 0 | **Writes of 1 acknowledged, but read back 0. Not established as functional.** Other nonzero values/effects untested; not exposed in UI |
+
+Build 16 applies verified image limits in the Swift API (including DDE 0–4 and maximum gain 0–127), uses the same limit source in the UI, checks overexposure readback instead of treating acknowledgment as success, and records setting name, requested value and actual readback. UI writes reread the actual value even on error. The existing build-12 transport driver is retained; its broader protocol bounds do not override these stricter camera-specific API checks.
+
+App palettes and temperature scale lock are software-only. Camera image-processing parameters control firmware; this audit does not prove whether each also affects the radiometric plane. That plane contains camera-processed temperature estimates, not uncorrected sensor ADC data.

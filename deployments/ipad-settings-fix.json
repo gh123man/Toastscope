@@ -1,0 +1,24 @@
+{
+  "environment": "personal-ipad-settings-fix",
+  "build": 16,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T18:53:30.302178+00:00",
+  "status": "prepared-for-installation",
+  "source_tracking": "Deployment commit includes final source and this record",
+  "purpose": "Apply camera-tested image limits, reject ignored overexposure writes, reread settings after failed UI writes and log exact parameter/value",
+  "validation": [
+    "2,336 hardware setter/readback trials across 33 setting entries; 29 readable properties restored",
+    "13 Swift tests passed",
+    "Unsigned and signed iPad app builds passed"
+  ],
+  "audit_results": "docs/camera-settings-validation.json",
+  "files_sha256": {
+    "ThermalProbe": "8b8ee095167be5ddf3684fe3a89aa60461bdd53f70adba91d7824caa28133902",
+    "ThermalProbe.debug.dylib": "e933465a47176fa729faeba591f933c2e12831740b6e523548610bf0775a68cd",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "efb828dba67327f0454170d162f18b5b8f0c46eb8935c2f4db3f12180e0c19a0"
+  },
+  "limits": [
+    "Acceptance/readback does not establish physical effect or absolute accuracy",
+    "Remaining non-exhaustive ranges and firmware-specific limitations documented in CAMERA_API.md"
+  ]
+}

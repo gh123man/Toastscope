@@ -52,7 +52,7 @@ struct CameraControls: View {
                 }.disabled(!model.canControl)
                 Section {
                     DisclosureGroup("Camera video processing") {
-                        Text("These settings affect the camera’s separate video output. The main view uses raw temperatures and its own palettes, so these effects are not shown there.").font(.caption).foregroundStyle(.secondary)
+                        Text("These are camera firmware controls, separate from the app’s palettes. The main view uses the temperature plane, not the camera’s video image. Effects on the temperature plane have not been independently characterized.").font(.caption).foregroundStyle(.secondary)
                         if let palette = model.hardwarePalette {
                             Picker("Video palette", selection: Binding(get: { palette }, set: model.setHardwarePalette)) {
                                 ForEach(CameraPalette.allCases, id: \.self) { Text(String(describing: $0)).tag($0) }
@@ -97,7 +97,7 @@ struct CameraControls: View {
         switch key { case .temporalNoiseReduction: return "Temporal noise reduction"; case .spatialNoiseReduction: return "Spatial noise reduction"; case .detailEnhancement: return "Detail enhancement"; case .brightness: return "Brightness"; default: return "Contrast" }
     }
     private func imageMaximum(_ key: ImageParameter) -> Double {
-        switch key { case .temporalNoiseReduction, .spatialNoiseReduction: return 3; case .detailEnhancement: return 6; default: return 255 }
+        Double(CameraControlLimits.imageRange(key).upperBound)
     }
 }
 
@@ -114,7 +114,7 @@ private struct CameraSlider: View {
             HStack { Text(title); Spacer(); Text(format(editing ? draft : Double(raw))).foregroundStyle(.secondary).monospacedDigit() }
             Slider(value: Binding(get: { editing ? draft : min(range.upperBound, max(range.lowerBound, Double(raw))) }, set: { draft = $0 }), in: range, step: 1) { changing in
                 if changing { editing = true }
-                else { editing = false; apply(UInt16(draft)) }
+                else if editing { editing = false; apply(UInt16(draft)) }
             }.accessibilityLabel(title).accessibilityValue(format(editing ? draft : Double(raw)))
                 .onAppear { draft = Double(raw) }
         }.padding(.vertical, 4)
