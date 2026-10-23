@@ -9,7 +9,7 @@ struct CameraControls: View {
         NavigationStack {
             Form {
                 Section("Display") {
-                    Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }
+                    Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
                     Toggle("Hot and cold markers", isOn: $model.showExtrema)
                     Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }
                 }
@@ -112,9 +112,10 @@ private struct CameraSlider: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text(title); Spacer(); Text(format(editing ? draft : Double(raw))).foregroundStyle(.secondary).monospacedDigit() }
             Slider(value: Binding(get: { editing ? draft : min(range.upperBound, max(range.lowerBound, Double(raw))) }, set: { draft = $0 }), in: range, step: 1) { changing in
-                if changing { draft = Double(raw); editing = true }
+                if changing { editing = true }
                 else { editing = false; apply(UInt16(draft)) }
             }.accessibilityLabel(title).accessibilityValue(format(editing ? draft : Double(raw)))
+                .onAppear { draft = Double(raw) }
         }.padding(.vertical, 4)
     }
 }

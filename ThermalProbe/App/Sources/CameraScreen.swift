@@ -91,6 +91,7 @@ struct CameraScreen: View {
                                     .font(.caption2.weight(.bold)).tracking(1).padding(10).background(.black.opacity(0.75), in: Capsule()).padding(12)
                             }
                         }
+                        .frame(width: width, height: width * 3/4)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
