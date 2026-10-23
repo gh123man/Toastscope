@@ -3,7 +3,7 @@
   "build": 16,
   "driver_build": 12,
   "prepared_at": "2026-10-23T18:53:30.302178+00:00",
-  "status": "prepared-for-installation",
+  "status": "installed-and-live-capture-verified",
   "source_tracking": "Deployment commit includes final source and this record",
   "purpose": "Apply camera-tested image limits, reject ignored overexposure writes, reread settings after failed UI writes and log exact parameter/value",
   "validation": [
@@ -20,5 +20,27 @@
   "limits": [
     "Acceptance/readback does not establish physical effect or absolute accuracy",
     "Remaining non-exhaustive ranges and firmware-specific limitations documented in CAMERA_API.md"
-  ]
+  ],
+  "source_commit": "d726139",
+  "verified_at": "2026-10-23T18:55:09.789981+00:00",
+  "device_validation": {
+    "mode": "normal; no audit launch flags",
+    "live_frame_rate_windows": [
+      25.008,
+      24.998,
+      24.99,
+      25.02,
+      24.981
+    ],
+    "startup_rate": 26.441,
+    "startup_note": "Buffered frames drained after app installation; lifetime queue-drop baseline remained constant throughout the live check",
+    "queue_drop_baseline": 723,
+    "queue_drop_end": 723,
+    "new_queue_drops": 0,
+    "packet_errors": 0,
+    "malformed_packets": 0,
+    "transfer_errors": 0,
+    "delivered_sequence_gaps": 0,
+    "observed_app_frames": 750
+  }
 }
