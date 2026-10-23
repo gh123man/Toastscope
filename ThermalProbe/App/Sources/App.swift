@@ -91,6 +91,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     let session = AVCaptureSession()
     var frames = 0
     var lastDisplay = Date.distantPast
+    var rawConnection: UInt32 = 0
+    var rawGeneration = 0
+    var rawReads = 0
     func scan() {
         AVCaptureDevice.requestAccess(for: .video) { allowed in
             self.queue.async {
@@ -101,6 +104,18 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         }
     }
     func configure() {
+        rawGeneration += 1
+        if rawConnection != 0 { P2DriverClose(rawConnection); rawConnection = 0 }
+        session.stopRunning()
+        var driverReport: NSString?
+        rawConnection = P2DriverOpen(&driverReport)
+        onLog?(driverReport as String? ?? "Raw driver discovery returned no report")
+        if rawConnection != 0 {
+            frames = 0; rawReads = 0
+            onStatus?("Reading original USB data")
+            readRawFrame(generation: rawGeneration)
+            return
+        }
         let all = AVCaptureDevice.DiscoverySession(deviceTypes: [.external, .builtInWideAngleCamera], mediaType: .video, position: .unspecified).devices
         for d in all { onLog?("Camera name=\(d.localizedName) type=\(d.deviceType.rawValue) model=\(d.modelID)") }
         let external = all.filter { $0.deviceType == .external }
@@ -162,6 +177,25 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             onLog?("Capture configuration failed: \(error)")
         }
     }
+    func readRawFrame(generation: Int) {
+        guard generation == rawGeneration, rawConnection != 0 else { return }
+        var report: NSString?
+        let bytes = P2DriverRead(rawConnection, &report)
+        rawReads += 1
+        if rawReads == 1 || rawReads % 25 == 0 { onLog?(report as String? ?? "Raw read: no report") }
+        if let bytes {
+            frames += 1
+            if frames == 1 {
+                let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("P2-first-raw-frame.yuyv")
+                do { try bytes.write(to: url); onLog?("Saved first direct USB frame: \(bytes.count) unchanged bytes") }
+                catch { onLog?("Raw frame save failed: \(error)") }
+            }
+            renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 25 == 0)
+        } else {
+            onStatus?("Raw USB driver connected — capture not yet successful")
+        }
+        queue.asyncAfter(deadline: .now() + 0.05) { self.readRawFrame(generation: generation) }
+    }
     static func matches(_ format: AVCaptureDevice.Format) -> Bool {
         let d = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
         return d.width == 256 && d.height == 384 && format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 25 && $0.maxFrameRate >= 25 }
@@ -214,6 +248,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         let bytes = Data(bytes: base, count: stride * 384)
+        renderThermal(bytes, stride: stride, evidenceFrame: evidenceFrame)
+    }
+    func renderThermal(_ bytes: Data, stride: Int, evidenceFrame: Bool) {
         guard let frame = try? ThermalFrame(yuyv: bytes, bytesPerRow: stride) else { return }
         if evidenceFrame {
             onLog?(String(format: "THERMAL frame=%d stride=%d min=%.3f center=%.3f max=%.3f Celsius", frames, stride, frame.minimum, frame.center, frame.maximum))

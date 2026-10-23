@@ -1,0 +1,32 @@
+{
+  "environment": "personal-ipad-raw-usb-development",
+  "prepared_at": "2026-10-23T16:48:56.851876+00:00",
+  "status": "prepared",
+  "bundle_id": "io.opensnek.ThermalProbe",
+  "build": "6",
+  "purpose": "Use USBDriverKit to negotiate UVC 256x384 YUY2 and read unchanged endpoint bytes for temperature decoding",
+  "validation": [
+    "Unsigned and development-signed iOS builds passed",
+    "USB development entitlement provisioned by Xcode",
+    "UVC assembly tests passed with UndefinedBehaviorSanitizer",
+    "2 thermal decoder tests passed"
+  ],
+  "limits": [
+    "Direct driver capture not yet verified on iPad",
+    "AddressSanitizer hangs in runtime initialization on this Mac; tests ran with UndefinedBehaviorSanitizer instead",
+    "Initial bounded synchronous USB bursts; not full-rate continuous streaming"
+  ],
+  "activation": "User must enable P2 Pro Raw USB in iPad Settings > General > Drivers, then reconnect camera",
+  "matching": {
+    "idVendor": "0bda",
+    "idProduct": "5830",
+    "configuration": 1,
+    "interface": 1
+  },
+  "files_sha256": {
+    "ThermalProbe": "caf83f987cfb1f36b7cdbdd703ce3859dd0c20c694e3ae8f10cc96b8cf46611d",
+    "ThermalProbe.debug.dylib": "752df80177fe841c9e1be4ec05a81cd85e5d14682477253df6d62d9091650e98",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "abf24a687d6f80ac4cc67be13789f0ea236496ecc3d3450eb973720655203254"
+  },
+  "privacy": "Raw frames, logs, device identifiers, provisioning profiles and credentials excluded from Git"
+}

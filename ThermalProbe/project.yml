@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 5
+    CURRENT_PROJECT_VERSION: 6
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -22,6 +22,10 @@ targets:
     sources: [App/Sources]
     dependencies:
       - target: ThermalProbeCore
+      - target: P2USBDriver
+        embed: true
+        codeSign: true
+      - sdk: IOKit.framework
     info:
       path: .dist/Info.plist
       properties:
@@ -37,6 +41,49 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ThermalProbe
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/ThermalProbe.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: App/Sources/USBProbe.h
     scheme:
       gatherCoverageData: false
+
+  P2USBDriver:
+    type: driver-extension
+    platform: macOS
+    sources: [Driver]
+    dependencies:
+      - sdk: DriverKit.framework
+      - sdk: USBDriverKit.framework
+    settings:
+      base:
+        SDKROOT: driverkit
+        SUPPORTED_PLATFORMS: driverkit
+        DRIVERKIT_DEPLOYMENT_TARGET: "23.0"
+        ARCHS: arm64
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Driver/P2USBDriver.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ThermalProbe.P2USBDriver
+        SKIP_INSTALL: YES
+        HEADER_SEARCH_PATHS: "$(inherited) $(DERIVED_SOURCES_DIR)"
+    info:
+      path: .dist/DriverInfo.plist
+      properties:
+        CFBundleDisplayName: P2 Pro Raw USB
+        OSBundleUsageDescription: Read original thermal camera data for temperature measurements.
+        IOKitPersonalities:
+          P2USBDriver:
+            CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleIdentifierKernel: com.apple.kpi.iokit
+            IOClass: IOUserService
+            IOProviderClass: IOUSBHostInterface
+            IOUserClass: P2USBDriver
+            IOUserServerName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            idVendor: 3034
+            idProduct: 22576
+            bConfigurationValue: 1
+            bInterfaceNumber: 1
+            IOProbeScore: 100000
+            UserClientProperties:
+              IOClass: IOUserUserClient
+              IOUserClass: P2UserClient
+    scheme: {}
