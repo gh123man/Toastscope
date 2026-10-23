@@ -1,7 +1,7 @@
 {
   "environment": "personal-ipad-raw-usb-development",
   "prepared_at": "2026-10-23T17:00:54.322886+00:00",
-  "status": "prepared-ui-update-raw-driver-verified",
+  "status": "installed-raw-temperature-capture-verified",
   "bundle_id": "io.opensnek.ThermalProbe",
   "build": "9",
   "purpose": "Move temperature readings above the image and bound preview height; retain verified driver build 8",
@@ -48,5 +48,20 @@
     }
   ],
   "driver_build": "8",
-  "driver_source_commit": "626ae90"
+  "driver_source_commit": "626ae90",
+  "source_commit": "ae25a6e",
+  "verified_at": "2026-10-23T17:02:09.288845+00:00",
+  "final_verification": {
+    "installation": "succeeded",
+    "launch": "succeeded; experimental USB diagnostics disabled",
+    "raw_capture": "196608-byte frames resumed immediately; driver sequence reached 1491",
+    "display_build": "9; readings above image; driver build 8 retained",
+    "run_duration": "Raw capture observed across about five minutes and multiple app launches",
+    "latest_sample_c": {
+      "minimum": 22.788,
+      "center": 23.913,
+      "maximum": 40.725
+    },
+    "calibration": "Camera-reported values, not independently calibrated"
+  }
 }
