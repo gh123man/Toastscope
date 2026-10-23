@@ -3,12 +3,14 @@
   "build": 21,
   "driver_build": 12,
   "prepared_at": "2026-10-23T19:35:26.904712+00:00",
-  "status": "prepared-for-install",
+  "status": "installed-and-verified",
   "source_tracking": "Source and this record committed and pushed before installation",
   "purpose": "Keep disconnected state during discovery; show spinner only after a camera is found while waiting for stream frames; retain blurred/dimmed last frame",
   "validation": [
     "Unsigned and signed iPad builds passed",
-    "UI tests compiled; absent-camera spinner regression check pending"
+    "Both simulator UI tests passed: full camera workflow and disconnected state across multiple automatic discovery attempts",
+    "Disconnected-state screenshot reviewed: no spinner and no promotional copy",
+    "Physical iPad installed/launched and automatically received raw USB frames after initial camera absence"
   ],
   "files_sha256": {
     "ThermalProbe": "d3c3f1c7064a98eba268b4ffd06c007039f29ee1edd91c48e3856f1acccee857",
@@ -16,8 +18,8 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "4e06d2d9124e7f6aab95d446fd4edd30a454c5e131253cf8b3316ad7c2301b9b"
   },
   "pending_checks": [
-    "Simulator disconnected state over multiple discovery cycles",
-    "Physical iPad installation and capture",
-    "User confirmation of disconnect/loading presentation"
-  ]
+    "User visual confirmation of blurred retained image and brief loading state on physical unplug/replug"
+  ],
+  "source_commit": "2105f0c",
+  "verified_at": "2026-10-23T19:37:01.009317+00:00"
 }
