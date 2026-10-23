@@ -3,21 +3,32 @@
   "build": 18,
   "driver_build": 12,
   "prepared_at": "2026-10-23T19:22:43.609070+00:00",
-  "status": "prepared-for-install",
+  "status": "installed-and-orientation-confirmed",
   "source_tracking": "Source and this record committed and pushed before installation",
   "purpose": "Add a 90-degree clockwise mounting offset to every interface orientation, shared by image layout, pixel touches, overlays and Photos exports",
   "validation": [
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed; execution pending"
+    "Simulator UI workflow passed: portrait/landscape aspect, touch measurements, frozen orientation, inline controls and Photos save",
+    "Rotated landscape screenshot reviewed",
+    "User confirmed physical image is upright and level with the ground"
   ],
   "files_sha256": {
     "ThermalProbe": "49eb31bb40594353a1730976dc5e5fd94ea10106e0e46bd3567fc1c309c9d40d",
     "ThermalProbe.debug.dylib": "fdb3c1ee3a172c93ab41ad9f70f9355b715b9ec63acf406a5b8a84adaf6309ec",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "62cb9e891368b572a9f3122afdfdc278999b3870add0ff074259aae84e9e96f4"
   },
-  "pending_checks": [
-    "Simulator orientation and capture workflow",
-    "Physical iPad live capture",
-    "User confirmation of upright mounting direction"
-  ]
+  "pending_checks": [],
+  "source_commit": "76d442b",
+  "verified_at": "2026-10-23T19:24:11.569703+00:00",
+  "device_validation": {
+    "mode": "normal; no audit flags",
+    "live_frame_rate_windows": [
+      24.979,
+      25.023,
+      24.977,
+      25.015
+    ],
+    "raw_frames_received": true,
+    "orientation": "User confirmed correct"
+  }
 }
