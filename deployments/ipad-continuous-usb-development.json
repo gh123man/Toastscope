@@ -1,0 +1,30 @@
+{
+  "environment": "personal-ipad-raw-usb-development",
+  "prepared_at": "2026-10-23T17:44:17.728314+00:00",
+  "status": "prepared-for-hardware-verification",
+  "build": "10",
+  "driver_build": "10",
+  "purpose": "Continuous asynchronous USB capture with ordered frame buffering and measured delivery/capture rates",
+  "previous_verified_commit": "b73b929",
+  "validation": [
+    "Unsigned and signed iOS builds passed",
+    "2 Swift decoder tests passed",
+    "UVC packet assembly and bounded FIFO tests passed with UndefinedBehaviorSanitizer"
+  ],
+  "transport": {
+    "queued_transfers": 4,
+    "microframes_per_transfer": 160,
+    "frame_buffer_capacity": 8,
+    "camera_fps_requested": 25
+  },
+  "files_sha256": {
+    "ThermalProbe": "5bf88a383f2dc08e2c2054f0bb0500008243af7edd5b0e1459e4ff3bcfbc6125",
+    "ThermalProbe.debug.dylib": "10a51dc165ff6863979b32d6c194118c66657f7db0ce4b1dbcecca0093573c7a",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "ad177f3e4f73f8ed4b6900fc89dab619be90c7ef2b62fe9693e6f89629372bca"
+  },
+  "limits": [
+    "Full-rate raw capture on hardware not yet verified",
+    "Independent temperature calibration not performed"
+  ],
+  "privacy": "Raw captures, logs, device identifiers, provisioning profiles and credentials excluded from Git"
+}

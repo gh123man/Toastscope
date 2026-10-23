@@ -11,6 +11,7 @@ import ThermalProbeCore
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(model.status).font(.headline)
+                        if !model.frameRate.isEmpty { Text(model.frameRate).monospacedDigit().font(.subheadline) }
                         if let image = model.image {
                             Text(model.temperatures).font(.title3).monospacedDigit()
                             Image(uiImage: image).resizable().interpolation(.none).scaledToFit().frame(maxHeight: 500)
@@ -45,11 +46,13 @@ import ThermalProbeCore
     @Published var status = "Ready"
     @Published var image: UIImage?
     @Published var temperatures = ""
+    @Published var frameRate = ""
     let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
     private let capture = Capture()
     private var observers: [NSObjectProtocol] = []
     init() {
         capture.onLog = { [weak self] message in Task { @MainActor in self?.append(message) } }
+        capture.onRate = { [weak self] value in Task { @MainActor in self?.frameRate = value } }
         capture.onStatus = { [weak self] message in Task { @MainActor in self?.status = message } }
         capture.onFrame = { [weak self] image, values in Task { @MainActor in
             self?.image = image; self?.temperatures = values; self?.status = "Receiving thermal frames"
@@ -75,6 +78,7 @@ import ThermalProbeCore
     func scan() {
         image = nil
         temperatures = ""
+        frameRate = ""
         let device = UIDevice.current
         var system = utsname(); uname(&system)
         let machine = withUnsafePointer(to: &system.machine) { p in p.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) } }
@@ -95,6 +99,7 @@ import ThermalProbeCore
 final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var onLog: ((String) -> Void)?
     var onStatus: ((String) -> Void)?
+    var onRate: ((String) -> Void)?
     var onFrame: ((UIImage, String) -> Void)?
     let queue = DispatchQueue(label: "thermal.capture")
     let session = AVCaptureSession()
@@ -103,6 +108,12 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     var rawConnection: UInt32 = 0
     var rawGeneration = 0
     var rawReads = 0
+    var rateTime = 0.0
+    var rateFrames = 0
+    var rateCaptured: UInt64 = 0
+    var lastRawSequence: UInt64 = 0
+    var sequenceGaps: UInt64 = 0
+    var lastRawFrameTime = 0.0
     func scan() {
         AVCaptureDevice.requestAccess(for: .video) { allowed in
             self.queue.async {
@@ -121,6 +132,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         onLog?(driverReport as String? ?? "Raw driver discovery returned no report")
         if rawConnection != 0 {
             frames = 0; rawReads = 0
+            rateTime = 0; rateFrames = 0; rateCaptured = 0
+            lastRawSequence = 0; sequenceGaps = 0
+            lastRawFrameTime = ProcessInfo.processInfo.systemUptime
             onStatus?("Reading original USB data")
             readRawFrame(generation: rawGeneration)
             return
@@ -189,21 +203,39 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     func readRawFrame(generation: Int) {
         guard generation == rawGeneration, rawConnection != 0 else { return }
         var report: NSString?
-        let bytes = P2DriverRead(rawConnection, &report)
+        var sequence: UInt64 = 0, captured: UInt64 = 0, dropped: UInt64 = 0
+        let bytes = P2DriverRead(rawConnection, &report, &sequence, &captured, &dropped)
+        let now = ProcessInfo.processInfo.systemUptime
         rawReads += 1
-        if rawReads == 1 || rawReads % 25 == 0 { onLog?(report as String? ?? "Raw read: no report") }
+        if rawReads == 1 { onLog?(report as String? ?? "Raw read: no report") }
         if let bytes {
+            if lastRawSequence != 0 && sequence > lastRawSequence + 1 { sequenceGaps += sequence - lastRawSequence - 1 }
+            lastRawSequence = sequence
+            lastRawFrameTime = now
             frames += 1
+            if rateTime == 0 { rateTime = now; rateFrames = frames; rateCaptured = captured }
             if frames == 1 {
                 let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("P2-first-raw-frame.yuyv")
                 do { try bytes.write(to: url); onLog?("Saved first direct USB frame: \(bytes.count) unchanged bytes") }
                 catch { onLog?("Raw frame save failed: \(error)") }
             }
-            renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 25 == 0)
-        } else {
-            onStatus?("Raw USB driver connected — capture not yet successful")
+            renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0)
         }
-        queue.asyncAfter(deadline: .now() + (bytes == nil ? 1.0 : 0.05)) { self.readRawFrame(generation: generation) }
+        if rateTime > 0 && now - rateTime >= 5 {
+            let elapsed = now - rateTime
+            let deliveredFPS = Double(frames - rateFrames) / elapsed
+            let capturedFPS = Double(captured >= rateCaptured ? captured - rateCaptured : 0) / elapsed
+            onRate?(String(format: "%.1f fps • USB %.1f fps • %llu skipped", deliveredFPS, capturedFPS, sequenceGaps))
+            onLog?(String(format: "RATE seconds=%.3f delivered=%d fps=%.3f usbFPS=%.3f sequence=%llu gaps=%llu queueDrops=%llu", elapsed, frames - rateFrames, deliveredFPS, capturedFPS, sequence, sequenceGaps, dropped))
+            onLog?(report as String? ?? "Raw read: no report")
+            rateTime = now; rateFrames = frames; rateCaptured = captured
+        }
+        if now - lastRawFrameTime > 2 && rawReads % 200 == 0 {
+            onStatus?("Waiting for raw USB frames — reconnect camera if needed")
+            onLog?(report as String? ?? "Raw read: no report")
+        }
+        // Drain queued frames immediately; otherwise yield while USB runs independently.
+        queue.asyncAfter(deadline: .now() + (bytes == nil ? 0.005 : 0)) { self.readRawFrame(generation: generation) }
     }
     static func matches(_ format: AVCaptureDevice.Format) -> Bool {
         let d = CMVideoFormatDescriptionGetDimensions(format.formatDescription)

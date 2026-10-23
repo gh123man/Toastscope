@@ -22,14 +22,16 @@ uint32_t P2DriverOpen(NSString **report) {
     return connection;
 }
 void P2DriverClose(uint32_t connection) { if (connection) IOServiceClose(connection); }
-NSData *P2DriverRead(uint32_t connection, NSString **report) {
+NSData *P2DriverRead(uint32_t connection, NSString **report, uint64_t *sequence, uint64_t *captured, uint64_t *dropped) {
     struct P2RawResult *reply = calloc(1, sizeof(*reply));
     if (!reply) { *report = @"Raw capture allocation failed"; return nil; }
     size_t outputSize = sizeof(*reply);
     kern_return_t result = IOConnectCallStructMethod(connection, 0, NULL, 0, reply, &outputSize);
-    *report = [NSString stringWithFormat:@"RAW call=0x%08x status=0x%08x stage=%u bytes=%u sequence=%llu packets=%u errors=%u malformed=%u complete=%u",
+    *report = [NSString stringWithFormat:@"RAW call=0x%08x status=0x%08x stage=%u bytes=%u sequence=%llu packets=%u errors=%u malformed=%u complete=%u captured=%llu queueDrops=%llu transferErrors=%llu",
         result, reply->status, reply->stage, reply->byteCount, reply->sequence,
-        reply->packets, reply->packetErrors, reply->malformed, reply->completeFrames];
+        reply->packets, reply->packetErrors, reply->malformed, reply->completeFrames,
+        reply->capturedFrames, reply->queueDrops, reply->transferErrors];
+    *sequence = reply->sequence; *captured = reply->capturedFrames; *dropped = reply->queueDrops;
     NSData *data = nil;
     if (!result && outputSize == sizeof(*reply) && reply->version == P2_RAW_PROTOCOL &&
         !reply->status && reply->byteCount == P2_RAW_BYTES && reply->completeFrames > 0)

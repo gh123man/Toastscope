@@ -2,6 +2,7 @@
 #define P2USBDriver_h
 #include <DriverKit/IOService.iig>
 #include <DriverKit/IOMemoryDescriptor.iig>
+#include <USBDriverKit/IOUSBHostPipe.iig>
 class P2USBDriver : public IOService {
 public:
     virtual bool init() override;
@@ -10,7 +11,9 @@ public:
     virtual kern_return_t Stop(IOService *provider) override;
     virtual kern_return_t NewUserClient(uint32_t type, IOUserClient **userClient) override;
     virtual kern_return_t ReadFrame(IOMemoryDescriptor *output);
+    virtual void TransferComplete(OSAction *action, IOReturn status) TYPE(IOUSBHostPipe::CompleteAsyncIsochIO);
 private:
+    kern_return_t Submit(unsigned slot) LOCALONLY;
     kern_return_t Configure() LOCALONLY;
 };
 #endif

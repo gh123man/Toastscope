@@ -8,19 +8,33 @@
 #include "P2USBDriver.h"
 #include "P2UserClient.h"
 #include "../Shared/UVCAssembler.hpp"
+#include "../Shared/P2FrameQueue.hpp"
 
 // USB 2 high-speed alternate 7: 3 transactions of 1024 bytes per microframe.
 static constexpr uint32_t PacketCapacity = 3072;
-static constexpr uint32_t PacketCount = 800;
+// Four queued 20 ms transfers keep 80 ms scheduled on the high-speed bus.
+static constexpr uint32_t PacketCount = 160;
+static constexpr unsigned TransferCount = 4;
+struct Transfer {
+    IOBufferMemoryDescriptor *data, *frames;
+    IOAddressSegment dataRange, framesRange;
+    OSAction *action;
+    IOReturn status;
+    bool ready;
+};
 struct P2USBDriver_IVars {
     IOUSBHostDevice *device;
     IOUSBHostInterface *interface;
     IOUSBHostPipe *pipe;
-    IOBufferMemoryDescriptor *control, *data, *frames;
-    IOAddressSegment controlRange, dataRange, framesRange;
+    IOBufferMemoryDescriptor *control;
+    IOAddressSegment controlRange;
+    Transfer transfers[TransferCount];
+    unsigned nextCompletion;
+    P2FrameQueue queue;
+    P2RawResult assembly;
+    uint64_t transferErrors;
     UVCAssembler assembler;
     uint32_t status, stage;
-    uint64_t sequence;
     bool opened, deviceOpened, stopped;
 };
 bool P2USBDriver::init() {
@@ -32,7 +46,10 @@ bool P2USBDriver::init() {
 void P2USBDriver::free() {
     if (ivars) {
         OSSafeReleaseNULL(ivars->pipe); OSSafeReleaseNULL(ivars->control);
-        OSSafeReleaseNULL(ivars->data); OSSafeReleaseNULL(ivars->frames);
+        for (auto &transfer : ivars->transfers) {
+            OSSafeReleaseNULL(transfer.action);
+            OSSafeReleaseNULL(transfer.data); OSSafeReleaseNULL(transfer.frames);
+        }
         OSSafeReleaseNULL(ivars->interface); OSSafeReleaseNULL(ivars->device);
         IODelete(ivars, P2USBDriver_IVars, 1);
     }
@@ -50,6 +67,8 @@ kern_return_t IMPL(P2USBDriver, Start) {
 }
 kern_return_t IMPL(P2USBDriver, Stop) {
     ivars->stopped = true;
+    if (ivars->pipe) ivars->pipe->Abort(kIOUSBAbortSynchronous, kIOReturnAborted, nullptr);
+    for (auto &transfer : ivars->transfers) OSSafeReleaseNULL(transfer.action);
     if (ivars->opened) { ivars->interface->Close(this, 0); ivars->opened = false; }
     if (ivars->deviceOpened) { ivars->device->Close(this, 0); ivars->deviceOpened = false; }
     return Stop(provider, SUPERDISPATCH);
@@ -105,10 +124,16 @@ kern_return_t P2USBDriver::Configure() {
     ivars->stage = 3;
     result = allocate(ivars->interface, 26, &ivars->control, &ivars->controlRange);
     if (result) return result;
-    result = allocate(ivars->interface, PacketCapacity * PacketCount, &ivars->data, &ivars->dataRange);
-    if (result) return result;
-    result = allocate(ivars->interface, sizeof(IOUSBIsochronousFrame) * PacketCount, &ivars->frames, &ivars->framesRange);
-    if (result) return result;
+    for (unsigned i = 0; i < TransferCount; ++i) {
+        auto &transfer = ivars->transfers[i];
+        result = allocate(ivars->interface, PacketCapacity * PacketCount, &transfer.data, &transfer.dataRange);
+        if (result) return result;
+        result = allocate(ivars->interface, sizeof(IOUSBIsochronousFrame) * PacketCount, &transfer.frames, &transfer.framesRange);
+        if (result) return result;
+        result = CreateActionTransferComplete(sizeof(unsigned), &transfer.action);
+        if (result) return result;
+        *static_cast<unsigned *>(transfer.action->GetReference()) = i;
+    }
     auto *probe = reinterpret_cast<uint8_t *>(ivars->controlRange.address);
     memset(probe, 0, 26);
     probe[0] = 1; // Fix the requested frame interval.
@@ -134,7 +159,54 @@ kern_return_t P2USBDriver::Configure() {
     result = ivars->interface->SelectAlternateSetting(7);
     if (result) return result;
     ivars->stage = 8;
-    return ivars->interface->CopyPipe(0x81, &ivars->pipe);
+    result = ivars->interface->CopyPipe(0x81, &ivars->pipe);
+    if (result) return result;
+    ivars->stage = 9;
+    for (unsigned i = 0; i < TransferCount; ++i) {
+        result = Submit(i);
+        if (result) return result;
+    }
+    return kIOReturnSuccess;
+}
+kern_return_t P2USBDriver::Submit(unsigned slot) {
+    auto &transfer = ivars->transfers[slot];
+    auto *frames = reinterpret_cast<IOUSBIsochronousFrame *>(transfer.framesRange.address);
+    memset(frames, 0, sizeof(IOUSBIsochronousFrame) * PacketCount);
+    for (unsigned i = 0; i < PacketCount; ++i) frames[i].requestCount = PacketCapacity;
+    // On XHCI, zero appends at the next available frame after queued transfers.
+    return ivars->pipe->IsochIO(transfer.data, transfer.frames, 0, transfer.action);
+}
+void IMPL(P2USBDriver, TransferComplete) {
+    if (ivars->stopped || ivars->status) return;
+    unsigned slot = *static_cast<unsigned *>(action->GetReference());
+    if (slot >= TransferCount) return;
+    ivars->transfers[slot].status = status;
+    ivars->transfers[slot].ready = true;
+    // Drain in submission order even if completion messages arrive out of order.
+    while (ivars->transfers[ivars->nextCompletion].ready) {
+        unsigned index = ivars->nextCompletion;
+        auto &transfer = ivars->transfers[index];
+        transfer.ready = false;
+        auto &assembly = ivars->assembly;
+        if (transfer.status) {
+            ++ivars->transferErrors;
+            ivars->assembler.packetError();
+        }
+        auto *frames = reinterpret_cast<IOUSBIsochronousFrame *>(transfer.framesRange.address);
+        auto *bytes = reinterpret_cast<uint8_t *>(transfer.dataRange.address);
+        for (unsigned i = 0; i < PacketCount; ++i) {
+            if (frames[i].status || frames[i].completeCount > PacketCapacity) {
+                ++assembly.packetErrors; ivars->assembler.packetError(); continue;
+            }
+            assembly.byteCount = 0;
+            ivars->assembler.consume(bytes + i * PacketCapacity, frames[i].completeCount, assembly);
+            if (assembly.byteCount == P2_RAW_BYTES) ivars->queue.push(assembly);
+        }
+        // Preserve partial UVC frames between transfers; no deliberate gaps.
+        auto result = Submit(index);
+        if (result) { ivars->status = result; ++ivars->transferErrors; return; }
+        ivars->nextCompletion = (index + 1) % TransferCount;
+    }
 }
 kern_return_t IMPL(P2USBDriver, ReadFrame) {
     if (ivars->stopped) return kIOReturnNotAttached;
@@ -143,31 +215,18 @@ kern_return_t IMPL(P2USBDriver, ReadFrame) {
     if (result) return result;
     auto *reply = reinterpret_cast<P2RawResult *>(mapping->GetAddress());
     memset(reply, 0, sizeof(*reply));
-    reply->version = P2_RAW_PROTOCOL;
     if (ivars->stage == 1) ivars->status = Configure();
-    if (!ivars->status && ivars->pipe) {
-        ivars->stage = 9;
-        auto *frames = reinterpret_cast<IOUSBIsochronousFrame *>(ivars->framesRange.address);
-        auto *bytes = reinterpret_cast<uint8_t *>(ivars->dataRange.address);
-        // Bounded synchronous bursts are sufficient for an initial raw-frame proof.
-        // Discard the partial frame left across the scheduling gap between reads.
-        ivars->assembler.reset();
-        for (unsigned attempt = 0; attempt < 3 && !reply->byteCount; ++attempt) {
-            memset(frames, 0, sizeof(IOUSBIsochronousFrame) * PacketCount);
-            for (unsigned i = 0; i < PacketCount; ++i) frames[i].requestCount = PacketCapacity;
-            result = ivars->pipe->IsochIO(ivars->data, ivars->frames, 0, nullptr);
-            if (result) { reply->status = result; break; }
-            for (unsigned i = 0; i < PacketCount; ++i) {
-                if (frames[i].status || frames[i].completeCount > PacketCapacity) {
-                    ++reply->packetErrors; ivars->assembler.packetError(); continue;
-                }
-                ivars->assembler.consume(bytes + i * PacketCapacity, frames[i].completeCount, *reply);
-            }
-        }
-        if (reply->byteCount) { reply->sequence = ++ivars->sequence; reply->status = 0; }
-        else if (!reply->status) reply->status = kIOReturnUnderrun;
-    } else reply->status = ivars->status ? ivars->status : kIOReturnNotReady;
+    bool available = !ivars->status && ivars->queue.pop(*reply);
+    reply->version = P2_RAW_PROTOCOL;
+    reply->status = ivars->status ? ivars->status : (available ? 0 : kIOReturnNotReady);
     reply->stage = ivars->stage;
+    reply->capturedFrames = ivars->queue.captured;
+    reply->queueDrops = ivars->queue.dropped;
+    reply->transferErrors = ivars->transferErrors;
+    reply->packets = ivars->assembly.packets;
+    reply->packetErrors = ivars->assembly.packetErrors;
+    reply->malformed = ivars->assembly.malformed;
+    reply->completeFrames = ivars->assembly.completeFrames;
     mapping->release();
     return kIOReturnSuccess;
 }
