@@ -13,7 +13,7 @@ import P2CameraKit
     @Published var connecting = false
     @Published var frozen = false
     @Published var frameRate = "Waiting for camera"
-    @Published var palette: ThermalPalette = .spectrum { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
+    @Published var palette: ThermalPalette = .iron { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
@@ -68,11 +68,11 @@ import P2CameraKit
     var spotTemperature: Double? { picture?.frame.celsius[point.index] }
     init() {
         // Apply the requested new default once; subsequent palette choices persist.
-        if !UserDefaults.standard.bool(forKey: "spectrumDefaultApplied") {
-            UserDefaults.standard.set(ThermalPalette.spectrum.rawValue, forKey: "palette")
-            UserDefaults.standard.set(true, forKey: "spectrumDefaultApplied")
+        if !UserDefaults.standard.bool(forKey: "ironDefaultApplied") {
+            UserDefaults.standard.set(ThermalPalette.iron.rawValue, forKey: "palette")
+            UserDefaults.standard.set(true, forKey: "ironDefaultApplied")
         }
-        palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .spectrum
+        palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .iron
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         imageRotationSteps = imageRotation.rawValue

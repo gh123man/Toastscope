@@ -2,20 +2,20 @@
   "environment": "personal-ipad-settings-help",
   "build": 22,
   "driver_build": 12,
-  "prepared_at": "2026-10-23T20:01:45.698190+00:00",
+  "prepared_at": "2026-10-23T20:03:49.210293+00:00",
   "status": "prepared",
   "source_tracking": "Source and this record committed and pushed before simulator testing and iPad installation",
-  "purpose": "Explain all exposed settings and compensation limits; animate clockwise quarter turns; remove duplicate status pill and camera video processing UI; order Spectrum first; change Iron cold end to navy and blue",
+  "purpose": "Explain all exposed settings and compensation limits; animate clockwise quarter turns; remove duplicate status pill and camera video processing UI; give Iron a navy/blue cold end and make it the default, followed by Spectrum and the other palettes",
   "validation": [
     "15 Swift tests passed",
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed",
-    "Initial simulator camera workflow and disconnected-state tests passed; help test reached the expanded guide but failed a pre-scroll visibility assertion. Corrected test targets the form row directly. Final rerun pending."
+    "All three simulator UI tests passed before the final Iron-default change",
+    "Final Iron-default simulator test build passed; final workflow and persistence rerun pending"
   ],
   "files_sha256": {
-    "ThermalProbe": "d07806cbedf856f1ee5d01a7701d63d4375108fca3c42c1a20f1c2c8bd5b3850",
-    "ThermalProbe.debug.dylib": "ebde9c1b6aa4c76a713caad2f8ad019bc4db2857b7f4b8f69b0d6848946ec907",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "6532aa99c0e1538bf07354c2a6dcca6c8dd93bef45aa148162929954d2b92d6f"
+    "ThermalProbe": "d3e98474f91779b2dbc4b519e84207876d6eb53be8428cd14bf35f0d70f11485",
+    "ThermalProbe.debug.dylib": "b39876f1e2de352cbf0093959712edad90deea70592786ce081a3ef058fb1733",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "a3be525e00eb587e1038fc05aa3b389f2c0b9e0dc448808c64d93c481bf3d475"
   },
   "pending_checks": [
     "Simulator camera workflow and offline compensation help",

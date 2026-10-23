@@ -3,20 +3,21 @@ import XCTest
 final class CameraUITests: XCTestCase {
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-spectrumDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
         XCTAssertTrue(thermal.exists)
-        XCTAssertTrue(app.buttons["Spectrum"].isSelected)
-        XCTAssertLessThan(app.buttons["Spectrum"].frame.minX, app.buttons["Iron"].frame.minX)
+        XCTAssertTrue(app.buttons["Iron"].isSelected)
+        XCTAssertLessThan(app.buttons["Iron"].frame.minX, app.buttons["Spectrum"].frame.minX)
+        XCTAssertLessThan(app.buttons["Spectrum"].frame.minX, app.buttons["Amber"].frame.minX)
         XCTAssertFalse(app.staticTexts["DEMO"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "Auto scale").count, 1)
         XCTAssertTrue(app.staticTexts["hotMarkerTemperature"].exists)
         XCTAssertTrue(app.staticTexts["coldMarkerTemperature"].exists)
         XCTAssertGreaterThan(thermal.frame.width, thermal.frame.height)
-        save("landscape-live-spectrum")
+        save("landscape-live-iron-default")
         app.buttons["freeze"].tap()
         XCTAssertEqual(app.buttons["freeze"].label, "Resume")
         let previousTemperature = thermal.label
@@ -70,6 +71,11 @@ final class CameraUITests: XCTestCase {
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(app.staticTexts["Saved to Photos"].waitForExistence(timeout: 10))
         save("capture-saved-to-photos")
+        app.terminate()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
     }
     func testSettingsHelpCanBeReadWithoutCamera() {
         let app = XCUIApplication()

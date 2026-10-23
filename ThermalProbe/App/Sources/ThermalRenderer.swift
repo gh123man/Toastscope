@@ -41,7 +41,7 @@ final class DisplayPipeline: @unchecked Sendable {
     private let lock = NSLock()
     private var pending: ThermalFrame?
     private var running = false
-    private var palette: ThermalPalette = .spectrum
+    private var palette: ThermalPalette = .iron
     private var tracker = ThermalExtremaTracker()
     private var scale: ThermalScale?
     var output: ((ThermalPicture) -> Void)?
