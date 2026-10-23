@@ -2,19 +2,20 @@
   "environment": "personal-ipad-settings-help",
   "build": 22,
   "driver_build": 12,
-  "prepared_at": "2026-10-23T19:59:01.432403+00:00",
+  "prepared_at": "2026-10-23T20:01:45.698190+00:00",
   "status": "prepared",
   "source_tracking": "Source and this record committed and pushed before simulator testing and iPad installation",
-  "purpose": "Explain all exposed settings and compensation limits; animate clockwise quarter turns; remove duplicate status pill and camera video processing UI; order Spectrum first",
+  "purpose": "Explain all exposed settings and compensation limits; animate clockwise quarter turns; remove duplicate status pill and camera video processing UI; order Spectrum first; change Iron cold end to navy and blue",
   "validation": [
     "15 Swift tests passed",
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed"
+    "Simulator UI test build passed",
+    "Initial simulator camera workflow and disconnected-state tests passed; help test reached the expanded guide but failed a pre-scroll visibility assertion. Corrected test targets the form row directly. Final rerun pending."
   ],
   "files_sha256": {
-    "ThermalProbe": "a9b6e6145016f28763b7bfac92e7d1137dbcb8fd5b0a81947d8b40abb9b8577d",
-    "ThermalProbe.debug.dylib": "4cf03f3e9ca439f05aaff2ede6cd8259243fce001929845ffc82c7bea952a4cf",
-    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "6fd9d785ec3db61b48aed2ef4af0539e86bf85113cc90007c09730e3d65c1a3e"
+    "ThermalProbe": "d07806cbedf856f1ee5d01a7701d63d4375108fca3c42c1a20f1c2c8bd5b3850",
+    "ThermalProbe.debug.dylib": "ebde9c1b6aa4c76a713caad2f8ad019bc4db2857b7f4b8f69b0d6848946ec907",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "6532aa99c0e1538bf07354c2a6dcca6c8dd93bef45aa148162929954d2b92d6f"
   },
   "pending_checks": [
     "Simulator camera workflow and offline compensation help",

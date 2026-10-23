@@ -5,7 +5,7 @@ public enum ThermalPalette: String, CaseIterable, Sendable {
     case spectrum = "Spectrum", iron = "Iron", amber = "Amber", arctic = "Arctic", whiteHot = "White hot", blackHot = "Black hot"
     public var stops: [UInt32] {
         switch self {
-        case .iron: return [0x080921, 0x371359, 0x962366, 0xeb5444, 0xffb64c, 0xfff5d1]
+        case .iron: return [0x080f2b, 0x145fc2, 0xbd3559, 0xeb5444, 0xffb64c, 0xfff5d1]
         case .amber: return [0x090a0e, 0x54301b, 0xbc692c, 0xffbf67, 0xfff6d9]
         case .arctic: return [0x070b24, 0x224187, 0x118eaa, 0x66d5c5, 0xf0fff0]
         case .spectrum: return [0x261263, 0x2655ba, 0x22b5cd, 0x70ce65, 0xf7df54, 0xef683e, 0xffffff]

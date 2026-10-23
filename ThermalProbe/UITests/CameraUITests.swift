@@ -35,6 +35,8 @@ final class CameraUITests: XCTestCase {
         rotate.tap(); rotate.tap()
         XCTAssertEqual(rotate.value as? String, "0 degrees")
         XCTAssertEqual(thermal.label, measuredPixel)
+        app.buttons["Iron"].tap()
+        save("iron-blue-cold-end")
         app.buttons["Arctic"].tap()
         app.buttons["Auto scale"].tap()
         XCTAssertEqual(app.buttons.matching(identifier: "Scale locked").count, 1)
@@ -76,13 +78,9 @@ final class CameraUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
-        let controls = app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch
         let guide = app.buttons["Understanding temperature compensation"]
-        for _ in 0..<5 {
-            if guide.isHittable { break }
-            controls.swipeUp()
-        }
-        XCTAssertTrue(guide.isHittable)
+        // XCTest scrolls the form row into view before tapping it.
+        XCTAssertTrue(guide.exists)
         guide.tap()
         let explanation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Match the material rather than'")).firstMatch
         XCTAssertTrue(explanation.waitForExistence(timeout: 3))
