@@ -1,8 +1,11 @@
-# P2 Pro on iPhone: investigation and test tools
+# P2 Pro on iPhone and iPad: investigation and test tools
 
 Investigation date: October 23, 2026. Target: the user's USB-C InfiRay P2 Pro and stock iOS 27, preferably directly connected.
 
 **The camera works, and a Mac-hosted live relay works. Direct USB-C has now been tested on the iPhone 17 Pro running iOS 27.0.1: the camera is visible in the USB registry, but the app's default USB user-client open is denied, and neither AVFoundation nor ExternalAccessory exposes it.** The inspected official iOS app uses ExternalAccessory, not a bundled generic USB driver. Existing platform evidence strongly disfavors a software-only direct solution on a stock iPhone. This is not a claim of universal impossibility.
+
+
+**Direct USB-C thermal imaging now works on the tested M4 iPad Pro running iPadOS 27.0.1.** Build 5 receives frames through Apple’s supported AVFoundation API without private entitlements. The user confirmed a live image that follows movement. Temperature measurements remain unavailable because this iPad exposes converted 420v video rather than the original packed YUYV bytes.
 
 ## What was actually verified
 
@@ -85,6 +88,20 @@ There is a [published working USB-camera implementation on jailbroken iOS 14.2](
 
 For kernel-log collection after a test, connect the unlocked phone to the Mac and run `bash research/tools/collect_iphone_usb_logs.sh` in Terminal. Apple's log collector requires a local administrator password. The script requests only recent probe/USB-related messages and saves the archive in ignored local evidence. A wireless legacy MobileDevice syslog attempt did not discover the device, and an LLDB attempt did not reach an expression-ready attached state; neither yielded a kernel denial trace.
 
+## Verified direct iPad test
+
+The P2 Pro was connected directly to the user’s iPad Pro 11-inch (M4), running iPadOS 27.0.1 (24A446). Development installation and report retrieval used Wi-Fi, leaving the iPad’s USB-C port for the camera. Source and deployment record for build 5 were pushed as `f2a5c03` before installation.
+
+- AVFoundation discovers the USB camera with the matching vendor/product IDs. It offers 256×192 and 256×384 at 25 fps, both exposed as `420v`.
+- Build 4 deliberately stopped because original packed `yuvs` output was unavailable. Build 5 accepts converted video and displays only the upper 256×192 thermal image.
+- At 16:33:49 UTC, build 5 received frame 1; at 16:33:59 UTC, it received frame 250. The upper-image checksum changed between samples. Local evidence: `research/evidence/ipad-build5-camera.txt`.
+- The user explicitly confirmed that the image changes with movement after being asked to point at a hand and then a cooler surface.
+- The running path uses supported AVFoundation APIs, with low-level USB diagnostics disabled and no private entitlements. Installation and launch both succeeded.
+
+This establishes direct thermal imaging on this iPad, not calibrated temperature measurement or direct iPhone compatibility. The lower-half radiometric payload has not been shown to survive iPadOS video conversion; temperature decoding is disabled for this format. Raw USB via an iPad driver would be a separate, unimplemented investigation.
+
+To use the installed app, plug the P2 Pro directly into the unlocked iPad and open Thermal Probe. Allow camera access if requested; tap **Scan / Capture** if automatic discovery does not start. The Mac is not in the camera data path. Operation away from the development Wi-Fi and reconnect behavior have not yet been independently tested.
+
 ## Usable fallback and its limits
 
 A Mac can already receive the camera and serve its raw thermal frames to a browser. The local relay has been tested in a Mac browser. **Safari on the target iPhone and the LAN connection have not yet been tested.** The implementation uses ordinary HTTP, Canvas and DataView; no browser USB API or native iPhone driver is needed.
@@ -103,7 +120,7 @@ Other routes:
 | Route | Assessment |
 | --- | --- |
 | Same camera, direct iPhone, ordinary sideloaded app | Tested on iOS 27.0.1: USB enumeration succeeds, default user-client open denied, no UVC/EA stream |
-| Same camera, suitable iPad | Apple supports UVC there; exact P2 raw-format behavior still needs device testing |
+| Same camera, tested M4 iPad Pro | Direct live thermal image verified with standard AVFoundation; converted 420v output; temperature readings unavailable |
 | Same camera, Mac relay → iPhone browser | Mac capture and browser relay verified; target-phone/LAN test remains |
 | Lightning/MFi camera variant + appropriate adapter | Different hardware transport; not a software conversion of this camera |
 | Camera firmware rewrite / hidden alternate mode | No verified safe procedure found. Current descriptors do not prove what hardware is physically absent or every possible firmware mode. No firmware written |
@@ -111,7 +128,7 @@ Other routes:
 
 ## Local development
 
-Build 4 is prepared for an iPad test. By default it uses supported AVFoundation/ExternalAccessory discovery and does not run the experimental USB probe. Launch with `--usb-diagnostics` only when that additional diagnostic is needed. It records external-camera formats, prefers native packed YUYV when available, and logs decoded temperature summaries periodically to help verify real frame delivery. iPad hardware testing is pending; a successful build is not evidence of camera compatibility.
+Build 5 is installed and tested on the iPad. By default it uses supported AVFoundation/ExternalAccessory discovery and does not run the experimental USB probe. Launch with `--usb-diagnostics` only when that additional diagnostic is needed. It prefers packed YUYV when available; otherwise, supported 420v/420f output displays the upper 192 luminance rows as an image without interpreting the converted lower half as temperatures. The displayed image updates at approximately 10 fps while capture runs at the camera’s 25 fps.
 
 Requirements: Xcode, Apple's Python 3, and XcodeGen (`brew bundle`). Descriptor probing additionally uses Homebrew libusb, already installed on this Mac. No third-party Python packages are required for the relay.
 

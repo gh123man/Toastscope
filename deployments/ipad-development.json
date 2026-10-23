@@ -1,7 +1,7 @@
 {
   "environment": "personal-ipad-development",
   "prepared_at": "2026-10-23T16:31:23.208967+00:00",
-  "status": "prepared",
+  "status": "installed-and-live-image-verified",
   "bundle_id": "io.opensnek.ThermalProbe",
   "version": "0.1.0",
   "build": "5",
@@ -22,5 +22,16 @@
     "build": "4",
     "source_commit": "0ef8bca",
     "result": "P2 Pro discovered by AVFoundation; 256x192 and 256x384 at 25 fps offered as 420v; packed yuvs unavailable; capture intentionally stopped"
+  },
+  "source_commit": "f2a5c03",
+  "verified_at": "2026-10-23T16:34:55.754813+00:00",
+  "results": {
+    "installation": "succeeded",
+    "launch": "succeeded",
+    "connection": "Direct camera-to-iPad USB-C; wireless development connection to Mac",
+    "capture": "256x384 420v; frame 1 at 16:33:49 UTC and frame 250 at 16:33:59 UTC; changing upper-image checksum",
+    "display": "Upper 256x192 luminance image; user confirmed image follows movement",
+    "api": "Supported AVFoundation; private USB diagnostics disabled; no private entitlements",
+    "limitation": "Temperature decoding disabled for converted video; original radiometric payload recovery unverified"
   }
 }
