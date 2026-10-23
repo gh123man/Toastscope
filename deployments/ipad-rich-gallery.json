@@ -3,7 +3,7 @@
   "build": 25,
   "driver_build": 12,
   "prepared_at": "2026-10-23T20:46:02.758098+00:00",
-  "status": "validated-ready-for-ipad",
+  "status": "installed-ipad-locked",
   "source_tracking": "Source and deployment record committed and pushed before simulator testing and iPad installation",
   "purpose": "Save rich captures in app; gallery point/area measurements and non-destructive palette, scale and orientation edits; explicit clean/annotated Photos or share exports and portable thermal-capture import/share; bottom-right Gallery thumbnail previews the most recently saved capture",
   "validation": [
@@ -13,7 +13,8 @@
     "Simulator point/area measurement, persistent edits, clean/annotated Photos export and native share sheets visually verified",
     "Exported thermal capture retains all 196608 camera bytes, original Iron presentation and edited Spectrum presentation with area selection",
     "All five simulator UI cases passed: camera layout/rotation/thumbnail, disconnected state, rich gallery edit/persist/export/share, low-contrast scaling, and settings help. Final two-case rerun passed after test-only selector/timing fixes.",
-    "Portrait bottom-right thumbnail and landscape gallery/editor/share screenshots reviewed"
+    "Portrait bottom-right thumbnail and landscape gallery/editor/share screenshots reviewed",
+    "Build 25 installed successfully on the paired iPad; automatic launch was denied because the device was locked."
   ],
   "files_sha256": {
     "ThermalProbe": "2496f9d19100ed32f335c728ea12b97cff7160671db04f1272b3614509c4beca",
@@ -21,10 +22,12 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "9d25f8f4f56fb944e3ba95e892a4db849c4d0f33d1ebd32992ae173b57188f39"
   },
   "pending_checks": [
-    "Physical iPad installation and launch",
+    "Unlock iPad and open Thermal Probe",
     "Real-camera gallery capture and user confirmation"
   ],
   "source_commit": "0faead8",
   "ui_test_commit": "fe3c6b3",
-  "ipad_deployment_prepared_at": "2026-10-23T20:51:38.932665+00:00"
+  "ipad_deployment_prepared_at": "2026-10-23T20:51:38.932665+00:00",
+  "deployed_at": "2026-10-23T20:52:26.059284+00:00",
+  "deployment_commit": "8383aec"
 }
