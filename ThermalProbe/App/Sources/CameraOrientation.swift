@@ -21,11 +21,13 @@ struct CameraOrientationReader: UIViewControllerRepresentable {
         private func publish() {
             guard let scene = view.window?.windowScene else { return }
             let value: ThermalOrientation
+            // The directly mounted P2 Pro sensor needs a 90° clockwise offset.
+            // Compose it with interface rotation before image, touch and overlay layout.
             switch scene.interfaceOrientation {
-            case .portrait: value = .upright
-            case .landscapeLeft: value = .clockwise
-            case .portraitUpsideDown: value = .inverted
-            case .landscapeRight: value = .counterclockwise
+            case .portrait: value = .clockwise
+            case .landscapeLeft: value = .inverted
+            case .portraitUpsideDown: value = .counterclockwise
+            case .landscapeRight: value = .upright
             default: return
             }
             guard value != last else { return }; last = value

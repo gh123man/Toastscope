@@ -1,6 +1,6 @@
 import Foundation
 
-/// Clockwise quarter turns from the camera's native portrait mounting.
+/// Clockwise quarter turns from the camera's raw pixel grid.
 /// Raw temperature coordinates never change; only their presentation does.
 public enum ThermalOrientation: Int, CaseIterable, Sendable {
     case upright = 0, clockwise = 1, inverted = 2, counterclockwise = 3

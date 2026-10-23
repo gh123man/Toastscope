@@ -29,8 +29,8 @@ import P2CameraKit
     @Published var savingPhoto = false
     @Published var photoStatus: String?
     @Published var photoAccessDenied = false
-    @Published var orientation: ThermalOrientation = .upright
-    private var heldOrientation: ThermalOrientation = .upright
+    @Published var orientation: ThermalOrientation = .clockwise
+    private var heldOrientation: ThermalOrientation = .clockwise
     var displayOrientation: ThermalOrientation { frozen || !live ? heldOrientation : orientation }
     let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
     private let capture = Capture()
