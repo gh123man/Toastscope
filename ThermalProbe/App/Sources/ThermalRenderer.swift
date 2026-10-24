@@ -7,6 +7,7 @@ struct ThermalPicture: @unchecked Sendable {
     let capturedAt: Date
     let palette: ThermalPalette
     let frame: ThermalFrame
+    let histogram: ThermalHistogram
     let scale: ThermalScale
     let cold: ThermalPixel
     let hot: ThermalPixel
@@ -66,7 +67,7 @@ enum ThermalRenderer {
                 if value > frame.celsius[hot] { hot = i }
             }
         }
-        var picture = ThermalPicture(image: UIImage(cgImage: displayed), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
+        var picture = ThermalPicture(image: UIImage(cgImage: displayed), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, histogram: ThermalHistogram(frame: frame), scale: scale,
             cold: extrema?.cold ?? ThermalPixel(normalizedX: Double(cold % 256)/256, normalizedY: Double(cold / 256)/192),
             hot: extrema?.hot ?? ThermalPixel(normalizedX: Double(hot % 256)/256, normalizedY: Double(hot / 256)/192))
         picture.upscalingRequested = upscalingRequested

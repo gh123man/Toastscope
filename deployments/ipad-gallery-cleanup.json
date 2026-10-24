@@ -1,0 +1,26 @@
+{
+  "environment": "personal-ipad-gallery-cleanup",
+  "build": 36,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T18:06:50.760240+00:00",
+  "status": "installed-and-launched",
+  "source_tracking": "Source and signed deployment record committed and pushed before device installation",
+  "purpose": "Remove the camera preview badge and per-thumbnail captions, group gallery captures by day with sticky headers, and restore native back navigation with automatic presentation saving.",
+  "validation": [
+    "Unsigned iOS build passed",
+    "Three targeted iPad simulator UI tests passed: gallery measurements and exports, super-sampled snapshot persistence, and fullscreen gallery navigation",
+    "Signed iOS build 36 passed; codesign --verify --deep --strict passed",
+    "Physical M4 iPad installation and launch succeeded after pushing source and deployment record"
+  ],
+  "pending_checks": [
+    "User review of gallery layout and native back navigation"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "af6ed745418268f1af6f8a830d593a4afb5fb27b2761ca7301cac5f226657f46",
+    "ThermalProbe.debug.dylib": "1681855d43c6437c9fda894dcbe29a356086a25f3f5d3408841c8cdc420c54af",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "fcede176b525074bfd23ad285a50a43cc8967f8b75e9721a7bf4487a1131565b"
+  },
+  "source_commit": "c676ba9afd0d1835f0febea60d40eef533e5f314",
+  "deployment_commit": "c676ba9afd0d1835f0febea60d40eef533e5f314",
+  "deployed_at": "2026-10-24T18:07:28.286021+00:00"
+}
