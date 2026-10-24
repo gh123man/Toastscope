@@ -3,7 +3,7 @@
   "build": 34,
   "driver_build": 12,
   "prepared_at": "2026-10-24T16:34:03.415364+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed deployment record pushed before installation",
   "purpose": "Reduce remaining motion-mask CPU cost with an exactly equivalent separable filter and bounded prefilter cache; retains eight frames, full alignment search and all 60 solve iterations",
   "validation": [
@@ -11,7 +11,11 @@
     "Exact mask equality including borders; prefilter cache checks changed content, reused metadata and size changes",
     "All 11 full-size CPU/GPU quality cases passed with identical alignment/support and numerical tolerance; byte-identical packed-frame replay and malformed input checks passed",
     "Signed iOS build 34 passed and codesign verified",
-    "Build 33 UI checks already passed for unchanged settings, frozen recoloring and MetalFX/native paths"
+    "Build 33 UI checks already passed for unchanged settings, frozen recoloring and MetalFX/native paths",
+    "Installed build 34; initial launch was blocked by device lock, then succeeded after the user unlocked the iPad",
+    "Metal exact SIMD sorting active on physical M4 iPad; observed 945 published updates over 40.237 seconds (23.486/s), including 472 reconstructed updates and 473 existing fallback updates",
+    "Five-second preview rates 22.84\u201324.71/s, processing 30.0\u201338.9 ms, app-receipt-to-publication age 41.4\u201355.2 ms; rendering 0.25\u20130.26 ms and native extrema tracking 0.07\u20130.08 ms",
+    "Concurrent direct USB capture remained near 25 fps with no reported sequence gaps, queue drops, packet errors or transfer errors"
   ],
   "files_sha256": {
     "ThermalProbe": "ab0b2a1c0e6c78ae92f4af40950050244da3d310d9311583347b1ccd155a7fbf",
@@ -19,7 +23,28 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "ef410a3aacb37073c60f9775dd3739c31ba2bba1149c9e21ea06445082e8c9bb"
   },
   "pending_checks": [
-    "Physical iPad preview throughput with reconstructed-frame counts",
-    "Sustained heat/power and controlled real-camera quality comparisons"
-  ]
+    "Sustained heat/power beyond the short observation; uninterrupted 25 fps is not established",
+    "Controlled real-camera quality comparisons; this live scene included reconstructed and unchanged motion-fallback frames"
+  ],
+  "source_commit": "f609f33",
+  "deployment_commit": "f609f33",
+  "deployed_at": "2026-10-24T16:35:51Z",
+  "preview_observation": {
+    "seconds": 40.237,
+    "updates": 945,
+    "enhanced_updates": 472,
+    "updates_per_second": 23.486,
+    "five_second_rate_range": [
+      22.84,
+      24.71
+    ],
+    "processing_ms_range": [
+      30.0,
+      38.9
+    ],
+    "receipt_to_publication_ms_range": [
+      41.4,
+      55.2
+    ]
+  }
 }
