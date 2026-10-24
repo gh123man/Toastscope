@@ -3,12 +3,15 @@
   "build": 29,
   "driver_build": 12,
   "prepared_at": "2026-10-24T04:39:33.393831+00:00",
-  "status": "prepared",
+  "status": "validated-ready-for-ipad",
   "purpose": "Icon-only rotate and horizontal mirror controls in standard/fullscreen views; mirrored temperature overlays, touches, persistent preference, rich capture edits, previews and exports",
   "validation": [
     "31 Swift tests passed, including mirrored mapping of every pixel at all four rotations and older capture compatibility",
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed"
+    "Simulator UI test build passed",
+    "All three UI workflows passed: standard camera, fullscreen camera, and gallery measurements/editing/clean and annotated exports",
+    "Mirrored touch selection, rotation and preference persistence verified; screenshot reviewed with readable labels and active mirror icon",
+    "Most recent saved simulator capture retains mirrored original/current presentation and all 196608 camera bytes"
   ],
   "files_sha256": {
     "ThermalProbe": "2fb9b9d326e4584de0811ca7f1565e96d834c5ee1a7a20896dec348ccfc25bbc",
@@ -16,7 +19,8 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "82550ebea3bd45ae3ce285556da7ea3c9d4aa97dca3ff48afb9a531391cb137d"
   },
   "pending_checks": [
-    "Standard/fullscreen mirrored measurement and gallery export UI workflows",
-    "Physical iPad installation and launch"
-  ]
+    "Physical iPad installation and launch",
+    "User confirmation of mirror behavior"
+  ],
+  "source_commit": "e9e8ba1"
 }
