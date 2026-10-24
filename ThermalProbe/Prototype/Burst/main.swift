@@ -90,13 +90,16 @@ do {
         print("Usage: ./run.sh --burst-prototype --synthetic [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json --output DIRECTORY")
         exit(2)
     }
+    if args.contains("--require-gpu"), !MetalBurstReconstructor.isAvailable {
+        throw BurstError.invalidInput("This validation requires an available Metal GPU")
+    }
     let output = URL(fileURLWithPath:outputPath).standardizedFileURL
     guard !FileManager.default.fileExists(atPath:output.path) else { throw BurstError.invalidInput("Output directory already exists; choose a new directory to preserve prior results") }
     try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
     try checkInvalidInputs()
     if args.contains("--synthetic") {
         let report = try runBenchmark(output:output,selected:argument("--case"))
-        print(report.passed ? "Selected synthetic checks passed. Real-camera gate NOT RUN; live integration remains disabled." : "Synthetic quality gate FAILED; live integration remains disabled.")
+        print(report.passed ? "Selected synthetic checks passed. GPU iPad performance/quality validation remains outstanding." : "Synthetic quality gate FAILED.")
         exit(report.passed ? 0 : 1)
     } else if let path = argument("--manifest") { try replay(manifestURL:URL(fileURLWithPath:path).standardizedFileURL,output:output) }
 } catch { fputs("Burst prototype: \(error)\n",stderr); exit(1) }

@@ -13,6 +13,8 @@ struct ThermalPicture: @unchecked Sendable {
     var upscalingStatus = "Native · 256 × 192"
     var upscalingRequested = false
     var burstRequested = false
+    var burstProcessingSeconds: Double?
+    var burstBackend: String?
     var reconstructedTemperatures: [Float]?
     var processingRevision = 0
 }
@@ -83,6 +85,8 @@ final class DisplayPipeline: @unchecked Sendable {
     private var resetTemporalHistory = false
     private var upscaler: TemporalPreviewUpscaler?
     private var attemptedUpscaler = false
+    // Created lazily on the processing queue, never the UI/capture queues.
+    private let burstReconstructor = AcceleratedBurstReconstructor()
     var output: ((ThermalPicture) -> Void)?
     func configure(palette: ThermalPalette, scale: ThermalScale?, minimumSpan: Double, smoothing: Double, temporalUpscaling: Bool, burstSuperResolution: Bool = false) {
         lock.lock()
@@ -155,20 +159,25 @@ final class DisplayPipeline: @unchecked Sendable {
             timestamp: ProcessInfo.processInfo.systemUptime, minimumSpan: minimumSpan, smoothing: smoothing, locked: locked)
         var result = autoreleasepool { () -> ThermalPicture? in
             var temperatures: [Float]?, status: String?
+            var processingSeconds: Double?, backend: String?
             if burstEnabled {
                 status = "Multi-frame SR · collecting \(burst.count)/8 frames"
                 if burst.count == 8 && !paused {
                     do {
-                        let reconstructed = try BurstReconstructor().reconstruct(burst)
+                        let reconstructed = try burstReconstructor.reconstruct(burst)
                         temperatures = reconstructed.values
+                        processingSeconds = reconstructed.elapsed; backend = reconstructed.backend
                         let supported = reconstructed.support.contains { $0 > 0.5 }
-                        status = String(format:"Multi-frame SR · %@ · %.0f ms", supported ? "512 × 384" : "single-frame fallback", reconstructed.elapsed*1000)
+                        let backend = reconstructed.backend == "Metal" ? "GPU" : reconstructed.backend
+                        status = String(format:"Multi-frame SR · %@ · %@ · %.0f ms", supported ? "512 × 384" : "single-frame fallback", backend, reconstructed.elapsed*1000)
                     } catch { status = "Multi-frame SR · native fallback" }
                 }
             }
-            return ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: tracker.update(frame.celsius),
+            var rendered = ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: tracker.update(frame.celsius),
                 upscaler: scaler(enabled: enabled), upscalingRequested: enabled,
                 burstRequested: burstEnabled, reconstructedTemperatures: temperatures, burstStatus: status)
+            rendered?.burstProcessingSeconds = processingSeconds; rendered?.burstBackend = backend
+            return rendered
         }
         result?.processingRevision = revision
         lock.lock(); let current = revision == configurationRevision; lock.unlock()

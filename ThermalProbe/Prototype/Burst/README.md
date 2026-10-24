@@ -1,6 +1,6 @@
 # Thermal burst super-resolution prototype
 
-The offline benchmark and experimental iPad preview share the CPU solver in `Sources/ThermalBurst`. Build 31 adds an off-by-default **Multi-frame super-resolution** switch under Controls → Enhancements for real-camera evaluation. It temporarily replaces MetalFX, retaining the saved MetalFX preference. MetalFX remains the normal default. Real-camera quality is not yet verified.
+The offline benchmark and experimental iPad preview share the CPU reference and Metal accelerator in `Sources/ThermalBurst`. Build 31 adds an off-by-default **Multi-frame super-resolution** switch under Controls → Enhancements for real-camera evaluation. It temporarily replaces MetalFX, retaining the saved MetalFX preference. MetalFX remains the normal default. The user reported excellent real-camera results with the CPU preview; controlled captured-burst comparisons remain outstanding.
 
 ## Run
 
@@ -88,6 +88,26 @@ The solver took roughly 0.26 seconds per eight-frame burst on this Mac, excludin
 - Capture several independent bursts of slanted warm edges, fine separated objects, slight hand motion, a moving hand/occlusions, low contrast, rotation/parallax and shutter correction. Keep raw recordings local.
 - Compare the same inputs under locked display limits against MetalFX and bilinear. Require repeatable improvement in edge placement or resolved separation without visible trails, halos, ringing or heat-pattern distortion. A sharper-looking image or a synthetic pass alone is insufficient.
 - Measure the P2 Pro's blur/noise and temporal processing effects. Adjust the observation model and validate on held-out recordings. Add local/coarse-to-fine motion as needed; report unsupported geometry instead of trusting global translation.
-- The experimental preview already retains eight consecutive thermal planes before display-frame coalescing and runs one optimized CPU solve at a time off the main/capture queues. It resets on gaps, reconnects, mode changes and completed camera-setting commands. Freeze pauses reconstruction and retains the scalar plane for recoloring. No MetalFX/SR stacking is performed.
-- Before promoting this mode, port the validated solver to Metal and measure latency, sustained frame rate, memory and heat on the iPad. The current CPU mode is intentionally labeled as a slower experimental preview.
+- The experimental preview already retains eight consecutive thermal planes before display-frame coalescing and runs one GPU-accelerated solve (or CPU fallback) at a time off the main/capture queues. It resets on gaps, reconnects, mode changes and completed camera-setting commands. Freeze pauses reconstruction and retains the scalar plane for recoloring. No MetalFX/SR stacking is performed.
+- Build 32 ports registration and reconstruction to Metal. Before promoting this mode, measure latency, sustained preview update rate, memory and heat on the iPad; the USB acquisition rate is not the preview rate.
 - Measurements and saved source data stay at native resolution. Gallery edits/exports still use the original single frame, not a saved burst. Full-quality burst export remains future work. Keep MetalFX as the default during evaluation.
+
+## Metal acceleration (build 32)
+
+`MetalBurstSolver.swift` contains the shared Metal kernels and a reusable bounded buffer pool. The shader source is embedded so the standalone CLI, SwiftPM tests and Xcode static library compile the same code. Initialization happens once on the background processing queue. GPU setup or command failure disables acceleration for the session and uses the CPU reference; partial GPU output is never published. Invalid input remains an error. The off-by-default settings switch and MetalFX preference behavior are unchanged.
+
+Registration evaluates the same integer search and six subpixel refinement steps. A threadgroup bitonic sort keeps the exact 80% trimmed cost and accumulation order, including ambiguous/textureless rejection. CPU/GPU share the low-pass input, local motion masks, phase diversity, coverage and final feathering. Reconstruction runs the same 60 regularized data-consistency iterations as two compute passes per iteration. Each output pixel gathers its gradient, avoiding floating-point atomics and nondeterministic scatter sums. Metal uses safe floating-point math, and separate encoders establish iteration dependencies. Existing measurements and gallery source data remain native.
+
+The full 11-case synthetic suite passed with identical alignment decisions, support masks and baselines. Maximum CPU/GPU output difference was 0.00000573 °C, below the 0.0001 °C parity gate; this is numerical parity, not a temperature-accuracy claim. The GPU also preserves exact bilinear values wherever support is zero. Tests cover buffer growth/shrinkage, odd image sizes, 2–12-frame inputs, odd/even iteration counts, deterministic reuse, malformed history and injected initialization/execution failures.
+
+A separate warmed fine-line run on the development Mac measured a median **256.1 ms CPU versus 57.2 ms Metal (4.48×)** over three paired runs after warmup. The iterative solve alone measured 88.5 versus 10.1 ms on the first run. These exclude shader initialization, color rendering and artifact output; the full burst time includes registration, masking, upload, GPU waits/readback and blending. They do not establish 25 fps or sustained performance on the iPad. Other workloads, including early fallback on flat scenes, can see less benefit or GPU overhead.
+
+```bash
+./run.sh --test-burst research/evidence/NEW_GPU_VALIDATION
+./run.sh --burst-prototype --synthetic --case fine_lines --require-gpu --output research/evidence/NEW_GPU_TIMING
+MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 ./run.sh --test
+```
+
+When a GPU is available, every synthetic case reports CPU/GPU timing and numerical/quality comparisons, plus `gpu.png` and `gpu-celsius.f32le`. `--require-gpu` prevents a CPU-only run from being mistaken for GPU validation. A selected case adds three warm timing pairs. Original packed-frame replay stays on the CPU reference so its byte-identical regression remains stable.
+
+Live `BURST_PREVIEW` report lines count accepted, unfrozen UI updates in five-second windows and report processing time and app-receipt-to-publication age. These are distinct from the `RATE` USB counters and from physical display scanout/sensor exposure latency. Freeze, stale revisions and capture gaps do not count as published updates.

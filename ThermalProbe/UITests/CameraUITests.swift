@@ -14,6 +14,7 @@ final class CameraUITests: XCTestCase {
         let status = app.staticTexts["burstSuperResolutionStatus"]
         let reconstructed = XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS ' ms'"),object:status)
         XCTAssertEqual(XCTWaiter.wait(for:[reconstructed],timeout:30),.completed)
+        XCTAssertTrue(status.label.contains("GPU"),"The synthetic burst must exercise Metal in the preview")
         XCTAssertEqual(toggle.value as? String,"1")
         XCTAssertFalse(app.switches["temporalUpscaling"].isEnabled)
         let reconstructedStatus = status.label

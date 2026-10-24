@@ -71,6 +71,12 @@ import P2CameraKit
     private let pipeline = DisplayPipeline()
     private var active = false
     private var observers: [NSObjectProtocol] = []
+    private var previewWindowStart = 0.0
+    private var previewLastUpdate = 0.0
+    private var previewWindowKey = ""
+    private var previewUpdates = 0
+    private var previewProcessingSeconds = 0.0
+    private var previewAgeSeconds = 0.0
     private var displayRevision = 0
     private var connectionRevision = 0
     private var lastAttempt = Date.distantPast
@@ -121,7 +127,7 @@ import P2CameraKit
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active, self.pipeline.isCurrent(picture) else { return }
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
-            if !self.frozen && picture.upscalingRequested == (self.temporalUpscaling && !self.burstSuperResolution) && picture.burstRequested == self.burstSuperResolution { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
+            if !self.frozen && picture.upscalingRequested == (self.temporalUpscaling && !self.burstSuperResolution) && picture.burstRequested == self.burstSuperResolution { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil; self.recordBurstPreview(picture) }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
@@ -173,6 +179,31 @@ import P2CameraKit
         status = picture == nil ? "Waiting for P2 Pro · connect camera anytime" : "Camera disconnected · reconnecting automatically"
         capture.scan()
     }
+    // Count accepted live UI updates separately from the USB acquisition counter.
+    // Frame age starts at app receipt, not sensor exposure; this is not display-scanout latency.
+    private func recordBurstPreview(_ picture: ThermalPicture) {
+        guard let seconds = picture.burstProcessingSeconds, let backend = picture.burstBackend else {
+            previewWindowKey = ""; return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let key = "\(backend)-\(picture.processingRevision)"
+        if key != previewWindowKey || now-previewLastUpdate > 1 {
+            previewWindowKey = key; previewWindowStart = now
+            previewUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0
+        } else {
+            previewUpdates += 1; previewProcessingSeconds += seconds
+            previewAgeSeconds += max(0,Date().timeIntervalSince(picture.frame.receivedAt))
+        }
+        previewLastUpdate = now
+        let elapsed = now-previewWindowStart
+        if elapsed >= 5, previewUpdates > 0 {
+            append(String(format:"BURST_PREVIEW backend=%@ seconds=%.3f updates=%d fps=%.2f processingMs=%.1f receiptToPublicationMs=%.1f",
+                backend,elapsed,previewUpdates,Double(previewUpdates)/elapsed,
+                previewProcessingSeconds/Double(previewUpdates)*1000,previewAgeSeconds/Double(previewUpdates)*1000))
+            previewWindowStart = now; previewUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0
+        }
+    }
+
     func append(_ text: String) {
         if text.hasPrefix("SETTINGS_AUDIT complete") || text.hasPrefix("SETTINGS_AUDIT aborted") {
             settingsAuditRunning = false; UIApplication.shared.isIdleTimerDisabled = false

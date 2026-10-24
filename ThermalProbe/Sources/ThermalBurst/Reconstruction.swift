@@ -34,7 +34,7 @@ public struct BurstPlane: Sendable {
     }
 }
 
-public struct BurstAlignment: Codable, Sendable {
+public struct BurstAlignment: Codable, Sendable, Equatable {
     var dx: Float = 0 // Source pixel cell [x,x+1) maps to reference [x+dx,x+dx+1).
     var dy: Float = 0
     var acceptedFraction: Float = 0
@@ -47,6 +47,8 @@ public struct BurstResult: Sendable {
     public let alignments: [BurstAlignment]
     public let phaseCount: Int
     public let elapsed: Double
+    public var backend = "CPU"
+    public var solveSeconds: Double = 0
 }
 public enum BurstError: Error { case invalidInput(String) }
 
@@ -103,6 +105,11 @@ public struct BurstReconstructor {
     }
 
     public func reconstruct(_ frames: [BurstPlane]) throws -> BurstResult {
+        try reconstruct(frames, accelerator: nil)
+    }
+
+    // GPU and reference share registration, rejection and final blending.
+    func reconstruct(_ frames: [BurstPlane], accelerator: MetalBurstSolver?) throws -> BurstResult {
         let started = Date()
         guard (2...12).contains(frames.count), let ref = frames.last,
               ref.width >= 32, ref.height >= 32, ref.width <= 256, ref.height <= 192,
@@ -121,11 +128,12 @@ public struct BurstReconstructor {
         let baseline = ref.doubled()
         let blurredRef = ref.blurred().blurred()
         let span = max(0.1, ref.values.max()! - ref.values.min()!)
+        let acceleratedAlignments = try accelerator?.align(frames)
         var alignments: [BurstAlignment] = [], masks: [[Float]] = []
         var phases: [SIMD2<Float>] = [SIMD2(0,0)], phaseIDs: [Int] = []
         for (index, frame) in frames.enumerated() {
             let isReference = index == frames.count-1
-            var motion = isReference ? BurstAlignment() : align(frame, ref)
+            var motion = isReference ? BurstAlignment() : (acceleratedAlignments?[index] ?? align(frame, ref))
             var mask = [Float](repeating: isReference ? 1 : 0, count:w*h)
             if !isReference && motion.reason == "aligned" {
                 let blurred = frame.blurred().blurred()
@@ -165,7 +173,7 @@ public struct BurstReconstructor {
         var area: Float = 0
         for i in phases.indices { for j in phases.indices { area = max(area,abs(px[i]*py[j]-px[j]*py[i])) } }
         guard phases.count >= 3, area > 0.04 else {
-            return BurstResult(values:baseline,baseline:baseline,support:baseline.map{_ in 0},alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started))
+            return BurstResult(values:baseline,baseline:baseline,support:baseline.map{_ in 0},alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started),backend: accelerator == nil ? "CPU" : "Metal")
         }
         // Conservative prototype: any accepted frame that disagrees locally vetoes
         // reconstruction there. This prevents a few matching phases from hiding an occlusion.
@@ -178,7 +186,7 @@ public struct BurstReconstructor {
         }
         let consistentHigh = BurstPlane(width:w,height:h,values:consistent,time:0,sequence:0).doubled()
         var observations: [Observation] = []
-        observations.reserveCapacity(frames.count*w*h)
+        if accelerator == nil { observations.reserveCapacity(frames.count*w*h) }
         var normalization = [Float](repeating:0,count:ow*oh)
         var coverage = [UInt16](repeating:0,count:ow*oh)
         for (f,frame) in frames.enumerated() {
@@ -193,7 +201,7 @@ public struct BurstReconstructor {
                 let wx = SIMD3<Float>(1-fx,1,fx)/2, wy = SIMD3<Float>(1-fy,1,fy)/2
                 let phase = UInt16(1) << phaseIDs[f]
                 let sample = Observation(base:iy*ow+ix,wx:wx,wy:wy,value:frame.values[y*w+x],weight:weight,phase:phase)
-                observations.append(sample)
+                if accelerator == nil { observations.append(sample) }
                 for ky in 0..<3 { for kx in 0..<3 {
                     let i = sample.base+ky*ow+kx, a = wx[kx]*wy[ky]
                     normalization[i] += weight*a
@@ -201,6 +209,30 @@ public struct BurstReconstructor {
                 } }
             } }
         }
+        let solveStarted = ProcessInfo.processInfo.systemUptime
+        var output: [Float]
+        if let accelerator {
+            output = try accelerator.solve(frames: frames, alignments: alignments, masks: masks,
+                baseline: baseline, normalization: normalization, iterations: iterations)
+        } else {
+            output = solveCPU(observations: observations, baseline: baseline,
+                normalization: normalization, width: ow, height: oh)
+        }
+        let solveSeconds = ProcessInfo.processInfo.systemUptime - solveStarted
+        var support = [Float](repeating:0,count:output.count)
+        for i in output.indices { support[i] = coverage[i].nonzeroBitCount >= 3 && consistentHigh[i] > 0.99 ? 1 : 0 }
+        // Feather the eligibility mask inward; pixels with insufficient history remain exact fallback.
+        let maskPlane = BurstPlane(width:ow,height:oh,values:support,time:0,sequence:0).blurred().blurred()
+        for i in output.indices {
+            support[i] *= maskPlane.values[i]
+            output[i] = baseline[i] + support[i]*(output[i]-baseline[i])
+        }
+        return BurstResult(values:output,baseline:baseline,support:support,alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started),
+            backend: accelerator == nil ? "CPU" : "Metal", solveSeconds: solveSeconds)
+    }
+
+    private func solveCPU(observations: [Observation], baseline: [Float], normalization: [Float],
+                          width ow: Int, height oh: Int) -> [Float] {
         // Solve weighted data consistency with a weak prior to the newest bilinear frame.
         // This inverts shifted pixel integration; it is not sharpen-after-upscale or warp-and-average.
         let prior: Float = 0.015
@@ -226,14 +258,6 @@ public struct BurstReconstructor {
                 output[i] += 0.9*(gradient[i] + prior*(baseline[i]-output[i]))/(normalization[i]+prior+4*smoothness)
             }
         }
-        var support = [Float](repeating:0,count:output.count)
-        for i in output.indices { support[i] = coverage[i].nonzeroBitCount >= 3 && consistentHigh[i] > 0.99 ? 1 : 0 }
-        // Feather the eligibility mask inward; pixels with insufficient history remain exact fallback.
-        let maskPlane = BurstPlane(width:ow,height:oh,values:support,time:0,sequence:0).blurred().blurred()
-        for i in output.indices {
-            support[i] *= maskPlane.values[i]
-            output[i] = baseline[i] + support[i]*(output[i]-baseline[i])
-        }
-        return BurstResult(values:output,baseline:baseline,support:support,alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started))
+        return output
     }
 }

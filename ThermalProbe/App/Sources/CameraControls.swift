@@ -14,7 +14,7 @@ struct CameraControls: View {
                     if model.burstSuperResolution {
                         Text(model.picture?.burstRequested == true ? model.picture!.upscalingStatus : "Waiting for raw thermal frames")
                             .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("burstSuperResolutionStatus")
-                        SettingHelp(text: "Experimental · slower preview. Combines eight thermal frames before applying color. Small hand movements can improve detail; motion or insufficient samples use a single-frame fallback.")
+                        SettingHelp(text: "Experimental. Combines eight thermal frames before applying color. Small hand movements can improve detail; motion or insufficient samples use a single-frame fallback.")
                     }
                     Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
                         .disabled(!model.temporalUpscalingSupported || model.burstSuperResolution)

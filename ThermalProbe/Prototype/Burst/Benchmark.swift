@@ -45,7 +45,8 @@ struct CaseReport: Codable {
 struct BenchmarkReport: Encodable {
     let schemaVersion = 1
     let syntheticOnly = true
-    let realCameraGate = "NOT RUN: real thermal bursts required before live preview integration"
+    let gpuAvailable = MetalBurstReconstructor.isAvailable
+    let realCameraGate = "CPU preview received positive user feedback; GPU path still needs physical iPad quality/performance validation."
     let model = "Independent analytic scene quadrature, thermal quantization and noise; reconstruction assumes translated box-integrating pixels. Not a calibrated camera model."
     let metalFXComparison = "Current application scaler, grayscale 20–40 C, full chronological burst; 8-bit display errors converted to equivalent C, not thermometry."
     var cases: [CaseReport]
@@ -193,10 +194,21 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
     let names = ["slanted_edge","translated_edge","noisy_edge","fine_lines","moving_object","repeated","flat","scene_cut","low_contrast","large_motion","one_axis"]
     if let selected, !names.contains(selected) { throw BurstError.invalidInput("Unknown synthetic case") }
     var report = BenchmarkReport(cases:[],suiteComplete:selected == nil)
+    let gpu = MetalBurstReconstructor.isAvailable ? try MetalBurstReconstructor() : nil
     for name in names where selected == nil || name == selected {
         print("Running \(name)..."); fflush(stdout)
         let fixture = syntheticBurst(name)
         let result = try BurstReconstructor().reconstruct(fixture.frames)
+        let accelerated = try gpu?.reconstruct(fixture.frames)
+        var cpuTimings: [Double] = [], gpuTimings: [Double] = []
+        if selected != nil, let gpu {
+            // Three additional paired runs after initialization/cache warmup. Artifact
+            // generation and MetalFX work happen later, outside these timings.
+            for _ in 0..<3 {
+                cpuTimings.append(try BurstReconstructor().reconstruct(fixture.frames).elapsed)
+                gpuTimings.append(try gpu.reconstruct(fixture.frames).elapsed)
+            }
+        }
         let baselineError = rmse(result.baseline,fixture.truth,width:512,height:384)
         let error = rmse(result.values,fixture.truth,width:512,height:384)
         let metal = try metalFX(fixture.frames)
@@ -204,7 +216,19 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
         for i in 0..<7 where result.alignments[i].reason == "aligned" {
             alignmentError = max(alignmentError,hypot(result.alignments[i].dx-fixture.shifts[i].x,result.alignments[i].dy-fixture.shifts[i].y))
         }
-        var detail: [String:Double] = [:]
+        var detail: [String:Double] = ["cpu_solve_seconds": result.solveSeconds]
+        if !cpuTimings.isEmpty {
+            detail["cpu_warm_median_seconds"] = cpuTimings.sorted()[1]
+            detail["gpu_warm_median_seconds"] = gpuTimings.sorted()[1]
+            detail["warm_median_speedup"] = cpuTimings.sorted()[1]/gpuTimings.sorted()[1]
+        }
+        if let accelerated {
+            detail["gpu_total_seconds"] = accelerated.elapsed
+            detail["gpu_solve_seconds"] = accelerated.solveSeconds
+            detail["gpu_total_speedup"] = result.elapsed/accelerated.elapsed
+            detail["gpu_max_abs_difference"] = Double(zip(result.values,accelerated.values).map { abs($0-$1) }.max() ?? 0)
+            detail["gpu_reconstruction_rmse"] = rmse(accelerated.values,fixture.truth,width:512,height:384)
+        }
         if name.hasSuffix("_edge") {
             detail["truth_edge_width_sensor_pixels"] = edgeWidth(fixture.truth)
             detail["bilinear_edge_width_sensor_pixels"] = edgeWidth(result.baseline)
@@ -216,6 +240,17 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
             detail["burst_line_amplitude"] = lineAmplitude(result.values)
         }
         var checks: [String:Bool] = ["finite":result.values.allSatisfy{$0.isFinite}]
+        if let accelerated {
+            checks["gpu_matches_cpu_within_0_0001_C"] = detail["gpu_max_abs_difference"]! < 0.0001
+            checks["gpu_rmse_matches_cpu_within_0_00001_C"] = abs(detail["gpu_reconstruction_rmse"]! - error) < 0.00001
+            checks["gpu_support_identical"] = accelerated.support == result.support
+            checks["gpu_alignment_identical"] = accelerated.alignments == result.alignments
+            checks["gpu_baseline_identical"] = accelerated.baseline == result.baseline
+            checks["gpu_executed_when_eligible"] = result.solveSeconds == 0 || accelerated.backend == "Metal"
+            checks["gpu_exact_fallback"] = zip(accelerated.support.indices,accelerated.support).allSatisfy { i, weight in
+                weight != 0 || accelerated.values[i] == accelerated.baseline[i]
+            }
+        }
         if name.hasSuffix("_edge") || name == "fine_lines" {
             checks["rmse_gain_at_least_10_percent"] = error < baselineError*0.9
             checks["alignment_error_below_0_15_sensor_pixels"] = alignmentError < 0.15
@@ -247,6 +282,11 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
         for (label,values) in [("truth",fixture.truth),("bilinear",result.baseline),("burst",result.values),("support",result.support)] {
             try writeFloatPlane(values,to:folder.appendingPathComponent(label+".f32le"))
             try writePNG(values,width:512,height:384,lower:label == "support" ? 0 : 24,upper:label == "support" ? 1 : 34,to:folder.appendingPathComponent(label+".png"))
+        }
+        if let accelerated {
+            try writeFloatPlane(accelerated.values,to:folder.appendingPathComponent("gpu-celsius.f32le"))
+            try writePNG(accelerated.values,width:512,height:384,lower:24,upper:34,to:folder.appendingPathComponent("gpu.png"))
+            print(String(format:"  Metal total %.1f ms, solve %.1f ms (CPU solve %.1f ms), max difference %.8f C", accelerated.elapsed*1000,accelerated.solveSeconds*1000,result.solveSeconds*1000,detail["gpu_max_abs_difference"]!))
         }
         if let metal { try writePNG(metal,width:512,height:384,lower:24,upper:34,to:folder.appendingPathComponent("metalfx.png")) }
         try writeFloatPlane(result.values,to:folder.appendingPathComponent("burst-celsius.f32le"))
