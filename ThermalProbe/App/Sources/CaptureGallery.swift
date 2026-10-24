@@ -70,6 +70,12 @@ struct CaptureGalleryScreen: View {
     @ObservedObject var store: CaptureGalleryStore
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
+    @Environment(\.calendar) private var calendar
+    private var days: [(date: Date, captures: [CaptureSummary])] {
+        Dictionary(grouping: store.items) { calendar.startOfDay(for: $0.capturedAt) }
+            .map { (date: $0.key, captures: $0.value.sorted { $0.capturedAt > $1.capturedAt }) }
+            .sorted { $0.date > $1.date }
+    }
     var body: some View {
         NavigationStack(path: $store.path) {
             Group {
@@ -78,20 +84,28 @@ struct CaptureGalleryScreen: View {
                     ContentUnavailableView("Your thermal gallery", systemImage: "square.stack.3d.up", description: Text("Captures keep their temperature data, so you can measure and recolor them later. Use the camera button to save your first capture."))
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 20)], spacing: 20) {
-                            ForEach(store.items) { item in
-                                NavigationLink(value: item.id) {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        Group {
-                                            if let image = CaptureImageExporter.thumbnail(item.previewPNG) { Image(uiImage: image).resizable().scaledToFit() }
-                                            else { Image(systemName: "photo").font(.largeTitle) }
-                                        }.frame(maxWidth: .infinity).frame(height: 180).background(.black, in: RoundedRectangle(cornerRadius: 14))
-                                        Text(item.capturedAt, format: .dateTime.month(.abbreviated).day().hour().minute()).font(.headline)
-                                        Text(item.demo ? "Demo · \(item.palette)" : "\(item.palette) · Full temperature data").font(.caption).foregroundStyle(.secondary)
-                                    }.padding(12).background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 20))
-                                }.buttonStyle(.plain).accessibilityIdentifier("galleryCapture")
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8, pinnedViews: [.sectionHeaders]) {
+                            ForEach(days, id: \.date) { day in
+                                Section {
+                                    ForEach(day.captures) { item in
+                                        NavigationLink(value: item.id) {
+                                            CaptureThumbnail(item: item)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("galleryCapture")
+                                        .accessibilityLabel("\(item.demo ? "Demo capture" : "Thermal capture"), \(item.capturedAt.formatted(date: .complete, time: .shortened)), \(item.palette)")
+                                    }
+                                } header: {
+                                    Text(day.date, format: .dateTime.weekday(.wide).month(.wide).day().year())
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.vertical, 12)
+                                        .background(.regularMaterial)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .accessibilityIdentifier("galleryDayHeader")
+                                }
                             }
-                        }.padding(24)
+                        }.padding(.horizontal, 16).padding(.bottom, 16)
                     }
                 }
             }
@@ -110,6 +124,23 @@ struct CaptureGalleryScreen: View {
                 }
             }
         }.preferredColorScheme(.dark)
+    }
+}
+
+private struct CaptureThumbnail: View {
+    let item: CaptureSummary
+    var body: some View {
+        Color.black
+            .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .overlay {
+                if let image = CaptureImageExporter.thumbnail(item.previewPNG) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
     }
 }
 
@@ -140,6 +171,7 @@ private struct CaptureDetailLoader: View {
     @Published var photoAccessDenied = false
     @Published var share: SharedCaptureFile?
     private var revision = 0
+    private var saveTask: Task<Void, Never>?
     init(capture: ThermalCapture, frame: ThermalFrame) {
         self.capture = capture; self.frame = frame; presentation = capture.presentation
         superSampledTemperatures = try? capture.superSampled?.values()
@@ -147,7 +179,6 @@ private struct CaptureDetailLoader: View {
             scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
             reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil)
     }
-    var dirty: Bool { presentation != capture.presentation }
     func temperature(_ value: Double) -> String { String(format: "%.1f %@", presentation.fahrenheit ? value * 1.8 + 32 : value, presentation.fahrenheit ? "°F" : "°C") }
     func render() {
         guard presentation.valid else { return }
@@ -168,15 +199,30 @@ private struct CaptureDetailLoader: View {
                 reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil) else { throw CaptureFileError.invalidCapture }
         return picture
     }
-    func save(store: CaptureGalleryStore) async -> Bool {
-        guard !busy else { return false }; busy = true; defer { busy = false }
-        do {
-            let state = presentation
-            let preview = try CaptureImageExporter.png(picture: exportPicture(), presentation: state, demo: capture.demo, annotated: false, width: 256)
-            try await store.repository.update(capture.id, presentation: state, previewPNG: preview)
-            capture.presentation = state; capture.previewPNG = preview; capture.modifiedAt = Date()
-            await store.refresh(); message = "Edits saved"; return true
-        } catch { message = "Could not save edits: \(error.localizedDescription)"; return false }
+    func saveChanges(store: CaptureGalleryStore) {
+        guard presentation.valid else { return }
+        let state = presentation, previousSave = saveTask
+        // Finish queued writes in order, even after native navigation dismisses this view.
+        saveTask = Task {
+            await previousSave?.value
+            guard state != capture.presentation else { return }
+            do {
+                guard let picture = ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: state.palette) ?? .iron,
+                    scale: state.scale, capturedAt: capture.capturedAt, extrema: state.extrema,
+                    reconstructedTemperatures: state.usesSuperSampling ? superSampledTemperatures : nil) else { throw CaptureFileError.invalidCapture }
+                let preview = try CaptureImageExporter.png(picture: picture, presentation: state, demo: capture.demo, annotated: false, width: 256)
+                try await store.repository.update(capture.id, presentation: state, previewPNG: preview)
+                capture.presentation = state; capture.previewPNG = preview; capture.modifiedAt = Date()
+                await store.refresh()
+            } catch {
+                let failure = "Could not save changes: \(error.localizedDescription)"
+                message = failure; store.message = failure
+            }
+        }
+    }
+    func delete(store: CaptureGalleryStore) async throws {
+        await saveTask?.value
+        try await store.repository.delete(capture.id)
     }
     func export(annotated: Bool, toPhotos: Bool, richFile: Bool = false) {
         guard !busy else { return }; busy = true; message = nil; photoAccessDenied = false
@@ -229,9 +275,10 @@ private struct CaptureEditor: View {
     @StateObject private var editor: CaptureEditorModel
     @ObservedObject var store: CaptureGalleryStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var areaMode = false
-    @State private var confirmLeave = false
     @State private var confirmDelete = false
+    @State private var deleted = false
     init(capture: ThermalCapture, frame: ThermalFrame, store: CaptureGalleryStore) {
         _editor = StateObject(wrappedValue: CaptureEditorModel(capture: capture, frame: frame)); self.store = store
     }
@@ -253,11 +300,9 @@ private struct CaptureEditor: View {
             }
         }
         .navigationTitle(editor.capture.capturedAt.formatted(date: .abbreviated, time: .shortened))
-        .navigationBarTitleDisplayMode(.inline).navigationBarBackButtonHidden(true)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { Button("Gallery") { if editor.dirty { confirmLeave = true } else { dismiss() } }.disabled(editor.busy) }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Save edits") { Task { _ = await editor.save(store: store) } }.disabled(!editor.dirty || editor.busy || !editor.presentation.valid)
                 Menu {
                     Section("Save to Photos") {
                         Button("Clean image to Photos") { editor.export(annotated: false, toPhotos: true) }
@@ -276,14 +321,14 @@ private struct CaptureEditor: View {
             if old.palette != new.palette || old.lower != new.lower || old.upper != new.upper || old.usesSuperSampling != new.usesSuperSampling { editor.render() }
         }
         .sheet(item: $editor.share) { file in CaptureShareSheet(url: file.url) }
-        .confirmationDialog("Save your edits before leaving?", isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Save and return") { Task { if await editor.save(store: store) { dismiss() } } }
-            Button("Discard edits", role: .destructive) { dismiss() }
+        .onDisappear { if !deleted { editor.saveChanges(store: store) } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active && !deleted { editor.saveChanges(store: store) }
         }
         .confirmationDialog("Delete this capture and its temperature data?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete capture", role: .destructive) {
                 Task {
-                    do { try await store.repository.delete(editor.capture.id); await store.refresh(); dismiss() }
+                    do { try await editor.delete(store: store); deleted = true; await store.refresh(); dismiss() }
                     catch { editor.message = "Could not delete capture: \(error.localizedDescription)" }
                 }
             }

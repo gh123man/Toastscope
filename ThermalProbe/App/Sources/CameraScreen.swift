@@ -284,18 +284,15 @@ struct CameraScreen: View {
     private var galleryButton: some View {
         Button { gallery.path = []; model.showGallery = true } label: {
             VStack(spacing: 4) {
-                ZStack(alignment: .bottomTrailing) {
-                    Group {
-                        if let image = gallery.latestThumbnail {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        } else {
-                            RoundedRectangle(cornerRadius: 10).fill(panel)
-                                .overlay(Image(systemName: "photo.on.rectangle.angled").font(.title3).foregroundStyle(.secondary))
-                        }
-                    }.frame(width: 62, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
-                    Image(systemName: "square.stack.fill").font(.system(size: 10, weight: .semibold))
-                        .padding(4).background(.black.opacity(0.7), in: Circle()).padding(3)
-                }.overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
+                Group {
+                    if let image = gallery.latestThumbnail {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        RoundedRectangle(cornerRadius: 10).fill(panel)
+                            .overlay(Image(systemName: "photo.on.rectangle.angled").font(.title3).foregroundStyle(.secondary))
+                    }
+                }.frame(width: 62, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
                 Text("Gallery").font(.caption2.weight(.medium))
             }
         }.buttonStyle(.plain)
