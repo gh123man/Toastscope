@@ -136,10 +136,13 @@ public struct BurstReconstructor {
         }
         let w = ref.width, h = ref.height, ow = w*2, oh = h*2
         let baseline = ref.doubled()
-        let blurredRef = ref.blurred().blurred()
+        let prepared = accelerator?.prepare(frames)
+        let blurredRef = prepared?.last ?? ref.blurred().blurred()
         let span = max(0.1, ref.values.max()! - ref.values.min()!)
         let alignmentStart = ProcessInfo.processInfo.systemUptime
-        let acceleratedAlignments = try accelerator?.align(frames)
+        let acceleratedAlignments: [BurstAlignment]?
+        if let accelerator, let prepared { acceleratedAlignments = try accelerator.align(prepared) }
+        else { acceleratedAlignments = nil }
         var timings = BurstStageTimings()
         timings.simdAlignment = accelerator?.usesSIMDSort ?? false
         timings.alignment = ProcessInfo.processInfo.systemUptime-alignmentStart
@@ -151,7 +154,7 @@ public struct BurstReconstructor {
             var motion = isReference ? BurstAlignment() : (acceleratedAlignments?[index] ?? align(frame, ref))
             var mask = [Float](repeating: isReference ? 1 : 0, count:w*h)
             if !isReference && motion.reason == "aligned" {
-                let blurred = frame.blurred().blurred()
+                let blurred = prepared?[index] ?? frame.blurred().blurred()
                 for y in 4..<h-4 { for x in 4..<w-4 {
                     let rx = Float(x)+motion.dx, ry = Float(y)+motion.dy
                     guard rx >= 4, ry >= 4, rx < Float(w-4), ry < Float(h-4) else { continue }
@@ -162,12 +165,16 @@ public struct BurstReconstructor {
                     mask[y*w+x] = residual < tolerance ? pow(1-pow(residual/tolerance,2),2) : 0
                 } }
                 // Expand rejection around moving edges so neighboring footprints cannot leave trails.
+                if accelerator != nil {
+                    mask = MetalBurstSolver.erode(mask,width:w,height:h)
+                } else {
                 let original = mask
                 for y in 3..<h-3 { for x in 3..<w-3 {
                     var minimum = original[y*w+x]
                     for ky in -2...2 { for kx in -2...2 { minimum = min(minimum,original[(y+ky)*w+x+kx]) } }
                     mask[y*w+x] = minimum
                 } }
+                }
                 motion.acceptedFraction = Float(mask.filter { $0 > 0.25 }.count)/Float(w*h)
                 if motion.acceptedFraction < 0.45 { mask = mask.map { _ in 0 }; motion.reason = "inconsistent scene" }
             } else if isReference { motion.acceptedFraction = 1 }

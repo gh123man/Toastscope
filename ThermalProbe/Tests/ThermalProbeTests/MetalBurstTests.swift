@@ -62,6 +62,33 @@ final class MetalBurstTests: XCTestCase {
         }
     }
 
+    func testSeparableMaskMatchesReferenceIncludingBorders() {
+        for (w,h) in [(32,32),(65,49),(256,192)] {
+            let mask = (0..<w*h).map { Float(($0*73+19)%101)/100 }
+            var reference = mask
+            for y in 3..<h-3 { for x in 3..<w-3 {
+                var value = mask[y*w+x]
+                for ky in -2...2 { for kx in -2...2 { value = min(value,mask[(y+ky)*w+x+kx]) } }
+                reference[y*w+x] = value
+            } }
+            XCTAssertEqual(MetalBurstSolver.erode(mask,width:w,height:h),reference)
+        }
+    }
+
+    func testPreparedHistoryChecksContentAndEvictsOldFrames() throws {
+        guard MetalBurstReconstructor.isAvailable else { throw XCTSkip("No supported Metal device") }
+        let solver = try MetalBurstSolver()
+        let original = fixture(width:48,height:37,count:8)
+        XCTAssertEqual(solver.prepare(original).map(\.values),original.map { $0.blurred().blurred().values })
+        var changed = original
+        let frame = original[0]
+        changed[0] = BurstPlane(width:frame.width,height:frame.height,values:frame.values.map { $0+1 },time:frame.time,sequence:frame.sequence)
+        XCTAssertEqual(solver.prepare(changed).map(\.values),changed.map { $0.blurred().blurred().values })
+        let smaller = fixture(width:32,height:32,count:2)
+        XCTAssertEqual(solver.prepare(smaller).count,2)
+        XCTAssertEqual(solver.prepare(original).map(\.values),original.map { $0.blurred().blurred().values })
+    }
+
     func testMetalRejectsInvalidHistoryAndRecovers() throws {
         guard MetalBurstReconstructor.isAvailable else { throw XCTSkip("No Metal device") }
         let gpu = try MetalBurstReconstructor()

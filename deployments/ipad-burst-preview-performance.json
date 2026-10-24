@@ -3,7 +3,7 @@
   "build": 33,
   "driver_build": 12,
   "prepared_at": "2026-10-24T16:29:28.656147+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Commit and push source plus signed build record before installation",
   "purpose": "Remove duplicate image conversion, optimize exact color mapping and extrema processing, accelerate exact registration sorting, and report per-stage preview timings without reducing quality settings",
   "validation": [
@@ -11,7 +11,9 @@
     "All six palettes and palette bin boundaries produce byte-identical color output; storage lifetime checked",
     "All 11 full-size CPU/GPU synthetic quality cases and original-frame replay/input checks passed with Metal validation",
     "Burst settings/frozen recoloring UI test passed using the simulator resource fallback; MetalFX control UI test passed",
-    "Signed iOS build passed and codesign verified"
+    "Signed iOS build passed and codesign verified",
+    "Physical M4 iPad build 33: 22.69\u201324.19 accepted UI updates/s in three mixed reconstructed/fallback windows (32/121, 49/118 and 50/114 enhanced updates); fallback-only window 25.05 updates/s",
+    "Color/image rendering 0.26 ms, extrema tracking 0.08\u20130.09 ms; exact SIMD sorting active. Direct USB stayed near 25 fps without reported drops/errors"
   ],
   "files_sha256": {
     "ThermalProbe": "a8ea8dc6eb2fa0fafdfb6a377f1c39d43cb6e3bdfc7cc40449f432c4db21ce5b",
@@ -21,5 +23,8 @@
   "pending_checks": [
     "Physical iPad accepted preview update rate with enhanced/fallback counts",
     "Sustained iPad heat/power and controlled real-camera image comparisons"
-  ]
+  ],
+  "source_commit": "a078dd7",
+  "deployment_commit": "a078dd7",
+  "deployed_at": "2026-10-24T16:30:10Z"
 }

@@ -32,6 +32,7 @@ final class MetalBurstSolver {
     private let alignmentChoose: MTLComputePipelineState
     private var buffers: [String: MTLBuffer] = [:]
     let usesSIMDSort: Bool
+    private var preparedHistory: [(source: BurstPlane, blurred: BurstPlane)] = []
 
     init() throws {
         guard let device = MTLCreateSystemDefaultDevice(), device.maxThreadgroupMemoryLength >= 8192*MemoryLayout<Float>.stride, let queue = device.makeCommandQueue() else {
@@ -89,8 +90,39 @@ final class MetalBurstSolver {
         return target
     }
 
-    func align(_ frames: [BurstPlane]) throws -> [BurstAlignment] {
-        let width = frames[0].width, height = frames[0].height, count = frames.count-1
+    // The live ring usually shares seven planes with the previous burst. Compare
+    // content as well as metadata, so resets/replays with reused sequence IDs cannot
+    // reuse an incompatible prefilter. Cache size never exceeds the validated burst.
+    func prepare(_ frames: [BurstPlane]) -> [BurstPlane] {
+        preparedHistory = frames.map { frame in
+            if let previous = preparedHistory.first(where: {
+                $0.source.sequence == frame.sequence && $0.source.time == frame.time &&
+                $0.source.width == frame.width && $0.source.height == frame.height && $0.source.values == frame.values
+            }) { return previous }
+            return (source:frame,blurred:frame.blurred().blurred())
+        }
+        return preparedHistory.map(\.blurred)
+    }
+
+    // A rectangular minimum filter is separable. Preserve the reference's exact
+    // interior/border behavior while using ten comparisons per pixel instead of 25.
+    static func erode(_ original: [Float], width w: Int, height h: Int) -> [Float] {
+        var horizontal = original, output = original
+        for y in 1..<h-1 { for x in 3..<w-3 {
+            var minimum = original[y*w+x]
+            for kx in -2...2 { minimum = min(minimum,original[y*w+x+kx]) }
+            horizontal[y*w+x] = minimum
+        } }
+        for y in 3..<h-3 { for x in 3..<w-3 {
+            var minimum = horizontal[y*w+x]
+            for ky in -2...2 { minimum = min(minimum,horizontal[(y+ky)*w+x]) }
+            output[y*w+x] = minimum
+        } }
+        return output
+    }
+
+    func align(_ planes: [BurstPlane]) throws -> [BurstAlignment] {
+        let width = planes[0].width, height = planes[0].height, count = planes.count-1
         let samples = ((width-16+2)/3)*((height-16+2)/3)
         var padded = 1
         while padded < samples { padded *= 2 }
@@ -98,7 +130,6 @@ final class MetalBurstSolver {
         guard scratchBytes + alignmentCost.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength else {
             throw MetalBurstError.execution("Registration scratch requires \(scratchBytes + alignmentCost.staticThreadgroupMemoryLength) bytes; device allows \(device.maxThreadgroupMemoryLength)")
         }
-        let planes = frames.map { $0.blurred().blurred() }
         let reference = planes.last!.values
         var cap = max(0.1, reference.max()! - reference.min()!)
         cap = cap*cap*0.01

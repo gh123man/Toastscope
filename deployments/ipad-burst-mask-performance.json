@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-burst-super-resolution",
+  "build": 34,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T16:34:03.415364+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed deployment record pushed before installation",
+  "purpose": "Reduce remaining motion-mask CPU cost with an exactly equivalent separable filter and bounded prefilter cache; retains eight frames, full alignment search and all 60 solve iterations",
+  "validation": [
+    "41 optimized Swift tests passed with Metal API and shader validation",
+    "Exact mask equality including borders; prefilter cache checks changed content, reused metadata and size changes",
+    "All 11 full-size CPU/GPU quality cases passed with identical alignment/support and numerical tolerance; byte-identical packed-frame replay and malformed input checks passed",
+    "Signed iOS build 34 passed and codesign verified",
+    "Build 33 UI checks already passed for unchanged settings, frozen recoloring and MetalFX/native paths"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "ab0b2a1c0e6c78ae92f4af40950050244da3d310d9311583347b1ccd155a7fbf",
+    "ThermalProbe.debug.dylib": "86cd703dde5b90475c33fb30154322f407edba800cbbb5b6588257e491257e17",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "ef410a3aacb37073c60f9775dd3739c31ba2bba1149c9e21ea06445082e8c9bb"
+  },
+  "pending_checks": [
+    "Physical iPad preview throughput with reconstructed-frame counts",
+    "Sustained heat/power and controlled real-camera quality comparisons"
+  ]
+}
