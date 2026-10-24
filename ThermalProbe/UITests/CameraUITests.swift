@@ -48,7 +48,7 @@ final class CameraUITests: XCTestCase {
 
     func testDefaultSuperSamplingAndSnapshotComparison() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "--demo-burst", "--demo-reset-enhancements", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "--demo-burst", "--demo-reset-enhancements", "-highQualitySnapshots", "YES", "-fahrenheit", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
@@ -62,6 +62,11 @@ final class CameraUITests: XCTestCase {
         app.buttons["freeze"].tap()
         app.buttons["saveCapture"].tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
+        app.buttons["Camera controls and settings"].tap()
+        let snapshotStatus = app.staticTexts["snapshotQualityStatus"]
+        XCTAssertTrue(snapshotStatus.waitForExistence(timeout: 5))
+        XCTAssertTrue(snapshotStatus.label.contains(" ms"), "Frozen captures must retain matching history for the quality solve")
+        app.buttons["Close camera controls"].tap()
         app.buttons["openGallery"].tap()
         let first = app.buttons.matching(identifier: "galleryCapture").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10)); first.tap()
@@ -103,6 +108,10 @@ final class CameraUITests: XCTestCase {
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
+        let qualitySwitch = app.switches["highQualitySnapshots"]
+        XCTAssertEqual(qualitySwitch.value as? String, "1")
+        qualitySwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(qualitySwitch.value as? String, "0")
         let burstSwitch = app.switches["burstSuperResolution"]
         XCTAssertTrue(burstSwitch.waitForExistence(timeout: 5))
         burstSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
@@ -111,6 +120,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
         XCTAssertEqual(app.switches["burstSuperResolution"].value as? String, "0", "Saved off must override the new default")
+        XCTAssertEqual(qualitySwitch.value as? String, "0", "Snapshot quality choice must persist")
     }
 
     func testTemporalUpscalingTogglePreservesMeasurements() {

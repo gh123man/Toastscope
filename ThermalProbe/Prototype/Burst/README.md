@@ -34,7 +34,7 @@ Connect the P2 Pro directly to the Mac and run:
 ./run.sh --capture-burst research/evidence/burst-real-01
 ```
 
-The existing AVFoundation probe warms up for 24 frames, then saves 12 original packed frames and a manifest. It requests the verified 256×384 YUYV format and refuses converted video. Presentation timestamps detect gaps at the requested 25 fps. Incomplete bursts lack a completed manifest; retry into a new directory. This path was compiled/typechecked but has not been physically exercised for burst recording. Mac capture does not prove iPad or iPhone operation. No camera controls or calibration parameters are changed.
+The existing AVFoundation probe warms up for 24 frames, then saves 12 original packed frames and a manifest. Add `--frames 100` for four seconds; the accepted range is 2–250. It requests the verified 256×384 YUYV format and refuses converted video. Presentation timestamps detect gaps at the requested 25 fps. Incomplete bursts lack a completed manifest; retry into a new directory. On 2026-10-24, this path captured three complete recordings (12, 100 and 100 frames), including gentle rotation; original data and hashes are preserved privately outside the worktree. Mac capture does not prove iPad or iPhone operation. No camera controls or calibration parameters are changed.
 
 Manifest schema:
 
@@ -81,7 +81,19 @@ The slanted edge's 10–90% width is 1.675 sensor pixels for bilinear, 1.000 for
 
 MetalFX uses the existing app's 8-bit grayscale color path at fixed 20–40 °C limits, while reconstruction works on floating-point thermal values. Reports therefore include separate equally quantized grayscale output errors. For the slanted edge, these were 0.0404/0.0257/0.0496 equivalent °C for bilinear/burst/MetalFX; for fine lines, 0.3657/0.0894/0.3539. This compares the pipelines, not isolated algorithms or temperature accuracy. Color palettes and iPad rendering remain untested here.
 
-The solver took roughly 0.26 seconds per eight-frame burst on this Mac, excluding scene generation, output encoding and MetalFX. This does not meet a 40 ms budget for 25 fps and is not an iPad performance result. Visual inspection confirmed recovered fine-line spacing and fallback around moving regions in the synthetic outputs. The existing 31 core tests also passed. Physical burst input was unavailable, so **the real-camera gate is NOT RUN**.
+The solver took roughly 0.26 seconds per eight-frame burst on this Mac, excluding scene generation, output encoding and MetalFX. This does not meet a 40 ms budget for 25 fps and is not an iPad performance result. Visual inspection confirmed recovered fine-line spacing and fallback around moving regions in the synthetic outputs. The existing 31 core tests also passed at that stage. Physical recordings were subsequently captured and replayed for build 36, but controlled optical-resolution validation remains outstanding.
+
+## Local alignment and snapshot reconstruction (build 36)
+
+The new `LocalBurstReconstructor` is a separate snapshot path: local patch alignment, at most 12 selected frames from 24 candidates and 120 CPU iterations. The existing live GPU algorithm remains unchanged. Smooth patches, inconsistent motion and insufficient sampling diversity retain the displayed preview. See [the implementation and quality report](../../../docs/SNAPSHOT_QUALITY.md) for constraints, preservation and remaining hardware checks.
+
+```sh
+./run.sh --burst-prototype --synthetic --local-quality --output research/evidence/NEW_LOCAL_QUALITY
+./run.sh --burst-prototype --local-quality --manifest research/evidence/RECORDING/manifest.json \
+  --end-frame 75 --output research/evidence/NEW_LOCAL_REPLAY
+```
+
+All 16 local synthetic cases pass. Local replay accepts up to 250 recorded frames, validates the full sequence and reconstructs the last at most 24 ending at the requested frame count. It compares bilinear, old translation, local-only and final snapshot output using the same display limits. Raw camera data, rendered comparisons and detailed evidence stay out of source control.
 
 ## Experimental iPad preview and remaining quality gate
 

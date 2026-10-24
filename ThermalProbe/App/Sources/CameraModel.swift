@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import ExternalAccessory
 import ThermalProbeCore
+import ThermalBurst
 import P2CameraKit
 
 @MainActor final class CameraModel: ObservableObject {
@@ -20,6 +21,11 @@ import P2CameraKit
     @Published var burstSuperResolution = false {
         didSet { UserDefaults.standard.set(burstSuperResolution, forKey: "burstSuperResolution"); updateDisplay() }
     }
+    @Published var highQualitySnapshots = true {
+        didSet { UserDefaults.standard.set(highQualitySnapshots,forKey:"highQualitySnapshots") }
+    }
+    @Published private(set) var snapshotQualityStatus: String?
+    private var frozenSnapshotFrames: [BurstPlane] = []
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
@@ -117,6 +123,7 @@ import P2CameraKit
         let defaults = UserDefaults.standard
         temporalUpscaling = temporalUpscalingSupported && defaults.bool(forKey: "temporalUpscaling")
         burstSuperResolution = defaults.object(forKey: "burstSuperResolution") == nil || defaults.bool(forKey: "burstSuperResolution")
+        highQualitySnapshots = defaults.object(forKey:"highQualitySnapshots") == nil || defaults.bool(forKey:"highQualitySnapshots")
         pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
@@ -177,7 +184,7 @@ import P2CameraKit
         guard !demo else { loadDemo(); return }
         lastAttempt = Date(); connectionRevision += 1; live = false; connecting = false
         if !automatic {
-            frozen = false; pipeline.setBurstPaused(false)
+            frozen = false; frozenSnapshotFrames = []; pipeline.setBurstPaused(false)
             lockedScale = nil; updateDisplay()
         }
         measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil; controlsReadAt = nil
@@ -236,7 +243,13 @@ import P2CameraKit
             defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: Data(line.utf8))
         }
     }
-    func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); pipeline.setBurstPaused(frozen); displayRevision += 1 }
+    func toggleFreeze() {
+        if !frozen {
+            heldOrientation = orientation
+            frozenSnapshotFrames = picture.map { pipeline.snapshotFrames(endingAt:$0.frame) } ?? []
+        } else { frozenSnapshotFrames = [] }
+        frozen.toggle(); pipeline.setBurstPaused(frozen); displayRevision += 1
+    }
     func toggleScale() {
         lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay(recalculateScale: lockedScale == nil)
     }
@@ -346,29 +359,72 @@ import P2CameraKit
     }
     func saveSnapshot() {
         guard let picture, !savingCapture else { return }
-        do {
-            let superSampled = try picture.reconstructedTemperatures.map { try ThermalSuperSampledPlane(celsius: $0) }
-            let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
-                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored, usesSuperSampling: superSampled != nil)
-            let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
-            var metadata = pictureCameraMetadata
-            metadata["Preview enhancement when saved"] = picture.upscalingStatus
-            metadata["Frozen when saved"] = String(frozen)
-            metadata["Connected when saved"] = String(live)
-            metadata["Scale locked when saved"] = String(lockedScale != nil)
-            let capture = ThermalCapture(frame: picture.frame, capturedAt: picture.capturedAt, metadata: metadata,
-                demo: demo, presentation: presentation, previewPNG: preview, superSampled: superSampled)
-            savingCapture = true
-            Task {
-                defer { savingCapture = false }
-                do {
-                    try await gallery.save(capture)
-                    savedCaptureCount += 1
-                    if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: "Capture saved") }
-                    append("Rich capture saved locally with original frame, temperature data and metadata")
-                } catch { self.error = "Could not save capture: \(error.localizedDescription)" }
+        // Pin all inputs and presentation at the shutter press. Camera/palette changes
+        // during the detached solve cannot change the saved measurement or view.
+        let frames = frozen ? frozenSnapshotFrames : pipeline.snapshotFrames(endingAt:picture.frame)
+        let requestedQuality = highQualitySnapshots
+        let improve = requestedQuality && picture.burstRequested && frames.count >= 3
+        let presentation = CapturePresentation(palette:picture.palette,scale:picture.scale,orientation:displayOrientation,
+            point:point,fahrenheit:fahrenheit,showExtrema:showExtrema,hot:picture.hot,cold:picture.cold,mirrored:mirrored)
+        var metadata = pictureCameraMetadata
+        metadata["Preview enhancement when saved"] = picture.upscalingStatus
+        metadata["High quality snapshot requested"] = String(requestedQuality)
+        metadata["Frozen when saved"] = String(frozen)
+        metadata["Connected when saved"] = String(live)
+        metadata["Scale locked when saved"] = String(lockedScale != nil)
+        let demo = demo
+        savingCapture = true
+        snapshotQualityStatus = improve ? "Processing snapshot…" : nil
+        Task {
+            defer { savingCapture = false }
+            do {
+                var savedPicture = picture, state = presentation
+                if improve {
+                    // Separate CPU work avoids queuing a long solve onto the preview GPU.
+                    // One snapshot may run at a time; the live eight-frame solver is unchanged.
+                    let outcome = await Task.detached(priority:.utility) { () -> SnapshotReconstruction? in
+                        try? LocalBurstReconstructor().reconstruct(frames)
+                    }.value
+                    if let outcome {
+                        let result = outcome.image
+                        var values = result.values
+                        if let preview = picture.reconstructedTemperatures, preview.count == values.count {
+                            // Unsupported snapshot regions retain the exact displayed fallback.
+                            values = try outcome.preservingPreview(preview)
+                        }
+                        let hasDetail = result.support.contains{$0 > 0}
+                        if hasDetail, let enhanced = ThermalRenderer.render(picture.frame,palette:picture.palette,scale:picture.scale,
+                            capturedAt:picture.capturedAt,extrema:(picture.cold,picture.hot),reconstructedTemperatures:values) {
+                            savedPicture = enhanced
+                        }
+                        metadata["Snapshot reconstruction"] = hasDetail ? "Local alignment; 120 iterations; CPU background" : "Insufficient confident detail; saved displayed preview"
+                        metadata["Snapshot candidates"] = String(outcome.candidateCount)
+                        metadata["Snapshot selected sequences"] = outcome.selectedSequences.map(String.init).joined(separator:",")
+                        metadata["Snapshot local alignment fraction"] = String(outcome.locallyAlignedFraction)
+                        metadata["Snapshot supported fraction"] = String(Float(result.support.filter{$0 > 0.5}.count)/Float(result.support.count))
+                        metadata["Snapshot processing seconds"] = String(result.elapsed)
+                        snapshotQualityStatus = hasDetail ? String(format:"Snapshot · %d/%d frames · %.0f ms",outcome.selectedSequences.count,outcome.candidateCount,result.elapsed*1000) : String(format:"Snapshot · preview fallback · %.0f ms",result.elapsed*1000)
+                    } else {
+                        metadata["Snapshot reconstruction"] = "Processing failed; saved displayed preview"
+                        snapshotQualityStatus = "Snapshot · preview fallback"
+                    }
+                } else {
+                    metadata["Snapshot reconstruction"] = requestedQuality ? "Insufficient matching history; saved displayed preview" : "Saved displayed preview"
+                }
+                let superSampled = try savedPicture.reconstructedTemperatures.map { try ThermalSuperSampledPlane(celsius:$0) }
+                state.usesSuperSampling = superSampled != nil
+                let preview = try CaptureImageExporter.png(picture:savedPicture,presentation:state,demo:demo,annotated:false,width:256)
+                let capture = ThermalCapture(frame:picture.frame,capturedAt:picture.capturedAt,metadata:metadata,
+                    demo:demo,presentation:state,previewPNG:preview,superSampled:superSampled)
+                try await gallery.save(capture)
+                savedCaptureCount += 1
+                if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification:.announcement,argument:"Capture saved") }
+                append("Rich capture saved locally; \(metadata["Snapshot reconstruction"] ?? "preview")")
+            } catch {
+                snapshotQualityStatus = "Snapshot failed"
+                self.error = "Could not save capture: \(error.localizedDescription)"
             }
-        } catch { self.error = "Could not prepare capture: \(error.localizedDescription)" }
+        }
     }
     private func loadDemo() {
         var data = Data(repeating: 0, count: 196608)

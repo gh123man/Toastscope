@@ -8,6 +8,8 @@ xcrun swiftc -O -module-cache-path "$BUILD/module-cache" \
   "$ROOT/ThermalProbe/App/Sources/TemporalPreviewUpscaler.swift" \
   "$ROOT/ThermalProbe/Sources/ThermalBurst/Reconstruction.swift" \
   "$ROOT/ThermalProbe/Sources/ThermalBurst/MetalBurstSolver.swift" \
+  "$ROOT/ThermalProbe/Sources/ThermalBurst/LocalBurstReconstructor.swift" \
   "$ROOT/ThermalProbe/Prototype/Burst/Benchmark.swift" \
+  "$ROOT/ThermalProbe/Prototype/Burst/LocalBenchmark.swift" \
   "$ROOT/ThermalProbe/Prototype/Burst/main.swift" -o "$BUILD/burst-prototype"
 exec "$BUILD/burst-prototype" "$@"
