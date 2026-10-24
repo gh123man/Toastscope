@@ -1,6 +1,18 @@
 # 1024 × 768 snapshot experiment
 
-Status: **offline only; quality gate failed.** The existing 512×384 snapshot PR is independent of this experiment. No new app setting, capture format, live-preview change or device deployment is included.
+Status: **experimental iPad testing; quality gate still failed.** The existing 512×384 snapshot PR is independent of this experiment. At the user's request, build 37 adds an opt-in snapshot switch so it can be evaluated on the physical iPad. This does not promote 4× to the default or change live preview.
+
+## iPad test build 37
+
+Enable **Controls → Enhancements → 1024 × 768 snapshots (experimental)** while Multi-frame super-resolution and High-quality snapshots are on. The new switch defaults off and persists. Capture performs one background CPU solve at a time; the shutter shows progress. Settings reports 1024×768, processing time and either **4× reconstruction** or **2× fallback**. Noise and motion safeguards remain enabled. A fallback image has 1024×768 output pixels but adds no new detail beyond resizing the current 2× snapshot.
+
+Snapshots pin their original frame, history and presentation at capture. Frozen captures retain their matching history. The actual displayed preview is supplied as fallback, preserving its GPU output before resizing. The experiment remains isolated from the live GPU queue.
+
+Version 3 rich captures store the original sensor frame plus the exact 1024×768 Float32 plane. Version 1 raw and version 2 512×384 captures remain readable. The archive/import size bound is 5 MB; only the two supported reconstruction dimensions and finite values are accepted. Gallery's sidebar still switches between original sensor data and the stored reconstruction, and recoloring, Photos export, rich sharing and import support both sizes. Measurements remain native.
+
+The synthetic limitations and failures below still apply. This is an opt-in test build, not a claim of proven real-camera resolution improvement.
+
+Build 37 validation: 50 optimized core tests pass with Metal validation, including version 3 round-trip/import/edit preservation, malformed data rejection and exact use of a pinned preview during fallback. Normal 512×384 and experimental 1024×768 simulator gallery tests pass, including raw comparison, unchanged measurements, recoloring, Photos exports, rich sharing and preference persistence. The inspected experimental archive contains 196,608 original bytes and 3,145,728 reconstructed bytes. A full-size 4× replay is byte-identical to the previously evaluated prototype, including both resize controls and support; the known quality failures are therefore unchanged.
 
 The prototype directly reconstructs a 4× grid from original 256×192 thermal samples. It compares that output against both bilinear and Catmull–Rom bicubic resizing of the current 2× HQ snapshot. Increasing pixel count alone is not evidence of additional optical detail.
 
@@ -12,7 +24,7 @@ The prototype directly reconstructs a 4× grid from original 256×192 thermal sa
 - Estimate spatial noise from median high-pass residuals in low-gradient regions. Above 1.5 native quantization steps of estimated sigma, or without enough smooth samples, retain the current result. This estimate is uncalibrated and must not be interpreted as measured camera NETD.
 - Preserve the resized current snapshot bit-for-bit where support is zero. No sharpening post-pass or invented frames are used.
 
-All new reconstruction and benchmarking code lives under `Prototype/Burst`, outside the application target. The sole shared solver change makes the existing local-field helper internally accessible to the CLI; its algorithm is unchanged.
+The initial experiment lived outside the application target. For build 37, `HigherResolution.swift` moved into the shared ThermalBurst library and accepts the pinned display preview; benchmark generation remains under `Prototype/Burst`. Registration and reconstruction parameters are unchanged.
 
 ## Results on the development Mac
 
@@ -70,4 +82,4 @@ The 48 optimized core tests with Metal validation and an iOS build pass. The new
 
 ## Next decision
 
-Keep 512×384 as the shipping output. Before offering higher-resolution capture, measure the camera's spatial noise and edge-spread response using controlled targets and validate on separate recordings. Then evaluate a calibrated noise/blur model and potentially an intermediate 768×576 grid. Require a repeatable improvement over good resizing on real object boundaries and moving scenes, followed by iPad latency and memory measurements. The present results do not justify a 4× UI switch or a live-preview port.
+Keep 512×384 as the default output. Before promoting the experimental setting, measure the camera's spatial noise and edge-spread response using controlled targets and validate on separate recordings. Then evaluate a calibrated noise/blur model and potentially an intermediate 768×576 grid. Require a repeatable improvement over good resizing on real object boundaries and moving scenes, followed by iPad latency and memory measurements. The user requested the opt-in switch for direct testing despite the offline failures; those failures remain visible and no live-preview port is included.

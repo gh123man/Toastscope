@@ -17,6 +17,8 @@ struct CameraControls: View {
                     }
                     Toggle("High-quality snapshots", isOn: $model.highQualitySnapshots)
                         .disabled(!model.burstSuperResolution).accessibilityIdentifier("highQualitySnapshots")
+                    Toggle("1024 × 768 snapshots (experimental)", isOn: $model.higherResolutionSnapshots)
+                        .disabled(!model.burstSuperResolution || !model.highQualitySnapshots).accessibilityIdentifier("higherResolutionSnapshots")
                     if let status = model.snapshotQualityStatus {
                         Text(status).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("snapshotQualityStatus")
                     }

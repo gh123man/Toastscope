@@ -1,20 +1,20 @@
 import Foundation
 
-// Offline experiment only: intentionally excluded from the application target.
+// Experimental still-capture path; never used by the live renderer.
 // Reconstruct directly from original sensor integrals onto a 4x grid. A resized
 // 2x local snapshot is the prior and exact fallback, not the input observations.
-struct HigherResolutionResult {
-    let values, resizedSnapshot, cubicSnapshot, support: [Float]
-    let seconds: Double
-    let candidateCount: Int
-    let iterations: Int
-    let estimatedNoise: Float
-    let fallbackReason: String?
+public struct HigherResolutionResult: Sendable {
+    public let values, resizedSnapshot, cubicSnapshot, support: [Float]
+    public let seconds: Double
+    public let candidateCount: Int
+    public let iterations: Int
+    public let estimatedNoise: Float
+    public let fallbackReason: String?
 }
 
-struct HigherResolutionExperiment {
-    let iterations: Int
-    init(iterations: Int = 240) { self.iterations = iterations }
+public struct HigherResolutionExperiment: Sendable {
+    public let iterations: Int
+    public init(iterations: Int = 240) { self.iterations = iterations }
     struct Observation {
         let base: Int
         let wx, wy: SIMD8<Float>
@@ -60,15 +60,15 @@ struct HigherResolutionExperiment {
         return residuals[residuals.count/2]/(0.67449*sqrt(1.25))
     }
 
-    func reconstruct(_ frames: [BurstPlane]) throws -> HigherResolutionResult {
+    public func reconstruct(_ frames: [BurstPlane], preview: [Float]? = nil) throws -> HigherResolutionResult {
         guard (1...480).contains(iterations) else { throw BurstError.invalidInput("4x iteration count must be 1–480") }
         let started = Date()
         // This validates dimensions, continuity, counts and finite samples first.
         let local = LocalBurstReconstructor()
         let snapshot = try local.reconstruct(frames)
         let reference = frames.last!, w = reference.width, h = reference.height, ow = w*4, oh = h*4
-        let preview = try BurstReconstructor().reconstruct(Array(frames.suffix(8)))
-        let saved2x = try snapshot.preservingPreview(preview.values)
+        let displayed = try preview ?? BurstReconstructor().reconstruct(Array(frames.suffix(8))).values
+        let saved2x = try snapshot.preservingPreview(displayed)
         let fallback = BurstPlane(width:w*2,height:h*2,values:saved2x,time:0,sequence:0).doubled()
         let cubic = cubicDouble(saved2x,width:w*2,height:h*2)
         let noise = noiseEstimate(reference)

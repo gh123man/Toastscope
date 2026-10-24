@@ -78,6 +78,40 @@ final class ThermalCaptureTests: XCTestCase {
         var invalid = old; invalid.presentation.usesSuperSampling = true
         XCTAssertThrowsError(try invalid.encoded())
     }
+    func testFourTimesArchivePreservesNativeAndReconstructedDataThroughImport() async throws {
+        let raw = try fixture()
+        let values = (0..<1024*768).map { Float($0%8192)/67-20 }
+        var state = raw.presentation; state.usesSuperSampling = true
+        let capture = ThermalCapture(frame:try raw.frame(),capturedAt:raw.capturedAt,metadata:raw.metadata,demo:true,
+            presentation:state,previewPNG:Data(),superSampled:try ThermalSuperSampledPlane(celsius:values))
+        let encoded = try capture.encoded(), restored = try ThermalCapture.decode(encoded)
+        XCTAssertEqual(restored.version,3)
+        XCTAssertGreaterThan(encoded.count,2_000_000)
+        XCTAssertEqual(restored.superSampled?.width,1024)
+        XCTAssertEqual(restored.superSampled?.height,768)
+        XCTAssertEqual(try restored.superSampled?.values().map(\.bitPattern),values.map(\.bitPattern))
+        XCTAssertEqual(restored.rawYUYV,raw.rawYUYV)
+        XCTAssertEqual(try restored.frame().celsius,try raw.frame().celsius)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:directory) }
+        let repository = CaptureRepository(directory:directory)
+        let id = try await repository.importCapture(encoded)
+        state.usesSuperSampling = false; state.palette = ThermalPalette.arctic.rawValue
+        try await repository.update(id,presentation:state,previewPNG:Data())
+        let reopened = try await repository.load(id)
+        XCTAssertEqual(reopened.superSampled?.celsiusFloat32LE,restored.superSampled?.celsiusFloat32LE)
+        XCTAssertFalse(reopened.presentation.usesSuperSampling)
+        var invalid = try XCTUnwrap(PropertyListSerialization.propertyList(from:encoded,format:nil) as? [String:Any])
+        invalid["version"] = 2
+        XCTAssertThrowsError(try ThermalCapture.decode(PropertyListSerialization.data(fromPropertyList:invalid,format:.binary,options:0)))
+        invalid["version"] = 3
+        var plane = try XCTUnwrap(invalid["superSampled"] as? [String:Any])
+        plane["width"] = Int.max; invalid["superSampled"] = plane
+        XCTAssertThrowsError(try ThermalCapture.decode(PropertyListSerialization.data(fromPropertyList:invalid,format:.binary,options:0)))
+        var nonfinite = values; nonfinite[10] = .infinity
+        XCTAssertThrowsError(try ThermalSuperSampledPlane(celsius:nonfinite))
+        XCTAssertThrowsError(try ThermalCapture.decode(Data(count:ThermalCapture.maximumFileSize+1)))
+    }
     func testSuperSampledPayloadRejectsMalformedAndNonfiniteData() throws {
         XCTAssertThrowsError(try ThermalSuperSampledPlane(celsius: [0]))
         var values = [Float](repeating: 20, count: 512*384); values[100] = .nan
