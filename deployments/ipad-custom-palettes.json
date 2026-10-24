@@ -3,7 +3,7 @@
   "build": 44,
   "driver_build": 12,
   "prepared_at": "2026-10-24T20:29:35.734630+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "38e61423923222e4ed05adbfc01d4bf54607c007",
   "purpose": "Add custom gradient palettes, persistent palette ordering and selection, deletion, and portable capture colors.",
@@ -11,15 +11,17 @@
     "56 core tests passed",
     "iPad simulator UI test passed for creation, selection persistence, drag reordering, deletion fallback and reopening a saved capture after palette deletion",
     "Unsigned iOS build passed",
-    "Signed iOS build 44 passed; deep strict codesign verification passed"
+    "Signed iOS build 44 passed; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded; device app inventory confirms build 44"
   ],
   "pending_checks": [
-    "Physical iPad installation and launch",
-    "User review of palette editor and management on the iPad"
+    "User review of custom palettes on the physical iPad; installation alone does not verify live camera image quality"
   ],
   "files_sha256": {
     "ThermalProbe": "e8ec48a4488a93bd4c5c85a4ad83f7b318f90e6b50d50d1c924ff74c8b81ecc3",
     "ThermalProbe.debug.dylib": "95199892ff182f66f924c84e38134240074e948de60a993597c4dfb567be19cb",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "79c847a3ee598222a7315d4559367cd131c9dd4d4513faba992c8bfe825c6eb5"
-  }
+  },
+  "deployment_commit": "540856366ba3620474c9e001ccc29d56bd55e7cc",
+  "deployed_at": "2026-10-24T20:30:08.290438+00:00"
 }
