@@ -46,6 +46,18 @@ extension ThermalDisplayTests {
         XCTAssertLessThan(rotated.y, 0.01)
         XCTAssertEqual(ThermalOrientation.clockwise.aspectRatio, 0.75)
     }
+    func testMirroringIsHorizontalAfterEveryRotationAndPreservesPixelMapping() {
+        for orientation in ThermalOrientation.allCases {
+            for y in 0..<192 { for x in 0..<256 {
+                let pixel = ThermalPixel(normalizedX: (Double(x)+0.5)/256, normalizedY: (Double(y)+0.5)/192)
+                let normal = orientation.displayPosition(pixel)
+                let mirrored = orientation.displayPosition(pixel, mirrored: true)
+                XCTAssertEqual(mirrored.x, 1-normal.x, accuracy: 1e-12)
+                XCTAssertEqual(mirrored.y, normal.y, accuracy: 1e-12)
+                XCTAssertEqual(orientation.sensorPixel(x: mirrored.x, y: mirrored.y, mirrored: true), pixel)
+            } }
+        }
+    }
     func testExtremaHoldThroughNoiseButFollowRealTemperatureChanges() {
         var tracker = ThermalExtremaTracker()
         var values = [Double](repeating: 25, count: 49152)

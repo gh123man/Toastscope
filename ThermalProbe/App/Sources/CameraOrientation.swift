@@ -47,6 +47,7 @@ struct ThermalCanvas: View, Animatable {
     var size: CGSize
     var rotationDegrees: Double? = nil
     var region: ThermalRegion? = nil
+    var mirrored = false
     var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
         get { .init(angle, .init(size.width, size.height)) }
         set {
@@ -64,7 +65,8 @@ struct ThermalCanvas: View, Animatable {
     private func position(_ pixel: ThermalPixel) -> CGPoint {
         let x = (Double(pixel.x) + 0.5 - 128) / 256 * sensorWidth
         let y = (Double(pixel.y) + 0.5 - 96) / 256 * sensorWidth
-        return CGPoint(x: size.width / 2 + x * cos(radians) - y * sin(radians),
+        let displayX = x * cos(radians) - y * sin(radians)
+        return CGPoint(x: size.width / 2 + (mirrored ? -displayX : displayX),
                        y: size.height / 2 + x * sin(radians) + y * cos(radians))
     }
     private func temperature(_ value: Double) -> String {
@@ -76,6 +78,7 @@ struct ThermalCanvas: View, Animatable {
                 .frame(width: sensorWidth, height: sensorWidth * 0.75)
                 .rotationEffect(.degrees(angle))
                 .frame(width: size.width, height: size.height)
+                .scaleEffect(x: mirrored ? -1 : 1, y: 1)
             if let picture {
                 if let region {
                     let a = position(ThermalPixel(normalizedX: (Double(region.x0)+0.5)/256, normalizedY: (Double(region.y0)+0.5)/192))

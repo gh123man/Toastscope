@@ -46,12 +46,12 @@ final class CameraUITests: XCTestCase {
                 .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         }
         XCTAssertEqual(toggle.value as? String, "1", "The preference must survive relaunch")
-        toggle.tap() // Restore the default for other UI tests.
+        toggle.tap() // Leave an explicit off preference for other UI tests.
     }
 
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
@@ -72,6 +72,13 @@ final class CameraUITests: XCTestCase {
         thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
         XCTAssertNotEqual(thermal.label, previousTemperature)
         let measuredPixel = thermal.label
+        app.buttons["mirrorImage"].tap()
+        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        XCTAssertEqual(thermal.label, measuredPixel)
+        thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.15)).tap()
+        XCTAssertEqual(thermal.label, measuredPixel)
+        XCTAssertFalse(app.staticTexts["Rotate"].exists)
+        save("mirrored-standard-camera")
         let rotate = app.buttons["rotateImage"]
         rotate.tap()
         let quarterTurn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height * 0.9 }, object: nil)
@@ -114,8 +121,12 @@ final class CameraUITests: XCTestCase {
         let portraitAspect = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portraitAspect], timeout: 5), .completed)
         save("portrait-live")
+        let shutterPosition = app.buttons["saveCapture"].frame
         app.buttons["saveCapture"].tap()
-        XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 captures saved"), object: app.buttons["saveCapture"])
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
+        XCTAssertFalse(app.staticTexts["Saved to gallery"].exists)
+        XCTAssertEqual(app.buttons["saveCapture"].frame.minY, shutterPosition.minY, accuracy: 1)
         XCTAssertEqual(app.buttons["openGallery"].label, "Gallery. Most recent capture")
         XCTAssertGreaterThan(app.buttons["openGallery"].frame.midX, app.buttons["saveCapture"].frame.midX)
         XCTAssertEqual(app.buttons["openGallery"].frame.midY, app.buttons["saveCapture"].frame.midY, accuracy: 12)
@@ -124,16 +135,76 @@ final class CameraUITests: XCTestCase {
         app.launchArguments = ["--demo"]
         app.launch()
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
         XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
+    }
+    func testFullscreenCameraCaptureAndGallery() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["toggleFullscreen"].waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let standardWidth = image.frame.width
+        app.buttons["toggleFullscreen"].tap()
+        XCTAssertTrue(app.buttons["Exit fullscreen"].exists)
+        XCTAssertFalse(app.buttons["Camera controls and settings"].exists)
+        XCTAssertFalse(app.buttons["Iron"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch.exists)
+        XCTAssertGreaterThan(image.frame.width, standardWidth)
+        XCTAssertTrue(app.staticTexts["hotMarkerTemperature"].exists)
+        XCTAssertTrue(app.staticTexts["coldMarkerTemperature"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch.exists)
+        app.buttons["Freeze"].tap()
+        let before = image.label
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.25)).tap()
+        XCTAssertNotEqual(image.label, before)
+        let measurement = image.label
+        app.buttons["mirrorImage"].tap()
+        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)).tap()
+        XCTAssertEqual(image.label, measurement)
+        app.buttons["Auto scale"].tap()
+        XCTAssertTrue(app.buttons["Scale locked"].exists)
+        save("fullscreen-landscape")
+        app.buttons["Rotate image 90 degrees clockwise"].tap()
+        let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in image.frame.width < image.frame.height * 0.9 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 5), .completed)
+        XCTAssertEqual(image.label, measurement)
+        XCUIDevice.shared.orientation = .portrait
+        let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.width < app.frame.height }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 5), .completed)
+        XCTAssertTrue(app.buttons["saveCapture"].isHittable)
+        XCTAssertTrue(app.buttons["openGallery"].isHittable)
+        save("fullscreen-portrait")
+        let shutterPosition = app.buttons["saveCapture"].frame
+        app.buttons["saveCapture"].tap()
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 captures saved"), object: app.buttons["saveCapture"])
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
+        XCTAssertEqual(app.buttons["saveCapture"].frame.minY, shutterPosition.minY, accuracy: 1)
+        app.buttons["openGallery"].tap()
+        XCTAssertTrue(app.buttons["closeGallery"].waitForExistence(timeout: 5))
+        app.buttons["closeGallery"].tap()
+        XCTAssertTrue(app.buttons["Exit fullscreen"].waitForExistence(timeout: 5))
+        XCTAssertEqual(image.label, measurement)
+        app.buttons["toggleFullscreen"].tap()
+        XCTAssertTrue(app.buttons["Camera controls and settings"].exists)
+        XCTAssertTrue(app.buttons["Iron"].exists)
+        XCTAssertTrue(app.buttons["Close camera controls"].exists)
     }
     func testGalleryRetainsMeasurementsEditsAndExports() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-ironDefaultApplied", "NO"]
+        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-ironDefaultApplied", "NO", "-cameraMirrored", "YES"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["saveCapture"].waitForExistence(timeout: 10))
+        let shutterPosition = app.buttons["saveCapture"].frame
         app.buttons["saveCapture"].tap()
-        XCTAssertTrue(app.staticTexts["Saved to gallery"].waitForExistence(timeout: 10))
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 captures saved"), object: app.buttons["saveCapture"])
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
+        XCTAssertFalse(app.staticTexts["Saved to gallery"].exists)
+        XCTAssertEqual(app.buttons["saveCapture"].frame.minY, shutterPosition.minY, accuracy: 1)
         app.buttons["openGallery"].tap()
         let firstCapture = app.buttons.matching(identifier: "galleryCapture").firstMatch
         XCTAssertTrue(firstCapture.waitForExistence(timeout: 10))

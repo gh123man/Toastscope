@@ -39,9 +39,13 @@ import P2CameraKit
     let gallery = CaptureGalleryStore()
     @Published var showGallery = false
     @Published var savingCapture = false
-    @Published var captureStatus: String?
+    @Published private(set) var savedCaptureCount = 0
     private var pictureCameraMetadata: [String: String] = [:]
     private var controlsReadAt: Date?
+    @Published var mirrored = false {
+        didSet { UserDefaults.standard.set(mirrored, forKey: "cameraMirrored") }
+    }
+    func toggleMirror() { mirrored.toggle() }
     @Published var orientation: ThermalOrientation = .clockwise
     @Published private(set) var imageRotation: ThermalOrientation = .upright {
         didSet { UserDefaults.standard.set(imageRotation.rawValue, forKey: "cameraRotation") }
@@ -88,6 +92,7 @@ import P2CameraKit
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         imageRotationSteps = imageRotation.rawValue
+        mirrored = UserDefaults.standard.bool(forKey: "cameraMirrored")
         let span = UserDefaults.standard.object(forKey: "minimumColorSpan") as? Double ?? 3
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
@@ -283,7 +288,7 @@ import P2CameraKit
         guard let picture, !savingCapture else { return }
         do {
             let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
-                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold)
+                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored)
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
             metadata["Preview enhancement when saved"] = picture.upscalingStatus
@@ -292,14 +297,15 @@ import P2CameraKit
             metadata["Scale locked when saved"] = String(lockedScale != nil)
             let capture = ThermalCapture(frame: picture.frame, capturedAt: picture.capturedAt, metadata: metadata,
                 demo: demo, presentation: presentation, previewPNG: preview)
-            savingCapture = true; captureStatus = "Saving capture…"
+            savingCapture = true
             Task {
                 defer { savingCapture = false }
                 do {
                     try await gallery.save(capture)
-                    captureStatus = "Saved to gallery"
+                    savedCaptureCount += 1
+                    if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: "Capture saved") }
                     append("Rich capture saved locally with original frame, temperature data and metadata")
-                } catch { captureStatus = nil; self.error = "Could not save capture: \(error.localizedDescription)" }
+                } catch { self.error = "Could not save capture: \(error.localizedDescription)" }
             }
         } catch { self.error = "Could not prepare capture: \(error.localizedDescription)" }
     }

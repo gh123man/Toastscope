@@ -1,0 +1,29 @@
+{
+  "environment": "personal-ipad-shutter-feedback",
+  "build": 26,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T20:56:27.928890+00:00",
+  "status": "installed-and-launched",
+  "purpose": "Remove capture status row; overlay a short shutter flash on capture press and pop the gallery thumbnail only after a successful save; respect Reduce Motion and preserve layout",
+  "validation": [
+    "Unsigned and signed iPad builds passed",
+    "Simulator UI test build passed",
+    "Camera layout and full gallery workflow UI tests passed on an isolated iPad simulator",
+    "Capture controls retain their vertical position before and after saving; no saved-status row appears",
+    "Shared-simulator attempt was invalidated by a concurrent worktree replacing its test runner; isolated rerun passed",
+    "Build 26 installed and launched on the physical iPad",
+    "Fresh build-26 report confirms receipt of a complete 196608-byte direct USB frame",
+    "Post-capture screenshot reviewed: no status row and stable controls"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "0cb67121000ac8083340d78b14666c29b46bf1b7d58b62459a9438d503f0b315",
+    "ThermalProbe.debug.dylib": "878c289922a5f7bb008b3709c26d60f0a8267aaac88b9acabe6baa4806214091",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "8fc3f4002a7b4fcbe7ed794cc42dff63f06420138cfd64bd960d997a21aeb5c5"
+  },
+  "pending_checks": [
+    "User confirmation of shutter flash and thumbnail animation on physical iPad"
+  ],
+  "source_commit": "f47cf32",
+  "deployment_commit": "11f209e",
+  "deployed_at": "2026-10-23T21:03:39.670019+00:00"
+}
