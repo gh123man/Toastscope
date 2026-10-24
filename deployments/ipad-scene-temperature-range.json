@@ -3,7 +3,7 @@
   "build": 42,
   "driver_build": 12,
   "prepared_at": "2026-10-24T19:40:06.697059+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed deployment record committed and pushed before device installation",
   "source_commit": "32da63a4739f835360b53f518421b4bbbddc8f6c",
   "purpose": "Add a cold-to-hot scene range bar, hottest-minus-coldest temperature difference and pixel-weighted average marker alongside the live histogram.",
@@ -11,15 +11,17 @@
     "48 Swift tests passed, including uniform and subzero ranges and pixel-weighted averages",
     "Unsigned iOS build passed",
     "Signed iOS build 42 passed",
-    "codesign --verify --deep --strict passed"
+    "codesign --verify --deep --strict passed",
+    "Physical M4 iPad installation and launch succeeded after pushing source and signed deployment record"
   ],
   "pending_checks": [
-    "Physical iPad installation and launch",
     "User review of scene range graph, freeze and units on the iPad"
   ],
   "files_sha256": {
     "ThermalProbe": "92ea84e9016bfb4456c45c16bfbe6867dcf7284dd4cefeaa4f120add9b25d56b",
     "ThermalProbe.debug.dylib": "29cd3390ce6575834355851801db2c79f1712389e9fc20c6a42016b9232ca19a",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "4f87d2841f278dd8f42ae000913975952fce3c6c78c4b11457cd6c6faecb10fa"
-  }
+  },
+  "deployment_commit": "61119b2fdfc6cc512b11e0f375cbb24c49abf52b",
+  "deployed_at": "2026-10-24T19:40:34.736350+00:00"
 }
