@@ -50,3 +50,11 @@ Build 27 refines confident motion matches to quarter-pixel offsets using bilinea
 
 
 The post-MetalFX noise-reduction and edge-sharpening filters introduced in build 27 were subsequently removed after the user reported degraded quality, particularly sharpening that re-emphasized pixel boundaries. Their UI controls, processing code and preference reads are removed; previously stored filter preferences have no effect. MetalFX, its toggle and fractional motion alignment remain. Deployment records for build 27 describe the historical installed build, not the current source. Build 30 includes this removal together with the current fullscreen, mirror and rich-gallery features; see deployments/ipad-main-build30.json for deployment status.
+
+### Adaptive super-resolution noise reduction
+
+The current source applies spatial noise reduction automatically with Multi-frame super-resolution. It estimates noise on the native temperature grid, then smooths the 512×384 display plane before coloring. Flat regions receive stronger smoothing; edges and high-contrast detail receive less. Single-frame fallback and collecting views receive the same treatment, so textureless scenes can benefit even when reconstruction is unavailable. There is no added sharpening or temporal accumulation. Raw preview and the optional MetalFX path keep their existing behavior.
+
+The displayed filtered plane is retained when freezing, recoloring or saving an enhanced capture. Gallery and exports reuse that plane, without applying another denoising pass. Old saved captures keep their original appearance. Spot, area, minimum and maximum temperatures still use the original sensor data.
+
+Build 42 is installed and launched on the iPad; live quality and sustained performance have not yet been judged. Compare flat walls, faint temperature differences, thin edges, small hot objects, motion and shutter corrections on hardware. Features near the noise level can soften; fixed sensor patterns and drift may still need shutter correction. The 0.12 °C noise-estimate cap is a conservative tuning limit, not a measured noise specification. Existing super-resolution timing figures predate this change.

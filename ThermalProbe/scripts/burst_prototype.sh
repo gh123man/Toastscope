@@ -5,6 +5,7 @@ BUILD="$ROOT/ThermalProbe/.dist/burst-prototype"
 mkdir -p "$BUILD"
 xcrun swiftc -O -module-cache-path "$BUILD/module-cache" \
   "$ROOT/ThermalProbe/Sources/ThermalProbeCore/ThermalFrame.swift" \
+  "$ROOT/ThermalProbe/Sources/ThermalProbeCore/ThermalPreviewDenoiser.swift" \
   "$ROOT/ThermalProbe/App/Sources/TemporalPreviewUpscaler.swift" \
   "$ROOT/ThermalProbe/Sources/ThermalBurst/Reconstruction.swift" \
   "$ROOT/ThermalProbe/Sources/ThermalBurst/MetalBurstSolver.swift" \
