@@ -84,7 +84,7 @@ struct CaptureGalleryScreen: View {
                     ContentUnavailableView("Your thermal gallery", systemImage: "square.stack.3d.up", description: Text("Captures keep their temperature data, so you can measure and recolor them later. Use the camera button to save your first capture."))
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8, pinnedViews: [.sectionHeaders]) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) {
                             ForEach(days, id: \.date) { day in
                                 Section {
                                     ForEach(day.captures) { item in
@@ -100,7 +100,6 @@ struct CaptureGalleryScreen: View {
                                         .font(.headline)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.vertical, 12)
-                                        .background(Color(uiColor: .systemBackground))
                                         .accessibilityAddTraits(.isHeader)
                                         .accessibilityIdentifier("galleryDayHeader")
                                 }
