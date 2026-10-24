@@ -173,3 +173,7 @@ Requirements: Xcode, Apple's Python 3, and XcodeGen (`brew bundle`). Descriptor 
 ## iPad camera interface
 
 The new camera interface adds six display palettes, a draggable temperature spot, hot/cold markers, a lockable temperature scale, freeze/resume, annotated PNG captures and readback-checked camera controls. See [the iPad app guide](docs/IPAD_APP.md). The Enhancements section contains the experimental MetalFX temporal upscaling toggle (2× raw thermal preview), enabled by default on supported devices unless a saved preference overrides it. The added noise-reduction and sharpening filters were removed after hardware feedback showed degraded quality and visible pixel boundaries; see the guide for limits and outstanding iPad quality/performance checks. The raw capture driver remains unchanged at build 12.
+
+## Offline burst reconstruction prototype
+
+An experimental [multi-frame thermal super-resolution prototype](ThermalProbe/Prototype/Burst/README.md) provides synthetic quality gates, original-frame burst capture/replay and comparisons with MetalFX. Run it through `./run.sh --burst-prototype`; it is excluded from the live app. Real-camera validation is still required before live integration.

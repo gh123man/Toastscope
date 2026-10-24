@@ -10,7 +10,12 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     var count = 0
     var began: Date?
     let streaming = CommandLine.arguments.contains("--stream")
-    init(destination: URL) { self.destination = destination }
+    let burstDirectory: URL?
+    var burstFrames: [[String: Any]] = []
+    var firstBurstTime: Double?
+    init(destination: URL, burstDirectory: URL? = nil) {
+        self.destination = destination; self.burstDirectory = burstDirectory
+    }
     func start() throws {
         let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
         for d in discovery.devices {
@@ -42,7 +47,7 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         count += 1
         if began == nil { began = Date() }
-        if count == 75 || (streaming && count >= 25) {
+        if count == 75 || (streaming && count >= 25) || (burstDirectory != nil && count >= 25) {
             CVPixelBufferLockBaseAddress(buffer, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
             let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
@@ -53,15 +58,44 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             var bytes = Data()
             for row in 0..<height { bytes.append(base.advanced(by: row * stride).assumingMemoryBound(to: UInt8.self), count: width * 2) }
             do {
-                try bytes.write(to: destination, options: .atomic)
-                if !streaming { print("SAVED \(bytes.count) bytes \(destination.path)"); exit(0) }
+                if let burstDirectory {
+                    let time = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+                    guard time.isFinite else { print("INVALID_SAMPLE_TIME"); exit(8) }
+                    if firstBurstTime == nil { firstBurstTime = time }
+                    let relative = time - firstBurstTime!
+                    guard relative >= 0, relative < 1 else { print("BURST_TIME_DISCONTINUITY; retry capture"); exit(8) }
+                    let sequence = Int((relative*25).rounded())
+                    guard sequence == burstFrames.count else { print("BURST_FRAME_GAP; retry capture"); exit(8) }
+                    let filename = String(format: "frame-%03d.yuyv", sequence)
+                    try bytes.write(to: burstDirectory.appendingPathComponent(filename), options: .atomic)
+                    burstFrames.append(["file": filename, "sequence": sequence, "time": relative])
+                    if burstFrames.count == 12 {
+                        let manifest: [String: Any] = ["schemaVersion": 1, "width": 256, "height": 192,
+                            "format": "packed-yuyv-256x384", "source": "Mac AVFoundation original packed frames; not iPad validation", "frames": burstFrames]
+                        let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted,.sortedKeys])
+                        try data.write(to: burstDirectory.appendingPathComponent("manifest.json"), options: .atomic)
+                        print("SAVED 12 original frames and manifest to \(burstDirectory.path)"); exit(0)
+                    }
+                } else {
+                    try bytes.write(to: destination, options: .atomic)
+                }
+                if burstDirectory == nil && !streaming { print("SAVED \(bytes.count) bytes \(destination.path)"); exit(0) }
             }
             catch { print(error); exit(4) }
         }
     }
 }
 let path = CommandLine.arguments.dropFirst().first ?? "research/evidence/frame.yuyv"
-let probe = Probe(destination: URL(fileURLWithPath: path))
+var burstDirectory: URL?
+if let index = CommandLine.arguments.firstIndex(of: "--burst-directory") {
+    guard index+1 < CommandLine.arguments.count else { print("Missing burst directory"); exit(2) }
+    let url = URL(fileURLWithPath: CommandLine.arguments[index+1])
+    guard !FileManager.default.fileExists(atPath: url.path) else { print("Burst directory already exists; choose a new path"); exit(2) }
+    do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    catch { print(error); exit(2) }
+    burstDirectory = url
+}
+let probe = Probe(destination: URL(fileURLWithPath: path), burstDirectory: burstDirectory)
 print("CAMERA_AUTH \(AVCaptureDevice.authorizationStatus(for: .video).rawValue)")
 AVCaptureDevice.requestAccess(for: .video) { allowed in
     guard allowed else { print("CAMERA_PERMISSION_DENIED"); exit(5) }

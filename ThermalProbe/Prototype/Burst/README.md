@@ -1,0 +1,92 @@
+# Thermal burst super-resolution prototype
+
+This is an **offline CPU prototype**, excluded from the application and Swift package targets. MetalFX remains the live-preview default. No device deployment or live multi-frame mode is included.
+
+## Run
+
+Use a new output directory for each run; existing results are never overwritten. Keep recordings, images and reports in ignored local evidence:
+
+```sh
+./run.sh --test-burst research/evidence/burst-quality-01
+./run.sh --burst-prototype --synthetic --output research/evidence/burst-quality-02
+./run.sh --burst-prototype --synthetic --case fine_lines --output research/evidence/burst-lines-01
+```
+
+`--test-burst` runs the full synthetic suite plus packed-frame replay equality, malformed-manifest rejection and output-preservation checks. `--burst-prototype` runs only the requested benchmark or replay. The script compiles optimized Swift and runs the existing MetalFX implementation for comparison when a supported GPU is available. Unsupported MetalFX produces an absent metric, not a fabricated pass; initialization/execution failures on a supported device fail the run. No third-party runtime dependencies are required.
+
+Each case writes grayscale PNGs, Float32 planes, support masks, a synthetic packed-frame burst and JSON metrics. `report.json` records `passed`, whether the whole suite ran, and the outstanding real-camera gate. A failed synthetic gate exits nonzero. The public parameter range is 2–12 consecutive frames; the benchmark uses eight. The newest frame is the reference.
+
+To replay a saved burst:
+
+```sh
+./run.sh --burst-prototype \
+  --manifest research/evidence/burst-quality-01/slanted_edge/input-burst/manifest.json \
+  --output research/evidence/burst-replay-01
+```
+
+Replay emits the reconstruction, bilinear baseline, support mask and MetalFX comparison plus alignment diagnostics. Replay completion does not establish image quality: there is no independent high-resolution ground truth for real recordings. `burst-celsius.f32le` is row-major 512×384 little-endian Float32, a display reconstruction rather than additional measured temperatures. PNG limits are recorded in the replay report. Original input files are read only.
+
+## Capture real input when the camera is available
+
+Connect the P2 Pro directly to the Mac and run:
+
+```sh
+./run.sh --capture-burst research/evidence/burst-real-01
+```
+
+The existing AVFoundation probe warms up for 24 frames, then saves 12 original packed frames and a manifest. It requests the verified 256×384 YUYV format and refuses converted video. Presentation timestamps detect gaps at the requested 25 fps. Incomplete bursts lack a completed manifest; retry into a new directory. This path was compiled/typechecked but has not been physically exercised for burst recording. Mac capture does not prove iPad or iPhone operation. No camera controls or calibration parameters are changed.
+
+Manifest schema:
+
+```json
+{
+  "schemaVersion": 1,
+  "width": 256,
+  "height": 192,
+  "format": "packed-yuyv-256x384",
+  "frames": [
+    {"file": "frame-000.yuyv", "sequence": 0, "time": 0.0},
+    {"file": "frame-001.yuyv", "sequence": 1, "time": 0.04}
+  ]
+}
+```
+
+Times are increasing seconds in one clock domain. Sequence numbers must be consecutive and gaps cannot exceed 100 ms. Files must be exactly 196,608 bytes, with the original 256×192 video plane followed by the temperature plane. The existing `ThermalFrame` decoder supplies the calibrated temperature words; these are not unprocessed sensor ADC readings. The reader bounds file sizes and rejects paths/symlinks outside the manifest directory.
+
+## Reconstruction
+
+1. Register each original thermal plane to the newest reference. Two low-pass passes reduce aliasing for registration only. Search ±4 sensor pixels on an integer grid, then refine to 1/64 pixel. Trim the largest 20% of matching residuals so moving objects do not dominate translation. Ambiguous matches and search-boundary motion are rejected.
+2. Compute local consistency weights, expand rejected regions and conservatively veto reconstruction where an accepted frame disagrees. This version models translation only; it does not claim dense optical flow, rotation, scale or parallax support.
+3. Require at least three distinct subpixel phases spanning both axes. Repeated frames, flat scenes and one-axis sampling fall back to the newest bilinear frame. Insufficient coverage is also handled per output pixel.
+4. Model each translated sensor pixel as an area integral over the 2× grid. Solve a weighted least-squares problem with a weak newest-frame prior and spatial regularization, using 60 normalized gradient/back-projection iterations. Spatial regularization prevents the inverse operation from amplifying noise. There is no sharpening post-pass or generated intermediate frame.
+5. Feather reconstruction eligibility inward and apply the palette/display mapping only after solving. Original measurements and app captures are unaffected.
+
+This independent reference solver is simpler than the full [handheld burst method documented in IPOL](https://www.ipol.im/pub/art/2023/460/): it uses a regularized inverse pixel-integration model rather than reproducing that paper's Bayer demosaicing and anisotropic kernel fusion. No reference implementation code was copied. A real camera's optical blur and internal processing may invalidate the assumed observation model.
+
+## Quality gate and current results
+
+The synthetic generator integrates independent continuous scenes by quadrature, adds noise and quantizes to the thermal decoder's 1/64 K grid. Ground truth integrates the same scene over half-sized output cells. This is not a calibrated simulation of the P2 Pro lens or internal processing.
+
+All 11 cases passed on the development Mac: slanted edge, larger translations, a separate higher-noise seed, fine lines, moving object, repeated frames, flat field, scene cut, weak contrast, out-of-range motion and one-axis sampling. Input checks reject malformed/nonfinite planes, duplicates, missing/stale frames and excessive burst length.
+
+| Synthetic case | Bilinear thermal RMSE | Burst thermal RMSE | Change |
+| --- | ---: | ---: | ---: |
+| Slanted edge | 0.0334 °C | 0.0121 °C | 63.7% lower |
+| Larger translated edge | 0.0334 °C | 0.0123 °C | 63.3% lower |
+| Higher-noise edge | 0.0392 °C | 0.0276 °C | 29.6% lower |
+| Fine lines | 0.3651 °C | 0.0865 °C | 76.3% lower |
+| Moving object | 0.0323 °C | 0.0328 °C | 1.4% higher; within the 5% non-regression tolerance |
+
+The slanted edge's 10–90% width is 1.675 sensor pixels for bilinear, 1.000 for reconstruction and 0.975 for ground truth. The known 0.65-cycle/sensor-pixel line amplitude is 0.086 for bilinear, 0.668 for reconstruction and 0.878 for truth. These checks distinguish detail recovery from merely increasing contrast. The primary error metric excludes a 16-output-pixel border; full images and support maps expose border fallback.
+
+MetalFX uses the existing app's 8-bit grayscale color path at fixed 20–40 °C limits, while reconstruction works on floating-point thermal values. Reports therefore include separate equally quantized grayscale output errors. For the slanted edge, these were 0.0404/0.0257/0.0496 equivalent °C for bilinear/burst/MetalFX; for fine lines, 0.3657/0.0894/0.3539. This compares the pipelines, not isolated algorithms or temperature accuracy. Color palettes and iPad rendering remain untested here.
+
+The solver took roughly 0.26 seconds per eight-frame burst on this Mac, excluding scene generation, output encoding and MetalFX. This does not meet a 40 ms budget for 25 fps and is not an iPad performance result. Visual inspection confirmed recovered fine-line spacing and fallback around moving regions in the synthetic outputs. The existing 31 core tests also passed. Physical burst input was unavailable, so **the real-camera gate is NOT RUN**.
+
+## Before live integration
+
+- Capture several independent bursts of slanted warm edges, fine separated objects, slight hand motion, a moving hand/occlusions, low contrast, rotation/parallax and shutter correction. Keep raw recordings local.
+- Compare the same inputs under locked display limits against MetalFX and bilinear. Require repeatable improvement in edge placement or resolved separation without visible trails, halos, ringing or heat-pattern distortion. A sharper-looking image or a synthetic pass alone is insufficient.
+- Measure the P2 Pro's blur/noise and temporal processing effects. Adjust the observation model and validate on held-out recordings. Add local/coarse-to-fine motion as needed; report unsupported geometry instead of trusting global translation.
+- Only after that gate passes, port the validated solver to Metal, add a bounded frame-history buffer before display-frame dropping, and measure latency, sustained frame rate, memory and heat on the iPad.
+- Then add Native / MetalFX / Multi-frame SR under Enhancements, preserve native measurements, retain the reconstructed plane for frozen recoloring, and explicitly define saved-burst/export behavior. Keep MetalFX as the default during evaluation.
