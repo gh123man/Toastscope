@@ -231,10 +231,10 @@ final class CameraUITests: XCTestCase {
         app.buttons["Camera controls and settings"].tap()
         app.buttons["settingsDisplay"].tap()
         XCTAssertTrue(app.buttons["Close camera controls"].waitForExistence(timeout: 3))
-        let controls = app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch
-        XCTAssertGreaterThanOrEqual(controls.frame.minX, thermal.frame.maxX)
-        XCTAssertTrue(thermal.isHittable)
-        save("landscape-inline-controls")
+        let modal = app.descendants(matching: .any).matching(identifier: "cameraControlsModal").firstMatch
+        XCTAssertTrue(modal.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch.exists)
+        save("landscape-modal-controls")
         XCTAssertTrue(app.staticTexts["Changes displayed units only. The camera measurement stays the same."].exists)
         XCTAssertFalse(app.staticTexts["Camera video processing"].exists)
         app.buttons["temperatureUnit"].tap()
@@ -243,11 +243,11 @@ final class CameraUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.width < app.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 5), .completed)
-        XCTAssertGreaterThanOrEqual(controls.frame.minX, thermal.frame.maxX)
+        XCTAssertTrue(modal.exists, "An open settings sheet stays modal through rotation")
+        save("portrait-modal-controls")
+        app.buttons["Close camera controls"].tap()
         // A frozen capture retains its orientation when the iPad moves.
         XCTAssertGreaterThan(thermal.frame.width, thermal.frame.height)
-        save("portrait-inline-controls")
-        app.buttons["Close camera controls"].tap()
         app.buttons["freeze"].tap()
         let portraitAspect = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portraitAspect], timeout: 5), .completed)
@@ -275,7 +275,6 @@ final class CameraUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["toggleFullscreen"].waitForExistence(timeout: 10))
-        app.buttons["Camera controls and settings"].tap()
         let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
         let standardWidth = image.frame.width
         app.buttons["toggleFullscreen"].tap()
@@ -322,7 +321,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["toggleFullscreen"].tap()
         XCTAssertTrue(app.buttons["Camera controls and settings"].exists)
         XCTAssertTrue(app.buttons["Iron"].exists)
-        XCTAssertTrue(app.buttons["Close camera controls"].exists)
+        XCTAssertFalse(app.buttons["Close camera controls"].exists)
     }
     func testGalleryRetainsMeasurementsEditsAndExports() {
         let app = XCUIApplication()
@@ -419,8 +418,11 @@ final class CameraUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(selectedSpan, 9)
         XCTAssertTrue((scale.value as? String ?? "").contains(String(format: "Span %.1f °C", selectedSpan)))
         XCTAssertEqual(thermal.label, temperature)
+        app.buttons["Close camera controls"].tap()
         app.buttons["Auto scale"].tap()
         let locked = scale.value as? String
+        app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         app.sliders["Minimum color span"].adjust(toNormalizedSliderPosition: 0)
         XCTAssertEqual(scale.value as? String, locked)
         app.navigationBars.buttons["Settings"].tap()
@@ -430,6 +432,39 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue((scale.value as? String ?? "").contains(String(format: "Span %.1f °F", selectedSpan * 1.8)))
         save("automatic-scale-controls")
     }
+    func testAdaptiveSettingsPresentation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
+        let compact = app.frame.width < 800 || app.frame.height < 700
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let originalFrame = image.frame
+        let inline = app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch
+        let modal = app.descendants(matching: .any).matching(identifier: "cameraControlsModal").firstMatch
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertTrue((compact ? modal : inline).waitForExistence(timeout: 5))
+        if !compact {
+            XCTAssertGreaterThanOrEqual(inline.frame.minX, image.frame.maxX)
+        }
+        save(compact ? "settings-compact-modal" : "settings-roomy-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(modal.waitForExistence(timeout: 5))
+        XCTAssertFalse(inline.exists)
+        app.buttons["settingsDisplay"].tap()
+        XCTAssertTrue(app.buttons["temperatureUnit"].isHittable)
+        save("settings-landscape-modal")
+        app.buttons["Close camera controls"].tap()
+        XCTAssertFalse(modal.exists)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 5))
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            abs(image.frame.width - originalFrame.width) < 1 && abs(image.frame.height - originalFrame.height) < 1
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+    }
+
     func testSettingsCategoriesAndNativeNavigation() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]

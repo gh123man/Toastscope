@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-adaptive-settings",
+  "build": 40,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T18:27:58.467965+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed deployment record committed and pushed before device installation",
+  "purpose": "Show organized settings in a modal sheet in landscape or compact windows, retain the sidebar in roomy portrait layouts, and preserve camera layout when dismissing settings.",
+  "validation": [
+    "Four iPad Pro simulator UI checks passed: adaptive presentation, settings navigation, display tools and color scale",
+    "Compact iPad mini simulator adaptive presentation check passed",
+    "Fullscreen capture and gallery regression passed",
+    "Landscape modal screenshot visually reviewed",
+    "Signed iOS build 40 passed; codesign --verify --deep --strict passed"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "User review of adaptive settings presentation"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "862c2a453c19febfd4ed2a4fe64b9295740680c7bcb07bf5941501a2b6e87392",
+    "ThermalProbe.debug.dylib": "79455bacfc2458e92d6217d83e0d67b521c4f9a83dc2b1e2f946c03050025128",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "733ba166a41767baafa3e9f28826b32e0be7ed4ecbfcfd2d22ba73a65709f506"
+  }
+}
