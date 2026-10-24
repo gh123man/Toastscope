@@ -60,9 +60,10 @@ func syntheticScene(_ x: Double, _ y: Double, kind: String, frame: Int) -> Doubl
     var value: Double
     if kind.hasSuffix("_edge") {
         value = background + 3*(1+tanh((x-110-0.23*y)/0.32))/2
-    } else if kind == "fine_lines" {
+    } else if kind == "fine_lines" || kind == "above_2x_nyquist" {
         let envelope = exp(-pow((x-130)/45,8)-pow((y-100)/55,8))
-        value = background + 1.5*envelope*cos(2*Double.pi*0.65*x+0.4) + 2*exp(-pow((x-65)/9,2)-pow((y-90)/13,2))
+        let frequency = kind == "above_2x_nyquist" ? 1.25 : 0.65
+        value = background + 1.5*envelope*cos(2*Double.pi*frequency*x+0.4) + 2*exp(-pow((x-65)/9,2)-pow((y-90)/13,2))
     } else {
         value = background + 2*exp(-pow((x-80)/12,2)-pow((y-50)/9,2))
         if kind == "moving_object" {
