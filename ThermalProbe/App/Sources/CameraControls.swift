@@ -14,16 +14,13 @@ struct CameraControls: View {
                     if model.burstSuperResolution {
                         Text(model.picture?.burstRequested == true ? model.picture!.upscalingStatus : "Waiting for raw thermal frames")
                             .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("burstSuperResolutionStatus")
-                        SettingHelp(text: "Experimental. Combines eight thermal frames before applying color. Small hand movements can improve detail; motion or insufficient samples use a single-frame fallback.")
                     }
                     Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
                         .disabled(!model.temporalUpscalingSupported || model.burstSuperResolution)
                         .accessibilityIdentifier("temporalUpscaling")
-                    Text(model.burstSuperResolution ? "Paused while multi-frame super-resolution is on" : !model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
+                    Text(model.burstSuperResolution ? "Paused" : !model.temporalUpscalingSupported ? "Unavailable on this device" :
                         model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
                         .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
-                    SettingHelp(text: "Combines frames for a 2× preview. Does not generate extra frames.")
-                    SettingHelp(text: "Preview only, including Freeze. Temperature readings and saved source data remain at 256 × 192. Gallery edits and exports use the original frame. Image-only camera mode is unaffected.")
                 }
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")

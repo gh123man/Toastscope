@@ -109,10 +109,14 @@ import P2CameraKit
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
         scaleSmoothing = smoothing.isFinite ? min(3, max(0, smoothing)) : 1.2
-        // Default to MetalFX on supported devices without overriding a saved choice.
-        let savedUpscaling = UserDefaults.standard.object(forKey: "temporalUpscaling") as? Bool
-        temporalUpscaling = temporalUpscalingSupported && (savedUpscaling ?? true)
-        burstSuperResolution = UserDefaults.standard.bool(forKey: "burstSuperResolution")
+        if demo && ProcessInfo.processInfo.arguments.contains("--demo-reset-enhancements") {
+            UserDefaults.standard.removeObject(forKey: "temporalUpscaling")
+            UserDefaults.standard.removeObject(forKey: "burstSuperResolution")
+        }
+        // New installations prefer multi-frame reconstruction; retain explicit saved choices.
+        let defaults = UserDefaults.standard
+        temporalUpscaling = temporalUpscalingSupported && defaults.bool(forKey: "temporalUpscaling")
+        burstSuperResolution = defaults.object(forKey: "burstSuperResolution") == nil || defaults.bool(forKey: "burstSuperResolution")
         pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
@@ -343,8 +347,9 @@ import P2CameraKit
     func saveSnapshot() {
         guard let picture, !savingCapture else { return }
         do {
+            let superSampled = try picture.reconstructedTemperatures.map { try ThermalSuperSampledPlane(celsius: $0) }
             let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
-                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored)
+                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored, usesSuperSampling: superSampled != nil)
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
             metadata["Preview enhancement when saved"] = picture.upscalingStatus
@@ -352,7 +357,7 @@ import P2CameraKit
             metadata["Connected when saved"] = String(live)
             metadata["Scale locked when saved"] = String(lockedScale != nil)
             let capture = ThermalCapture(frame: picture.frame, capturedAt: picture.capturedAt, metadata: metadata,
-                demo: demo, presentation: presentation, previewPNG: preview)
+                demo: demo, presentation: presentation, previewPNG: preview, superSampled: superSampled)
             savingCapture = true
             Task {
                 defer { savingCapture = false }

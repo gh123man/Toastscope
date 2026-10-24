@@ -1,6 +1,6 @@
 # Thermal burst super-resolution prototype
 
-The offline benchmark and experimental iPad preview share the CPU reference and Metal accelerator in `Sources/ThermalBurst`. Build 31 adds an off-by-default **Multi-frame super-resolution** switch under Controls → Enhancements for real-camera evaluation. It temporarily replaces MetalFX, retaining the saved MetalFX preference. MetalFX remains the normal default. The user reported excellent real-camera results with the CPU preview; controlled captured-burst comparisons remain outstanding.
+The offline benchmark and experimental iPad preview share the CPU reference and Metal accelerator in `Sources/ThermalBurst`. Build 31 added an off-by-default **Multi-frame super-resolution** switch under Controls → Enhancements for real-camera evaluation. It temporarily replaces MetalFX, retaining the saved MetalFX preference. Build 35 promotes multi-frame super-resolution to the normal default when no explicit choice is saved, with MetalFX available as an alternative. The user reported excellent real-camera results with the CPU preview; controlled captured-burst comparisons remain outstanding.
 
 ## Run
 
@@ -59,7 +59,7 @@ Times are increasing seconds in one clock domain. Sequence numbers must be conse
 2. Compute local consistency weights, expand rejected regions and conservatively veto reconstruction where an accepted frame disagrees. This version models translation only; it does not claim dense optical flow, rotation, scale or parallax support.
 3. Require at least three distinct subpixel phases spanning both axes. Repeated frames, flat scenes and one-axis sampling fall back to the newest bilinear frame. Insufficient coverage is also handled per output pixel.
 4. Model each translated sensor pixel as an area integral over the 2× grid. Solve a weighted least-squares problem with a weak newest-frame prior and spatial regularization, using 60 normalized gradient/back-projection iterations. Spatial regularization prevents the inverse operation from amplifying noise. There is no sharpening post-pass or generated intermediate frame.
-5. Feather reconstruction eligibility inward and apply the palette/display mapping only after solving. Original measurements and app captures are unaffected.
+5. Feather reconstruction eligibility inward and apply the palette/display mapping only after solving. Original measurements remain unchanged; build 35 saves the display reconstruction alongside the original sensor frame.
 
 This independent reference solver is simpler than the full [handheld burst method documented in IPOL](https://www.ipol.im/pub/art/2023/460/): it uses a regularized inverse pixel-integration model rather than reproducing that paper's Bayer demosaicing and anisotropic kernel fusion. No reference implementation code was copied. A real camera's optical blur and internal processing may invalidate the assumed observation model.
 
@@ -89,8 +89,8 @@ The solver took roughly 0.26 seconds per eight-frame burst on this Mac, excludin
 - Compare the same inputs under locked display limits against MetalFX and bilinear. Require repeatable improvement in edge placement or resolved separation without visible trails, halos, ringing or heat-pattern distortion. A sharper-looking image or a synthetic pass alone is insufficient.
 - Measure the P2 Pro's blur/noise and temporal processing effects. Adjust the observation model and validate on held-out recordings. Add local/coarse-to-fine motion as needed; report unsupported geometry instead of trusting global translation.
 - The experimental preview already retains eight consecutive thermal planes before display-frame coalescing and runs one GPU-accelerated solve (or CPU fallback) at a time off the main/capture queues. It resets on gaps, reconnects, mode changes and completed camera-setting commands. Freeze pauses reconstruction and retains the scalar plane for recoloring. No MetalFX/SR stacking is performed.
-- Build 32 ports registration and reconstruction to Metal. Before promoting this mode, measure latency, sustained preview update rate, memory and heat on the iPad; the USB acquisition rate is not the preview rate.
-- Measurements and saved source data stay at native resolution. Gallery edits/exports still use the original single frame, not a saved burst. Full-quality burst export remains future work. Keep MetalFX as the default during evaluation.
+- Build 32 ports registration and reconstruction to Metal; build 34 measured 23.5 accepted preview updates/s over 40 seconds on the M4 iPad. Sustained rate, memory and heat remain to be measured over longer sessions; USB acquisition rate is not preview rate.
+- Measurements and original source data stay at native resolution. Build 35 retains the displayed Float32 reconstruction in rich captures, with a Raw / Super-sampled switch for gallery edits and exports. The full input burst is not archived by a normal snapshot; offline burst recording remains separate.
 
 ## Metal acceleration (build 32)
 

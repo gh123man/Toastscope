@@ -132,6 +132,7 @@ private struct CaptureDetailLoader: View {
 @MainActor private final class CaptureEditorModel: ObservableObject {
     var capture: ThermalCapture
     let frame: ThermalFrame
+    let superSampledTemperatures: [Float]?
     @Published var presentation: CapturePresentation
     @Published var picture: ThermalPicture?
     @Published var busy = false
@@ -141,8 +142,10 @@ private struct CaptureDetailLoader: View {
     private var revision = 0
     init(capture: ThermalCapture, frame: ThermalFrame) {
         self.capture = capture; self.frame = frame; presentation = capture.presentation
+        superSampledTemperatures = try? capture.superSampled?.values()
         picture = ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: presentation.palette) ?? .iron,
-            scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema)
+            scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
+            reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil)
     }
     var dirty: Bool { presentation != capture.presentation }
     func temperature(_ value: Double) -> String { String(format: "%.1f %@", presentation.fahrenheit ? value * 1.8 + 32 : value, presentation.fahrenheit ? "°F" : "°C") }
@@ -150,9 +153,10 @@ private struct CaptureDetailLoader: View {
         guard presentation.valid else { return }
         revision += 1
         let revision = revision, frame = frame, state = presentation, date = capture.capturedAt
+        let temperatures = state.usesSuperSampling ? superSampledTemperatures : nil
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: state.palette) ?? .iron, scale: state.scale, capturedAt: date, extrema: state.extrema)
+                ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: state.palette) ?? .iron, scale: state.scale, capturedAt: date, extrema: state.extrema, reconstructedTemperatures: temperatures)
             }.value
             if revision == self.revision { picture = result }
         }
@@ -160,7 +164,8 @@ private struct CaptureDetailLoader: View {
     // Export renders from the current edits, never a possibly stale asynchronous preview.
     private func exportPicture() throws -> ThermalPicture {
         guard presentation.valid, let picture = ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: presentation.palette) ?? .iron,
-                scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema) else { throw CaptureFileError.invalidCapture }
+                scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
+                reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil) else { throw CaptureFileError.invalidCapture }
         return picture
     }
     func save(store: CaptureGalleryStore) async -> Bool {
@@ -268,7 +273,7 @@ private struct CaptureEditor: View {
             }
         }
         .onChange(of: editor.presentation) { old, new in
-            if old.palette != new.palette || old.lower != new.lower || old.upper != new.upper { editor.render() }
+            if old.palette != new.palette || old.lower != new.lower || old.upper != new.upper || old.usesSuperSampling != new.usesSuperSampling { editor.render() }
         }
         .sheet(item: $editor.share) { file in CaptureShareSheet(url: file.url) }
         .confirmationDialog("Save your edits before leaving?", isPresented: $confirmLeave, titleVisibility: .visible) {
@@ -285,6 +290,21 @@ private struct CaptureEditor: View {
         }
     }
     private var preview: some View {
+        VStack(spacing: 10) {
+            if editor.superSampledTemperatures != nil {
+                Picker("Snapshot view", selection: $editor.presentation.usesSuperSampling) {
+                    Text("Raw").tag(false)
+                    Text("Super-sampled").tag(true)
+                }.pickerStyle(.segmented).accessibilityIdentifier("captureSampling").disabled(editor.busy)
+            }
+            if let image = editor.picture?.image.cgImage {
+                Text("\(image.width) × \(image.height)").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("captureResolution")
+            }
+            previewImage
+        }
+    }
+    private var previewImage: some View {
         GeometryReader { geo in
             let state = editor.presentation
             let width = min(geo.size.width, geo.size.height * state.orientation.aspectRatio)
