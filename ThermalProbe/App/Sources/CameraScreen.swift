@@ -38,8 +38,8 @@ struct CameraScreen: View {
                                 Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
                                 measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
                                 Divider()
-                                measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
-                                measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
+                                TemperatureSceneRange(picture: model.live ? model.picture : nil,
+                                    fahrenheit: model.fahrenheit, frozen: model.frozen)
                                 Divider()
                                 TemperatureHistogram(picture: model.live ? model.picture : nil,
                                     fahrenheit: model.fahrenheit, frozen: model.frozen)
@@ -58,9 +58,14 @@ struct CameraScreen: View {
                         measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
                     }.padding(.horizontal, 20)
                     if !controls {
-                        TemperatureHistogram(picture: model.live ? model.picture : nil,
-                            fahrenheit: model.fahrenheit, frozen: model.frozen, compact: true)
-                            .padding(.horizontal, 20)
+                        HStack(alignment: .top, spacing: 20) {
+                            TemperatureSceneRange(picture: model.live ? model.picture : nil,
+                                fahrenheit: model.fahrenheit, frozen: model.frozen)
+                                .frame(maxWidth: .infinity)
+                            TemperatureHistogram(picture: model.live ? model.picture : nil,
+                                fahrenheit: model.fahrenheit, frozen: model.frozen, compact: true)
+                                .frame(maxWidth: .infinity)
+                        }.padding(.horizontal, 20)
                     }
                 }
                 paletteBar
