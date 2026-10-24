@@ -1,0 +1,22 @@
+{
+  "environment": "personal-ipad-fullscreen",
+  "build": 27,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T04:28:25.084129+00:00",
+  "status": "prepared",
+  "purpose": "Fullscreen thermal view with capture and gallery plus compact overlay controls; preserve full sensor aspect ratio, measurement mapping, capture feedback and gallery return state",
+  "validation": [
+    "Unsigned and signed iPad builds passed",
+    "Simulator UI test build passed"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "8d4b7ec55682e29fc7216de8f50fa0400730520dc4277181e040743d266c98b5",
+    "ThermalProbe.debug.dylib": "0fc08e0ba69b5c2c59b1295af17e6c12a2bc257d61b510ce709ac99e8a9242eb",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "3ea2e55ece1099b2a75be556eeaf3251bd92646d30c84e83c18c34d25c1278e5"
+  },
+  "pending_checks": [
+    "Standard and fullscreen UI workflows on isolated iPad simulator",
+    "Landscape and portrait screenshots",
+    "Physical iPad installation and launch"
+  ]
+}

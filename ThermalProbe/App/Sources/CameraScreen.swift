@@ -12,11 +12,15 @@ struct CameraScreen: View {
     @ObservedObject private var gallery: CaptureGalleryStore
     init(model: CameraModel) { self.model = model; self.gallery = model.gallery }
     @State private var controls = false
+    @State private var fullscreen = false
     @State private var shutterCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 950 && geometry.size.height > 520
+            if fullscreen {
+                fullscreenCamera
+            } else {
             VStack(spacing: 16) {
                 header
                 if wide || (controls && geometry.size.width > 700) {
@@ -56,8 +60,11 @@ struct CameraScreen: View {
                     if model.picture != nil { Text("256 × 192").monospacedDigit().fixedSize() }
                 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.padding(geometry.size.width > 700 ? 24 : 14)
+            }
         }
         .background(Color(red: 0.035, green: 0.043, blue: 0.058))
+        .statusBarHidden(fullscreen)
+        .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
         .task { await gallery.refresh() }
         .fullScreenCover(isPresented: $model.showGallery) { CaptureGalleryScreen(store: model.gallery) }
         .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
@@ -65,6 +72,51 @@ struct CameraScreen: View {
             Button("OK", role: .cancel) { model.error = nil }
         } message: { Text(model.error ?? "") }
 
+    }
+    private var fullscreenButton: some View {
+        Button { fullscreen.toggle() } label: {
+            Image(systemName: fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .font(.title3).frame(width: 44, height: 44)
+                .background(.black.opacity(0.55), in: Circle())
+        }.accessibilityIdentifier("toggleFullscreen")
+            .accessibilityLabel(fullscreen ? "Exit fullscreen" : "Enter fullscreen")
+    }
+    private func overlayButton(_ title: String, symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).frame(width: 44, height: 44)
+                .background(.black.opacity(0.55), in: Circle())
+        }.accessibilityLabel(title).disabled(!enabled)
+    }
+    private var fullscreenCamera: some View {
+        ZStack {
+            viewfinder.ignoresSafeArea()
+            VStack {
+                LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom).frame(height: 120)
+                Spacer()
+                LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom).frame(height: 150)
+            }.ignoresSafeArea().allowsHitTesting(false)
+            VStack {
+                HStack(spacing: 12) {
+                    overlayButton("Rotate image 90 degrees clockwise", symbol: "rotate.right", enabled: model.image != nil, action: model.rotateImage)
+                    overlayButton(model.frozen ? "Resume" : "Freeze", symbol: model.frozen ? "play.fill" : "pause.fill", enabled: model.image != nil, action: model.toggleFreeze)
+                    overlayButton(model.lockedScale == nil ? "Auto scale" : "Scale locked", symbol: model.lockedScale == nil ? "lock.open" : "lock.fill", enabled: model.picture != nil, action: model.toggleScale)
+                    Spacer()
+                    fullscreenButton
+                }
+                HStack {
+                    if model.demo || model.frozen {
+                        Text(model.demo ? "Demo · simulated temperatures" : "Frozen frame")
+                            .font(.caption).padding(8).background(.black.opacity(0.55), in: Capsule())
+                    }
+                    Spacer()
+                }.allowsHitTesting(false)
+                Spacer()
+                ZStack {
+                    HStack { Spacer(); galleryButton.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16)) }
+                    captureButton.background(.black.opacity(0.45), in: Circle())
+                }.frame(height: 84)
+            }.padding(20)
+        }.background(.black)
     }
     private var controlsPanel: some View {
         VStack(spacing: 0) {
@@ -93,6 +145,7 @@ struct CameraScreen: View {
             }.disabled(model.image == nil).accessibilityIdentifier("rotateImage")
                 .accessibilityLabel("Rotate image 90 degrees clockwise")
                 .accessibilityValue("\(model.imageRotation.rawValue * 90) degrees")
+            fullscreenButton
             Button { controls.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
                 .accessibilityLabel("Camera controls and settings")
         }
@@ -100,10 +153,10 @@ struct CameraScreen: View {
     private var viewfinder: some View {
         GeometryReader { geo in
             ZStack {
-                RoundedRectangle(cornerRadius: 24).fill(.black)
+                RoundedRectangle(cornerRadius: fullscreen ? 0 : 24).fill(.black)
                 if let image = model.image {
                     let orientation = model.displayOrientation
-                    let width = min(max(1, geo.size.width - 60), geo.size.height * orientation.aspectRatio)
+                    let width = min(max(1, geo.size.width - (fullscreen ? 0 : 60)), geo.size.height * orientation.aspectRatio)
                     let height = width / orientation.aspectRatio
                     HStack(spacing: 12) {
                         ZStack(alignment: .topLeading) {
@@ -113,7 +166,7 @@ struct CameraScreen: View {
 
                         }
                         .frame(width: width, height: height)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 12))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                             model.point = orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height)
@@ -121,7 +174,7 @@ struct CameraScreen: View {
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
-                        if let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
+                        if !fullscreen, let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
                     }.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.imageRotationSteps)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .blur(radius: model.live ? 0 : 18)
@@ -142,6 +195,13 @@ struct CameraScreen: View {
                     }.font(.subheadline).foregroundStyle(.secondary)
                         .padding(24).accessibilityIdentifier("cameraConnectionStatus")
                 }
+                if fullscreen, model.live, let picture = model.picture {
+                    HStack {
+                        Spacer()
+                        colorScale(picture).frame(width: 36, height: min(260, geo.size.height * 0.38))
+                            .padding(6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                    }.padding(.trailing, 12).allowsHitTesting(false)
+                }
                 Rectangle().fill(.white)
                     .keyframeAnimator(initialValue: 0.0, trigger: shutterCount) { content, opacity in
                         content.opacity(opacity)
@@ -150,7 +210,7 @@ struct CameraScreen: View {
                         LinearKeyframe(0.0, duration: 0.22)
                     }
                     .allowsHitTesting(false).accessibilityHidden(true)
-            }.clipShape(RoundedRectangle(cornerRadius: 24))
+            }.clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 24))
         }.frame(minHeight: 160)
     }
     private func colorScale(_ picture: ThermalPicture) -> some View {
@@ -226,18 +286,7 @@ struct CameraScreen: View {
             .accessibilityIdentifier("openGallery")
             .accessibilityLabel(gallery.items.isEmpty ? "Gallery. No captures yet" : "Gallery. Most recent capture")
     }
-    private var actionBar: some View {
-        GeometryReader { geo in
-            ZStack {
-                HStack {
-                    if geo.size.width > 600 {
-                        HStack(spacing: 16) { freezeButton; scaleButton.frame(minHeight: 44) }
-                    } else {
-                        VStack(spacing: 0) { freezeButton; scaleButton.frame(minHeight: 32) }
-                    }
-                    Spacer()
-                    galleryButton
-                }
+    private var captureButton: some View {
                 Button {
                     guard model.picture != nil, !model.savingCapture else { return }
                     shutterCount += 1
@@ -251,6 +300,20 @@ struct CameraScreen: View {
                 }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1)
                     .accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
                     .accessibilityValue("\(model.savedCaptureCount) captures saved")
+    }
+    private var actionBar: some View {
+        GeometryReader { geo in
+            ZStack {
+                HStack {
+                    if geo.size.width > 600 {
+                        HStack(spacing: 16) { freezeButton; scaleButton.frame(minHeight: 44) }
+                    } else {
+                        VStack(spacing: 0) { freezeButton; scaleButton.frame(minHeight: 32) }
+                    }
+                    Spacer()
+                    galleryButton
+                }
+                captureButton
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(height: 76).padding(.horizontal, 12)
     }
