@@ -3,7 +3,7 @@
   "build": 31,
   "driver_build": 12,
   "prepared_at": "2026-10-24T15:53:24.304289+00:00",
-  "status": "prepared-for-installation",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed-build record committed and pushed before device installation",
   "purpose": "Off-by-default experimental Multi-frame super-resolution switch in Enhancements with bounded eight-frame background CPU reconstruction, native measurements, frozen recoloring and saved MetalFX fallback",
   "validation": [
@@ -12,7 +12,9 @@
     "Unsigned and signed iOS builds passed; signed app verified with codesign",
     "Simulator burst UI test passed: actual reconstruction, persistent switch, disabled MetalFX during burst mode, preserved frozen measurements and reconstructed recoloring",
     "Existing MetalFX control/fallback UI test passed; new settings screenshot visually inspected",
-    "One simulator runner launch failed before testing; the workflow passed after booting the simulator"
+    "One simulator runner launch failed before testing; the workflow passed after booting the simulator",
+    "Build 31 installed and launched on the physical iPad; first wireless launch attempt had a transient tunnel error, then retry succeeded",
+    "Fresh report confirms build 31 and direct raw capture at 24.972 fps over 5.006 seconds, with zero sequence gaps, queue drops, packet errors and transfer errors; this does not establish enabled burst-mode quality or performance"
   ],
   "files_sha256": {
     "ThermalProbe": "38a631359cf659bbea2f2a1c6c7f34732e20b6a3673f27db926e0d89bdc6c8d6",
@@ -22,5 +24,8 @@
   "pending_checks": [
     "Real-camera detail recovery and motion artifacts",
     "Sustained iPad preview responsiveness, heat and power; CPU reconstruction is slower than MetalFX"
-  ]
+  ],
+  "source_commit": "b750fe8",
+  "deployment_commit": "b750fe8",
+  "deployed_at": "2026-10-24T15:56:15.735592+00:00"
 }
