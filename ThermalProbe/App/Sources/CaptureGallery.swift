@@ -20,7 +20,7 @@ extension UTType {
         do {
             let result = try await repository.list(); items = result.items
             latestThumbnail = result.items.first.flatMap { CaptureImageExporter.thumbnail($0.previewPNG) }
-            message = result.unreadable == 0 ? nil : "\(result.unreadable) capture file(s) could not be read. Their original files have been kept."
+            message = nil
         } catch { message = "Could not load the gallery: \(error.localizedDescription)" }
     }
     func save(_ capture: ThermalCapture) async throws {
@@ -100,7 +100,7 @@ struct CaptureGalleryScreen: View {
                                         .font(.headline)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.vertical, 12)
-                                        .background(.regularMaterial)
+                                        .background(Color(uiColor: .systemBackground))
                                         .accessibilityAddTraits(.isHeader)
                                         .accessibilityIdentifier("galleryDayHeader")
                                 }
