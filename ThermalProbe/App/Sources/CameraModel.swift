@@ -38,6 +38,10 @@ import P2CameraKit
     @Published private(set) var savedCaptureCount = 0
     private var pictureCameraMetadata: [String: String] = [:]
     private var controlsReadAt: Date?
+    @Published var mirrored = false {
+        didSet { UserDefaults.standard.set(mirrored, forKey: "cameraMirrored") }
+    }
+    func toggleMirror() { mirrored.toggle() }
     @Published var orientation: ThermalOrientation = .clockwise
     @Published private(set) var imageRotation: ThermalOrientation = .upright {
         didSet { UserDefaults.standard.set(imageRotation.rawValue, forKey: "cameraRotation") }
@@ -84,6 +88,7 @@ import P2CameraKit
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         imageRotationSteps = imageRotation.rawValue
+        mirrored = UserDefaults.standard.bool(forKey: "cameraMirrored")
         let span = UserDefaults.standard.object(forKey: "minimumColorSpan") as? Double ?? 3
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
@@ -273,7 +278,7 @@ import P2CameraKit
         guard let picture, !savingCapture else { return }
         do {
             let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
-                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold)
+                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored)
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
             metadata["Frozen when saved"] = String(frozen)

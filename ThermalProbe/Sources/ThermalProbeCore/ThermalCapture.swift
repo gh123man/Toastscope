@@ -24,12 +24,19 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
     public var fahrenheit, showExtrema: Bool
     public var region: ThermalRegion?
     public var hotIndex, coldIndex: Int?
+    // Optional storage keeps captures from earlier builds readable as unmirrored.
+    private var mirrorHorizontally: Bool?
+    public var mirrored: Bool {
+        get { mirrorHorizontally ?? false }
+        set { mirrorHorizontally = newValue ? true : nil }
+    }
     public init(palette: ThermalPalette, scale: ThermalScale, orientation: ThermalOrientation,
-                point: ThermalPixel, fahrenheit: Bool, showExtrema: Bool, hot: ThermalPixel? = nil, cold: ThermalPixel? = nil) {
+                point: ThermalPixel, fahrenheit: Bool, showExtrema: Bool, hot: ThermalPixel? = nil, cold: ThermalPixel? = nil, mirrored: Bool = false) {
         self.palette = palette.rawValue; lower = scale.lower; upper = scale.upper
         rotation = orientation.rawValue; spotIndex = point.index
         self.fahrenheit = fahrenheit; self.showExtrema = showExtrema
         hotIndex = hot?.index; coldIndex = cold?.index
+        mirrorHorizontally = mirrored ? true : nil
     }
     public var valid: Bool {
         ThermalPalette(rawValue: palette) != nil && (0...3).contains(rotation) && (0..<49152).contains(spotIndex)

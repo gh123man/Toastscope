@@ -49,11 +49,11 @@ extension UTType {
             renderer = ImageRenderer(content: AnyView(SnapshotCard(picture: picture, palette: picture.palette,
                 point: presentation.point, fahrenheit: presentation.fahrenheit, demo: demo,
                 orientation: presentation.orientation, showExtrema: presentation.showExtrema,
-                region: presentation.region).frame(width: 1024)))
+                region: presentation.region, mirrored: presentation.mirrored).frame(width: 1024)))
         } else {
             renderer = ImageRenderer(content: AnyView(ThermalCanvas(image: picture.image, picture: nil,
                 orientation: presentation.orientation, point: presentation.point, showExtrema: false,
-                fahrenheit: presentation.fahrenheit, size: CGSize(width: width, height: width / presentation.orientation.aspectRatio))))
+                fahrenheit: presentation.fahrenheit, size: CGSize(width: width, height: width / presentation.orientation.aspectRatio), mirrored: presentation.mirrored)))
         }
         renderer.scale = 1
         guard let data = renderer.uiImage?.pngData() else { throw CaptureFileError.invalidCapture }
@@ -294,12 +294,12 @@ private struct CaptureEditor: View {
                 if let picture = editor.picture {
                     ZStack { ThermalCanvas(image: picture.image, picture: picture, orientation: state.orientation,
                         point: state.point, showExtrema: state.showExtrema, fahrenheit: state.fahrenheit,
-                        size: CGSize(width: width, height: height), region: state.region) }
+                        size: CGSize(width: width, height: height), region: state.region, mirrored: state.mirrored) }
                     .frame(width: width, height: height).contentShape(Rectangle()).allowsHitTesting(true)
                     .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                        let end = state.orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height)
+                        let end = state.orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height, mirrored: state.mirrored)
                         if areaMode {
-                            let start = state.orientation.sensorPixel(x: value.startLocation.x / width, y: value.startLocation.y / height)
+                            let start = state.orientation.sensorPixel(x: value.startLocation.x / width, y: value.startLocation.y / height, mirrored: state.mirrored)
                             editor.presentation.region = ThermalRegion(from: start, to: end)
                         } else { editor.presentation.spotIndex = end.index }
                     })
@@ -334,7 +334,18 @@ private struct CaptureEditor: View {
                 }.accessibilityIdentifier("capturePalette")
                 Picker("Temperature unit", selection: $editor.presentation.fahrenheit) { Text("Celsius").tag(false); Text("Fahrenheit").tag(true) }
                 Toggle("Hot and cold markers", isOn: $editor.presentation.showExtrema)
-                Button("Rotate 90°") { editor.presentation.rotation = (editor.presentation.rotation + 1) % 4 }
+                HStack {
+                    Text("Orientation")
+                    Spacer()
+                    Button { editor.presentation.rotation = (editor.presentation.rotation + 1) % 4 } label: {
+                        Image(systemName: "rotate.right").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Rotate image 90 degrees clockwise")
+                    Button { editor.presentation.mirrored.toggle() } label: {
+                        Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right").frame(width: 44, height: 44)
+                            .background(editor.presentation.mirrored ? Color.accentColor.opacity(0.2) : .clear, in: Circle())
+                    }.accessibilityLabel("Mirror image horizontally").accessibilityIdentifier("captureMirror")
+                        .accessibilityValue(editor.presentation.mirrored ? "On" : "Off")
+                }.buttonStyle(.borderless)
                 scaleField("Scale minimum", lower: true)
                 scaleField("Scale maximum", lower: false)
                 if !editor.presentation.valid { Text("Use finite scale limits at least 0.5°C (0.9°F) apart.").font(.caption).foregroundStyle(.orange) }

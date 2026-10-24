@@ -3,7 +3,7 @@ import XCTest
 final class CameraUITests: XCTestCase {
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
@@ -24,6 +24,13 @@ final class CameraUITests: XCTestCase {
         thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
         XCTAssertNotEqual(thermal.label, previousTemperature)
         let measuredPixel = thermal.label
+        app.buttons["mirrorImage"].tap()
+        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        XCTAssertEqual(thermal.label, measuredPixel)
+        thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.15)).tap()
+        XCTAssertEqual(thermal.label, measuredPixel)
+        XCTAssertFalse(app.staticTexts["Rotate"].exists)
+        save("mirrored-standard-camera")
         let rotate = app.buttons["rotateImage"]
         rotate.tap()
         let quarterTurn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height * 0.9 }, object: nil)
@@ -80,11 +87,12 @@ final class CameraUITests: XCTestCase {
         app.launchArguments = ["--demo"]
         app.launch()
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
         XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
     }
     func testFullscreenCameraCaptureAndGallery() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["toggleFullscreen"].waitForExistence(timeout: 10))
@@ -105,6 +113,10 @@ final class CameraUITests: XCTestCase {
         image.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.25)).tap()
         XCTAssertNotEqual(image.label, before)
         let measurement = image.label
+        app.buttons["mirrorImage"].tap()
+        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)).tap()
+        XCTAssertEqual(image.label, measurement)
         app.buttons["Auto scale"].tap()
         XCTAssertTrue(app.buttons["Scale locked"].exists)
         save("fullscreen-landscape")
@@ -135,7 +147,7 @@ final class CameraUITests: XCTestCase {
     }
     func testGalleryRetainsMeasurementsEditsAndExports() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-ironDefaultApplied", "NO"]
+        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-ironDefaultApplied", "NO", "-cameraMirrored", "YES"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["saveCapture"].waitForExistence(timeout: 10))

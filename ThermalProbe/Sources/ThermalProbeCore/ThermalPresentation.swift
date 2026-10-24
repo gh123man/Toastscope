@@ -10,16 +10,19 @@ public enum ThermalOrientation: Int, CaseIterable, Sendable {
     }
     public var swapsAxes: Bool { rawValue % 2 != 0 }
     public var aspectRatio: Double { swapsAxes ? 3.0 / 4.0 : 4.0 / 3.0 }
-    public func displayPosition(_ pixel: ThermalPixel) -> (x: Double, y: Double) {
+    public func displayPosition(_ pixel: ThermalPixel, mirrored: Bool = false) -> (x: Double, y: Double) {
         let x = (Double(pixel.x) + 0.5) / 256, y = (Double(pixel.y) + 0.5) / 192
+        let position: (x: Double, y: Double)
         switch self {
-        case .upright: return (x, y)
-        case .clockwise: return (1-y, x)
-        case .inverted: return (1-x, 1-y)
-        case .counterclockwise: return (y, 1-x)
+        case .upright: position = (x, y)
+        case .clockwise: position = (1-y, x)
+        case .inverted: position = (1-x, 1-y)
+        case .counterclockwise: position = (y, 1-x)
         }
+        return (mirrored ? 1-position.x : position.x, position.y)
     }
-    public func sensorPixel(x: Double, y: Double) -> ThermalPixel {
+    public func sensorPixel(x: Double, y: Double, mirrored: Bool = false) -> ThermalPixel {
+        let x = mirrored ? 1-x : x
         switch self {
         case .upright: return ThermalPixel(normalizedX: x, normalizedY: y)
         case .clockwise: return ThermalPixel(normalizedX: y, normalizedY: 1-x)

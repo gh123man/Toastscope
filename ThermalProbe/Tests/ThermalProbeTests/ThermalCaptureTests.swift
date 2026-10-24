@@ -23,6 +23,22 @@ final class ThermalCaptureTests: XCTestCase {
         XCTAssertEqual(restored.metadata, ["emissivity": "128", "sequence": "123"])
         XCTAssertEqual(restored.rawYUYV.prefix(98304), Data(repeating: 0x42, count: 98304))
     }
+    func testMirroredCaptureEditsRoundTripAndLegacyFilesDefaultToUnmirrored() throws {
+        var capture = try fixture()
+        capture.presentation.mirrored = true
+        let restored = try ThermalCapture.decode(capture.encoded())
+        XCTAssertTrue(restored.presentation.mirrored)
+        XCTAssertFalse(restored.original.mirrored)
+        XCTAssertEqual(restored.rawYUYV, capture.rawYUYV)
+        XCTAssertEqual(try restored.frame().celsius, try capture.frame().celsius)
+        var legacy = try XCTUnwrap(PropertyListSerialization.propertyList(from: capture.encoded(), format: nil) as? [String: Any])
+        for key in ["original", "presentation"] {
+            var state = try XCTUnwrap(legacy[key] as? [String: Any])
+            state.removeValue(forKey: "mirrorHorizontally"); legacy[key] = state
+        }
+        let old = try ThermalCapture.decode(PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0))
+        XCTAssertFalse(old.presentation.mirrored); XCTAssertFalse(old.original.mirrored)
+    }
     func testPaddedInputIsPackedWithoutLosingCameraData() throws {
         let original = try fixture()
         var padded = Data(repeating: 0xee, count: 528*384)

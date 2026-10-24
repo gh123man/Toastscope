@@ -98,6 +98,14 @@ struct CameraScreen: View {
                 .background(.black.opacity(0.55), in: Circle())
         }.accessibilityLabel(title).disabled(!enabled)
     }
+    private var mirrorButton: some View {
+        Button(action: model.toggleMirror) {
+            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                .font(.title3).frame(width: 44, height: 44)
+                .background(model.mirrored ? accent.opacity(0.3) : .black.opacity(0.55), in: Circle())
+        }.disabled(model.image == nil).accessibilityIdentifier("mirrorImage")
+            .accessibilityLabel("Mirror image horizontally").accessibilityValue(model.mirrored ? "On" : "Off")
+    }
     private var fullscreenCamera: some View {
         ZStack {
             viewfinder.ignoresSafeArea()
@@ -109,6 +117,7 @@ struct CameraScreen: View {
             VStack {
                 HStack(spacing: 12) {
                     overlayButton("Rotate image 90 degrees clockwise", symbol: "rotate.right", enabled: model.image != nil, action: model.rotateImage)
+                    mirrorButton
                     overlayButton(model.frozen ? "Resume" : "Freeze", symbol: model.frozen ? "play.fill" : "pause.fill", enabled: model.image != nil, action: model.toggleFreeze)
                     overlayButton(model.lockedScale == nil ? "Auto scale" : "Scale locked", symbol: model.lockedScale == nil ? "lock.open" : "lock.fill", enabled: model.picture != nil, action: model.toggleScale)
                     Spacer()
@@ -151,11 +160,12 @@ struct CameraScreen: View {
             }
             Spacer()
             Button(action: model.rotateImage) {
-                Label("Rotate", systemImage: "rotate.right").font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 12).frame(height: 44).background(panel, in: Capsule())
+                Image(systemName: "rotate.right").font(.title3)
+                    .frame(width: 44, height: 44).background(panel, in: Circle())
             }.disabled(model.image == nil).accessibilityIdentifier("rotateImage")
                 .accessibilityLabel("Rotate image 90 degrees clockwise")
                 .accessibilityValue("\(model.imageRotation.rawValue * 90) degrees")
+            mirrorButton
             fullscreenButton
             Button { controls.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
                 .accessibilityLabel("Camera controls and settings")
@@ -173,14 +183,14 @@ struct CameraScreen: View {
                         ZStack(alignment: .topLeading) {
                             ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
                                 point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
-                                size: CGSize(width: width, height: height), rotationDegrees: model.displayRotationDegrees)
+                                size: CGSize(width: width, height: height), rotationDegrees: model.displayRotationDegrees, mirrored: model.mirrored)
 
                         }
                         .frame(width: width, height: height)
                         .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 12))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                            model.point = orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height)
+                            model.point = orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height, mirrored: model.mirrored)
                         })
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
@@ -343,6 +353,7 @@ struct SnapshotCard: View {
     let orientation: ThermalOrientation
     let showExtrema: Bool
     var region: ThermalRegion? = nil
+    var mirrored = false
     private func label(_ c: Double) -> String { String(format: "%.1f %@", fahrenheit ? c*1.8+32 : c, fahrenheit ? "°F" : "°C") }
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -352,7 +363,7 @@ struct SnapshotCard: View {
             }
             ThermalCanvas(image: picture.image, picture: picture, orientation: orientation, point: point,
                 showExtrema: showExtrema, fahrenheit: fahrenheit,
-                size: CGSize(width: 960, height: 960 / orientation.aspectRatio), region: region)
+                size: CGSize(width: 960, height: 960 / orientation.aspectRatio), region: region, mirrored: mirrored)
             HStack {
                 Text("MIN  \(label(picture.frame.minimum))")
                 Spacer(); Text("SPOT  \(label(picture.frame.celsius[point.index]))").foregroundStyle(accent)
