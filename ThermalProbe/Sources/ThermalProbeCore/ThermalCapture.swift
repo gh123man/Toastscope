@@ -19,6 +19,14 @@ public struct ThermalRegion: Codable, Equatable, Sendable {
 
 public struct CapturePresentation: Codable, Equatable, Sendable {
     public var palette: String
+    public private(set) var customPalette: ThermalPalette?
+    public var resolvedPalette: ThermalPalette? {
+        if let builtin = ThermalPalette(rawValue: palette) { return builtin }
+        return customPalette?.id == palette ? customPalette : nil
+    }
+    public mutating func setPalette(_ value: ThermalPalette) {
+        palette = value.id; customPalette = value.isCustom ? value : nil
+    }
     public var lower, upper: Double
     public var rotation, spotIndex: Int
     public var fahrenheit, showExtrema: Bool
@@ -37,7 +45,7 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
     }
     public init(palette: ThermalPalette, scale: ThermalScale, orientation: ThermalOrientation,
                 point: ThermalPixel, fahrenheit: Bool, showExtrema: Bool, hot: ThermalPixel? = nil, cold: ThermalPixel? = nil, mirrored: Bool = false, usesSuperSampling: Bool = false) {
-        self.palette = palette.rawValue; lower = scale.lower; upper = scale.upper
+        self.palette = palette.rawValue; customPalette = palette.isCustom ? palette : nil; lower = scale.lower; upper = scale.upper
         rotation = orientation.rawValue; spotIndex = point.index
         self.fahrenheit = fahrenheit; self.showExtrema = showExtrema
         hotIndex = hot?.index; coldIndex = cold?.index
@@ -45,7 +53,7 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
         superSampled = usesSuperSampling ? true : nil
     }
     public var valid: Bool {
-        ThermalPalette(rawValue: palette) != nil && (0...3).contains(rotation) && (0..<49152).contains(spotIndex)
+        resolvedPalette != nil && (0...3).contains(rotation) && (0..<49152).contains(spotIndex)
         && lower.isFinite && upper.isFinite && lower >= -1000 && upper <= 2000 && upper - lower >= 0.499999
         && (region?.valid ?? true) && (hotIndex.map { (0..<49152).contains($0) } ?? true) && (coldIndex.map { (0..<49152).contains($0) } ?? true)
     }
@@ -125,7 +133,7 @@ public struct CaptureSummary: Identifiable, Sendable {
     public let palette: String
     public init(_ capture: ThermalCapture) {
         id = capture.id; capturedAt = capture.capturedAt; savedAt = capture.savedAt; previewPNG = capture.previewPNG
-        demo = capture.demo; palette = capture.presentation.palette
+        demo = capture.demo; palette = capture.presentation.resolvedPalette?.name ?? capture.presentation.palette
     }
 }
 

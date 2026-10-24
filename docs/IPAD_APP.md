@@ -58,3 +58,11 @@ The current source applies spatial noise reduction automatically with Multi-fram
 The displayed filtered plane is retained when freezing, recoloring or saving an enhanced capture. Gallery and exports reuse that plane, without applying another denoising pass. Old saved captures keep their original appearance. Spot, area, minimum and maximum temperatures still use the original sensor data.
 
 Build 42 is installed and launched on the iPad; live quality and sustained performance have not yet been judged. Compare flat walls, faint temperature differences, thin edges, small hot objects, motion and shutter corrections on hardware. Features near the noise level can soften; fixed sensor patterns and drift may still need shutter correction. The 0.12 °C noise-estimate cap is a conservative tuning limit, not a measured noise specification. Existing super-resolution timing figures predate this change.
+
+### Custom palettes
+
+Tap **+** at the end of the palette strip to name a palette and choose 2–12 colors, from cold to hot. The preview updates as colors change; drag the color handles to reorder them, or use **Reverse colors**. Save appends the new palette and selects it.
+
+Use the **Manage palettes** button beside the strip to reorder or delete built-in and custom palettes. Long-press a palette for deletion or management shortcuts. At least one palette must remain; deleting the selected palette selects the first remaining one. Palette order and the last camera selection persist across launches.
+
+Custom palettes also appear in Gallery's palette picker. Captures embed their custom colors, so reopening, sharing, and exporting a capture still works after its palette is deleted from the camera list. Existing captures remain supported.

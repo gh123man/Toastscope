@@ -14,6 +14,24 @@ final class ThermalCaptureTests: XCTestCase {
             point: ThermalPixel(normalizedX: 0.5, normalizedY: 0.5), fahrenheit: false, showExtrema: true)
         return ThermalCapture(frame: frame, capturedAt: date, metadata: ["emissivity": "128"], demo: true, presentation: state, previewPNG: Data())
     }
+    func testCustomCaptureRemainsPortableAfterPaletteDeletion() throws {
+        let custom = try XCTUnwrap(ThermalPalette(name: "Sunset", stops: [0x110022, 0xffaacc]))
+        let base = try fixture()
+        var presentation = base.presentation; presentation.setPalette(custom)
+        let capture = ThermalCapture(frame: try base.frame(), capturedAt: base.capturedAt, metadata: [:],
+            demo: true, presentation: presentation, previewPNG: Data())
+        var library = ThermalPaletteCollection(); library.append(custom); library.remove(custom.id)
+        let restored = try ThermalCapture.decode(capture.encoded())
+        XCTAssertFalse(library.palettes.contains(custom))
+        XCTAssertEqual(restored.original.resolvedPalette, custom)
+        XCTAssertEqual(restored.presentation.resolvedPalette?.lookup, custom.lookup)
+        XCTAssertEqual(try restored.frame().celsius, try base.frame().celsius)
+        var edited = restored.presentation; edited.setPalette(.arctic)
+        XCTAssertNil(edited.customPalette)
+        XCTAssertEqual(edited.resolvedPalette, .arctic)
+        var invalid = restored; invalid.presentation.palette = "custom:missing"
+        XCTAssertThrowsError(try invalid.encoded())
+    }
     func testArchivePreservesEveryOriginalByteAndTemperature() throws {
         let original = try fixture(), restored = try ThermalCapture.decode(original.encoded())
         XCTAssertEqual(restored.rawYUYV, original.rawYUYV)

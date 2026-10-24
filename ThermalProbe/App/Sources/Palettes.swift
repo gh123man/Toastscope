@@ -1,0 +1,158 @@
+import SwiftUI
+import ThermalProbeCore
+
+@MainActor final class PaletteStore: ObservableObject {
+    static let shared = PaletteStore()
+    @Published private(set) var collection: ThermalPaletteCollection
+    private let defaults: UserDefaults
+    private let key = "thermalPaletteCollection"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if ProcessInfo.processInfo.arguments.contains("--demo") && ProcessInfo.processInfo.arguments.contains("--demo-reset-palettes") {
+            defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: "palette")
+        }
+        if let data = defaults.data(forKey: key),
+           let saved = try? JSONDecoder().decode(ThermalPaletteCollection.self, from: data) {
+            collection = saved
+        } else {
+            let previous = ThermalPalette(rawValue: defaults.string(forKey: "palette") ?? "") ?? .iron
+            collection = ThermalPaletteCollection(selected: previous)
+        }
+    }
+    private func update(_ edit: (inout ThermalPaletteCollection) -> Void) {
+        var next = collection
+        edit(&next)
+        guard next != collection, let data = try? JSONEncoder().encode(next) else { return }
+        defaults.set(data, forKey: key)
+        collection = next
+    }
+    func select(_ id: String) { update { $0.select(id) } }
+    func append(_ palette: ThermalPalette) { update { $0.append(palette) } }
+    func remove(_ id: String) { update { $0.remove(id) } }
+    func move(from offsets: IndexSet, to destination: Int) {
+        update { collection in
+            var ids = collection.palettes.map(\.id)
+            ids.move(fromOffsets: offsets, toOffset: destination)
+            collection.reorder(ids)
+        }
+    }
+}
+
+struct PaletteGradient: View {
+    let stops: [UInt32]
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(LinearGradient(colors: stops.map(Color.init(rgb:)), startPoint: .leading, endPoint: .trailing))
+    }
+}
+
+struct PaletteManager: View {
+    @ObservedObject var store: PaletteStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var adding = false
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(store.collection.palettes) { palette in
+                        HStack {
+                            PaletteGradient(stops: palette.stops).frame(width: 64, height: 28)
+                            Text(palette.name)
+                            Spacer()
+                            if palette.id == store.collection.selectedID {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }.accessibilityElement(children: .combine)
+                            .accessibilityLabel(palette.name)
+                            .accessibilityValue(palette.id == store.collection.selectedID ? "Selected" : "")
+                            .deleteDisabled(store.collection.palettes.count == 1)
+                    }
+                    .onMove(perform: store.move)
+                    .onDelete { offsets in
+                        let ids = offsets.map { store.collection.palettes[$0].id }
+                        for id in ids { store.remove(id) }
+                    }
+                } footer: {
+                    Text("Drag the handles to reorder. Keep at least one palette. Your last selection is used when you reopen the camera.")
+                }
+                Section {
+                    Button("Add palette", systemImage: "plus") { adding = true }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Palettes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .sheet(isPresented: $adding) { PaletteCreator(store: store) }
+        }
+    }
+}
+
+struct PaletteCreator: View {
+    @ObservedObject var store: PaletteStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @FocusState private var editingName: Bool
+    @State private var colors = [PaletteColor(rgb: 0x080f2b), PaletteColor(rgb: 0xffb64c), PaletteColor(rgb: 0xfff5d1)]
+    private var stops: [UInt32] { colors.map(\.rgb) }
+    private var palette: ThermalPalette? { ThermalPalette(name: name, stops: stops) }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Palette name", text: $name).accessibilityIdentifier("paletteName")
+                        .focused($editingName).submitLabel(.done)
+                        .onSubmit { editingName = false }
+                }
+                Section {
+                    PaletteGradient(stops: stops).frame(height: 56)
+                        .accessibilityLabel("Palette preview, cold to hot")
+                    HStack { Text("Cold"); Spacer(); Text("Hot") }.font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    ForEach($colors) { $stop in
+                        HStack {
+                            ColorPicker("Color \((colors.firstIndex(where: { $0.id == stop.id }) ?? 0) + 1)",
+                                        selection: Binding(get: { Color(rgb: stop.rgb) }, set: { color in
+                                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+                                if UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+                                    func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
+                                    stop.rgb = byte(red) << 16 | byte(green) << 8 | byte(blue)
+                                }
+                            }), supportsOpacity: false)
+                            Button(role: .destructive) { colors.removeAll { $0.id == stop.id } } label: {
+                                Image(systemName: "minus.circle.fill")
+                            }.buttonStyle(.borderless).disabled(colors.count <= 2)
+                                .accessibilityLabel("Remove color \((colors.firstIndex(where: { $0.id == stop.id }) ?? 0) + 1)")
+                        }
+                    }
+                    .onMove { colors.move(fromOffsets: $0, toOffset: $1) }
+                    Button("Add color", systemImage: "plus") { colors.append(PaletteColor(rgb: 0xffffff)) }
+                        .disabled(colors.count >= 12)
+                    Button("Reverse colors", systemImage: "arrow.left.arrow.right") { colors.reverse() }
+                } header: { Text("Colors") } footer: {
+                    Text("Choose 2–12 colors, ordered from cold to hot. Drag the handles to move colors.")
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("New Palette")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let palette { store.append(palette); dismiss() }
+                    }.disabled(palette == nil).accessibilityIdentifier("savePalette")
+                }
+            }
+        }
+    }
+}
+
+private struct PaletteColor: Identifiable {
+    let id = UUID()
+    var rgb: UInt32
+}

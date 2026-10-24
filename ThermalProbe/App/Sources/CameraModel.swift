@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import AVFoundation
 import ExternalAccessory
 import ThermalProbeCore
@@ -12,7 +13,12 @@ import P2CameraKit
     @Published var connecting = false
     @Published var frozen = false
     @Published var frameRate = "Waiting for camera"
-    @Published var palette: ThermalPalette = .iron { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
+    let paletteStore = PaletteStore.shared
+    private var paletteSubscription: AnyCancellable?
+    @Published private(set) var palette: ThermalPalette = .iron {
+        didSet { updateDisplay() }
+    }
+    func selectPalette(_ palette: ThermalPalette) { paletteStore.select(palette.id) }
     let temporalUpscalingSupported = TemporalPreviewUpscaler.isSupported
     @Published var temporalUpscaling = false {
         didSet { UserDefaults.standard.set(temporalUpscaling, forKey: "temporalUpscaling"); updateDisplay() }
@@ -95,12 +101,11 @@ import P2CameraKit
     }
     var spotTemperature: Double? { picture?.frame.celsius[point.index] }
     init() {
-        // Apply the requested new default once; subsequent palette choices persist.
-        if !UserDefaults.standard.bool(forKey: "ironDefaultApplied") {
-            UserDefaults.standard.set(ThermalPalette.iron.rawValue, forKey: "palette")
-            UserDefaults.standard.set(true, forKey: "ironDefaultApplied")
+        palette = paletteStore.collection.selected
+        paletteSubscription = paletteStore.$collection.dropFirst().sink { [weak self] collection in
+            guard let self, self.palette != collection.selected else { return }
+            self.palette = collection.selected
         }
-        palette = ThermalPalette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .iron
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         imageRotationSteps = imageRotation.rawValue

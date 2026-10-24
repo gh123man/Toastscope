@@ -13,7 +13,7 @@ public enum ThermalColorizer {
         colorize(values, palette: palette, scale: scale)
     }
     private static func colorize<T: BinaryFloatingPoint>(_ values: [T], palette: ThermalPalette, scale: ThermalScale) -> Data {
-        let lut = tables[palette]!
+        let lut = tables[palette] ?? palette.lookup
         var data = Data(count: values.count*4)
         data.withUnsafeMutableBytes { raw in
             let pixels = raw.bindMemory(to: UInt8.self)

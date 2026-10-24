@@ -174,7 +174,7 @@ private struct CaptureDetailLoader: View {
     init(capture: ThermalCapture, frame: ThermalFrame) {
         self.capture = capture; self.frame = frame; presentation = capture.presentation
         superSampledTemperatures = try? capture.superSampled?.values()
-        picture = ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: presentation.palette) ?? .iron,
+        picture = ThermalRenderer.render(frame, palette: presentation.resolvedPalette ?? .iron,
             scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
             reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil)
     }
@@ -186,14 +186,14 @@ private struct CaptureDetailLoader: View {
         let temperatures = state.usesSuperSampling ? superSampledTemperatures : nil
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: state.palette) ?? .iron, scale: state.scale, capturedAt: date, extrema: state.extrema, reconstructedTemperatures: temperatures)
+                ThermalRenderer.render(frame, palette: state.resolvedPalette ?? .iron, scale: state.scale, capturedAt: date, extrema: state.extrema, reconstructedTemperatures: temperatures)
             }.value
             if revision == self.revision { picture = result }
         }
     }
     // Export renders from the current edits, never a possibly stale asynchronous preview.
     private func exportPicture() throws -> ThermalPicture {
-        guard presentation.valid, let picture = ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: presentation.palette) ?? .iron,
+        guard presentation.valid, let picture = ThermalRenderer.render(frame, palette: presentation.resolvedPalette ?? .iron,
                 scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
                 reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil) else { throw CaptureFileError.invalidCapture }
         return picture
@@ -206,7 +206,7 @@ private struct CaptureDetailLoader: View {
             await previousSave?.value
             guard state != capture.presentation else { return }
             do {
-                guard let picture = ThermalRenderer.render(frame, palette: ThermalPalette(rawValue: state.palette) ?? .iron,
+                guard let picture = ThermalRenderer.render(frame, palette: state.resolvedPalette ?? .iron,
                     scale: state.scale, capturedAt: capture.capturedAt, extrema: state.extrema,
                     reconstructedTemperatures: state.usesSuperSampling ? superSampledTemperatures : nil) else { throw CaptureFileError.invalidCapture }
                 let preview = try CaptureImageExporter.png(picture: picture, presentation: state, demo: capture.demo, annotated: false, width: 256)
@@ -271,6 +271,7 @@ private struct CaptureShareSheet: UIViewControllerRepresentable {
 }
 
 private struct CaptureEditor: View {
+    @ObservedObject private var palettes = PaletteStore.shared
     @StateObject private var editor: CaptureEditorModel
     @ObservedObject var store: CaptureGalleryStore
     @Environment(\.dismiss) private var dismiss
@@ -354,7 +355,7 @@ private struct CaptureEditor: View {
                     })
                     .accessibilityElement(children: .ignore).accessibilityIdentifier("captureImage")
                     .accessibilityLabel("Saved thermal image. Spot \(editor.temperature(editor.frame.celsius[state.spotIndex]))")
-                    .accessibilityValue("Palette \(state.palette)")
+                    .accessibilityValue("Palette \(state.resolvedPalette?.name ?? state.palette)")
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20))
         }
@@ -390,8 +391,16 @@ private struct CaptureEditor: View {
                             .foregroundStyle(.secondary).accessibilityIdentifier("captureResolution")
                     }
                 }
-                Picker("Palette", selection: $editor.presentation.palette) {
-                    ForEach(ThermalPalette.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+                Picker("Palette", selection: Binding(get: { editor.presentation.palette }, set: { id in
+                    if let palette = palettes.collection.palettes.first(where: { $0.id == id }) {
+                        editor.presentation.setPalette(palette)
+                    }
+                })) {
+                    ForEach(palettes.collection.palettes) { Text($0.name).tag($0.id) }
+                    if let saved = editor.presentation.resolvedPalette,
+                       !palettes.collection.palettes.contains(where: { $0.id == saved.id }) {
+                        Text(saved.name).tag(saved.id)
+                    }
                 }.accessibilityIdentifier("capturePalette")
                 Picker("Temperature unit", selection: $editor.presentation.fahrenheit) { Text("Celsius").tag(false); Text("Fahrenheit").tag(true) }
                 Toggle("Hot and cold markers", isOn: $editor.presentation.showExtrema)
@@ -422,7 +431,7 @@ private struct CaptureEditor: View {
                     LabeledContent("Captured", value: editor.capture.capturedAt.formatted())
                     LabeledContent("Saved", value: editor.capture.savedAt.formatted())
                     LabeledContent("Resolution", value: "256 × 192 temperatures")
-                    LabeledContent("Original palette", value: editor.capture.original.palette)
+                    LabeledContent("Original palette", value: editor.capture.original.resolvedPalette?.name ?? editor.capture.original.palette)
                     ForEach(editor.capture.metadata.keys.sorted(), id: \.self) { key in
                         VStack(alignment: .leading) { Text(key).font(.caption).foregroundStyle(.secondary); Text(editor.capture.metadata[key] ?? "").font(.caption).textSelection(.enabled) }
                     }

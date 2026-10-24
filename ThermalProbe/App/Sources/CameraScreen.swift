@@ -11,6 +11,9 @@ struct CameraScreen: View {
     @ObservedObject var model: CameraModel
     @ObservedObject private var gallery: CaptureGalleryStore
     init(model: CameraModel) { self.model = model; self.gallery = model.gallery }
+    @ObservedObject private var palettes = PaletteStore.shared
+    @State private var addingPalette = false
+    @State private var managingPalettes = false
     @Namespace private var fullscreenTransition
     @State private var controls = false
     @State private var modalControls = false
@@ -94,6 +97,8 @@ struct CameraScreen: View {
                     Button("OK", role: .cancel) { model.error = nil }
                 } message: { Text(model.error ?? "") }
         }
+        .sheet(isPresented: $addingPalette) { PaletteCreator(store: palettes) }
+        .sheet(isPresented: $managingPalettes) { PaletteManager(store: palettes) }
         .fullScreenCover(isPresented: $model.showGallery) { CaptureGalleryScreen(store: model.gallery) }
         .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
         .alert("Camera", isPresented: Binding(get: { model.error != nil && !modalControls }, set: { if !$0 && !modalControls { model.error = nil } })) {
@@ -278,19 +283,41 @@ struct CameraScreen: View {
         }.accessibilityElement(children: .combine)
     }
     private var paletteBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(ThermalPalette.allCases, id: \.self) { palette in
-                    Button { model.palette = palette } label: {
-                        HStack(spacing: 8) {
-                            RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: palette.stops.map(Color.init(rgb:)), startPoint: .leading, endPoint: .trailing)).frame(width: 32, height: 22)
-                            Text(palette.rawValue).font(.subheadline.weight(.medium)).fixedSize()
-                        }.padding(10).background(model.palette == palette ? accent.opacity(0.12) : panel, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.palette == palette ? accent : .clear, lineWidth: 1))
-                    }.buttonStyle(.plain).accessibilityAddTraits(model.palette == palette ? .isSelected : [])
-                }
-            }.padding(1)
-        }.fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(palettes.collection.palettes) { palette in
+                            Button { model.selectPalette(palette) } label: {
+                                HStack(spacing: 8) {
+                                    RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: palette.stops.map(Color.init(rgb:)), startPoint: .leading, endPoint: .trailing)).frame(width: 32, height: 22)
+                                    Text(palette.name).font(.subheadline.weight(.medium)).fixedSize()
+                                }.padding(10).background(model.palette == palette ? accent.opacity(0.12) : panel, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.palette == palette ? accent : .clear, lineWidth: 1))
+                            }.buttonStyle(.plain).accessibilityAddTraits(model.palette == palette ? .isSelected : [])
+                            .id(palette.id)
+                            .contextMenu {
+                                Button("Manage palettes", systemImage: "slider.horizontal.3") { managingPalettes = true }
+                                Button("Delete palette", systemImage: "trash", role: .destructive) { palettes.remove(palette.id) }
+                                    .disabled(palettes.collection.palettes.count == 1)
+                            }
+                        }
+                        Button { addingPalette = true } label: {
+                            Image(systemName: "plus").frame(width: 44, height: 44)
+                                .background(panel, in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain).accessibilityLabel("Add palette").accessibilityIdentifier("addPalette")
+                    }.padding(1)
+                }.fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("paletteStrip")
+                    .onAppear { proxy.scrollTo(palettes.collection.selectedID, anchor: .center) }
+                    .onChange(of: palettes.collection.selectedID) { _, id in
+                        withAnimation { proxy.scrollTo(id, anchor: .center) }
+                    }
+            }
+            Button { managingPalettes = true } label: {
+                Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+            }.buttonStyle(.plain).accessibilityLabel("Manage palettes").accessibilityIdentifier("managePalettes")
+        }
     }
     private var scaleButton: some View {
         Button(action: model.toggleScale) {
@@ -394,7 +421,7 @@ struct SnapshotCard: View {
                     .font(.headline).monospacedDigit()
             }
             HStack {
-                Text("\(palette.rawValue) · Scale \(label(picture.scale.lower)) – \(label(picture.scale.upper))")
+                Text("\(palette.name) · Scale \(label(picture.scale.lower)) – \(label(picture.scale.upper))")
                 Spacer(); Text("256 × 192")
             }.font(.subheadline).foregroundStyle(.gray)
             Text("Camera-reported temperatures · Absolute accuracy not independently calibrated").font(.caption).foregroundStyle(.gray)

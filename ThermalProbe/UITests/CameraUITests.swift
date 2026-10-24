@@ -2,6 +2,60 @@ import XCTest
 import Metal
 
 final class CameraUITests: XCTestCase {
+    func testCustomPaletteCreationPersistenceAndCaptureAfterDeletion() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-reset-palettes", "-burstSuperResolution", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["addPalette"].waitForExistence(timeout: 10))
+        app.scrollViews["paletteStrip"].swipeLeft()
+        app.buttons["addPalette"].tap()
+        XCTAssertFalse(app.buttons["savePalette"].isEnabled)
+        let name = app.textFields["paletteName"]
+        name.tap(); name.typeText("Test Sunset\n")
+        app.buttons["Add color"].tap()
+        app.collectionViews.firstMatch.swipeUp()
+        app.buttons["Reverse colors"].tap()
+        app.collectionViews.firstMatch.swipeDown()
+        save("custom-palette-editor")
+        app.buttons["savePalette"].tap()
+        XCTAssertTrue(app.buttons["Test Sunset"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Test Sunset"].isSelected)
+        app.buttons["saveCapture"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
+        app.terminate()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Test Sunset"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Test Sunset"].isSelected)
+        app.buttons["managePalettes"].tap()
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        XCTAssertEqual(handles.count, 7)
+        handles.element(boundBy: 6).press(forDuration: 0.5, thenDragTo: handles.element(boundBy: 0))
+        save("palette-manager")
+        app.buttons["Done"].tap()
+        XCTAssertLessThan(app.buttons["Test Sunset"].frame.minX, app.buttons["Iron"].frame.minX)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["Test Sunset"].waitForExistence(timeout: 10))
+        XCTAssertLessThan(app.buttons["Test Sunset"].frame.minX, app.buttons["Iron"].frame.minX)
+        app.buttons["Test Sunset"].press(forDuration: 1)
+        app.buttons["Delete palette"].tap()
+        XCTAssertFalse(app.buttons["Test Sunset"].exists)
+        XCTAssertTrue(app.buttons["Iron"].isSelected)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["Iron"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Test Sunset"].exists)
+        XCTAssertTrue(app.buttons["Iron"].isSelected)
+        app.buttons["openGallery"].tap()
+        let capture = app.buttons.matching(identifier: "galleryCapture").firstMatch
+        XCTAssertTrue(capture.waitForExistence(timeout: 10)); capture.tap()
+        let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        XCTAssertEqual(image.value as? String, "Palette Test Sunset")
+        save("saved-custom-palette-after-deletion")
+    }
+
     func testBurstSuperResolutionSettingsAndFrozenRecoloring() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--demo-burst", "-burstSuperResolution", "YES", "-fahrenheit", "NO"]
@@ -181,7 +235,7 @@ final class CameraUITests: XCTestCase {
 
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]
+        app.launchArguments = ["--demo", "--demo-reset-palettes", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
@@ -267,7 +321,7 @@ final class CameraUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
-        XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after the one-time Iron default.")
+        XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after selecting it.")
     }
     func testFullscreenCameraCaptureAndGallery() {
         let app = XCUIApplication()
@@ -325,7 +379,7 @@ final class CameraUITests: XCTestCase {
     }
     func testGalleryRetainsMeasurementsEditsAndExports() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-fahrenheit", "NO", "-ironDefaultApplied", "NO", "-cameraMirrored", "YES"]
+        app.launchArguments = ["--demo", "-fahrenheit", "NO", "--demo-reset-palettes", "-cameraMirrored", "YES"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["saveCapture"].waitForExistence(timeout: 10))
