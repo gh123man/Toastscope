@@ -1,0 +1,27 @@
+{
+  "environment": "personal-ipad-temperature-histogram",
+  "build": 41,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T19:27:32.320986+00:00",
+  "status": "installed-and-launched",
+  "source_tracking": "Source and signed deployment record committed and pushed before device installation",
+  "source_commit": "5776b274d32e56300060c276090a4be79deb9fd0",
+  "purpose": "Add a live 48-bin histogram of original sensor temperatures to the measurement panel, preserving the deployed gallery and adaptive settings changes.",
+  "validation": [
+    "47 Swift tests passed, including histogram endpoint counts, uniform scenes and full sensor range",
+    "Unsigned histogram iOS build passed",
+    "Merged deployed build 40 gallery/settings changes; signed iOS build 41 passed",
+    "codesign --verify --deep --strict passed",
+    "Physical M4 iPad installation and launch succeeded after pushing source and signed deployment record"
+  ],
+  "pending_checks": [
+    "User review of live histogram, freeze and units on the iPad"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "6e94adc20c7f63ad33bb55ea3504f333abe4495aceabf17a560ffa6952337815",
+    "ThermalProbe.debug.dylib": "0493abebd55feaaabe5556317b91f7818658e1515e93c9fb9e341e978554285d",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "4e187044885a24495fc5bfea991e4dcef8af456099ff8b355c9ceaa2669bcc0d"
+  },
+  "deployment_commit": "f80243933edb7e98517df63f8e6050b86cef25f2",
+  "deployed_at": "2026-10-24T19:28:00.136361+00:00"
+}

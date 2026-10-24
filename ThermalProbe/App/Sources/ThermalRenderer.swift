@@ -7,6 +7,7 @@ struct ThermalPicture: @unchecked Sendable {
     let capturedAt: Date
     let palette: ThermalPalette
     let frame: ThermalFrame
+    let histogram: ThermalHistogram
     let scale: ThermalScale
     let cold: ThermalPixel
     let hot: ThermalPixel
@@ -25,6 +26,16 @@ struct ThermalPicture: @unchecked Sendable {
 }
 
 enum ThermalRenderer {
+    /// Prepare once per acquired frame, before palette mapping. Retain this display
+    /// plane for freeze, recoloring and capture so those paths never filter twice.
+    static func denoisedPreview(_ frame: ThermalFrame, reconstruction: [Float]?) -> [Float] {
+        let native = frame.celsius.map(Float.init)
+        let sigma = ThermalPreviewDenoiser.noiseSigma(native, width: 256, height: 192)
+        let values = reconstruction ?? BurstPlane(width: 256, height: 192, values: native,
+            time: 0, sequence: 0).doubled()
+        return ThermalPreviewDenoiser.smooth(values, width: 512, height: 384, noiseSigma: sigma)
+    }
+
     static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, burstRequested: Bool = false, reconstructedTemperatures: [Float]? = nil, burstStatus: String? = nil) -> ThermalPicture? {
         let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
         func image(_ data: Data, width: Int, height: Int, interpolate: Bool) -> CGImage? {
@@ -56,7 +67,7 @@ enum ThermalRenderer {
                 if value > frame.celsius[hot] { hot = i }
             }
         }
-        var picture = ThermalPicture(image: UIImage(cgImage: displayed), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
+        var picture = ThermalPicture(image: UIImage(cgImage: displayed), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, histogram: ThermalHistogram(frame: frame), scale: scale,
             cold: extrema?.cold ?? ThermalPixel(normalizedX: Double(cold % 256)/256, normalizedY: Double(cold / 256)/192),
             hot: extrema?.hot ?? ThermalPixel(normalizedX: Double(hot % 256)/256, normalizedY: Double(hot / 256)/192))
         picture.upscalingRequested = upscalingRequested
@@ -137,9 +148,11 @@ final class DisplayPipeline: @unchecked Sendable {
         queue.async {
             let scaler = self.scaler(enabled: temporalUpscaling)
             scaler?.reset()
+            let temperatures = burstSuperResolution
+                ? (reconstructedTemperatures ?? ThermalRenderer.denoisedPreview(frame, reconstruction: nil)) : nil
             completion(ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt,
                 extrema: extrema, upscaler: scaler, upscalingRequested: temporalUpscaling,
-                burstRequested: burstSuperResolution, reconstructedTemperatures: burstSuperResolution ? reconstructedTemperatures : nil, burstStatus: burstStatus))
+                burstRequested: burstSuperResolution, reconstructedTemperatures: temperatures, burstStatus: burstStatus))
             scaler?.reset()
         }
     }
@@ -184,6 +197,7 @@ final class DisplayPipeline: @unchecked Sendable {
             let extremaStart = ProcessInfo.processInfo.systemUptime
             let extrema = tracker.update(frame.celsius)
             let renderStart = ProcessInfo.processInfo.systemUptime
+            if burstEnabled { temperatures = ThermalRenderer.denoisedPreview(frame, reconstruction: temperatures) }
             var rendered = ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: extrema,
                 upscaler: scaler(enabled: enabled), upscalingRequested: enabled,
                 burstRequested: burstEnabled, reconstructedTemperatures: temperatures, burstStatus: status)

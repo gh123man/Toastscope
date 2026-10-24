@@ -26,6 +26,8 @@ To replay a saved burst:
 
 Replay emits the reconstruction, bilinear baseline, support mask and MetalFX comparison plus alignment diagnostics. Replay completion does not establish image quality: there is no independent high-resolution ground truth for real recordings. `burst-celsius.f32le` is row-major 512×384 little-endian Float32, a display reconstruction rather than additional measured temperatures. PNG limits are recorded in the replay report. Original input files are read only.
 
+Add `--denoise-preview` to replay the current adaptive display denoiser on the same reconstruction (including fallback). It writes `denoised-celsius.f32le` and `denoised.png`, using the same PNG limits as `burst.png`, and records `previewDenoiseSigma` in the report. Noise estimation uses the newest native sensor plane, matching the app. For longer recordings, copy a consecutive eight-frame window and its manifest into a new local evidence directory before replaying; leave the original recording unchanged.
+
 ## Capture real input when the camera is available
 
 Connect the P2 Pro directly to the Mac and run:

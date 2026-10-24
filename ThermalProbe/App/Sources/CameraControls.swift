@@ -3,140 +3,272 @@ import P2CameraKit
 
 struct CameraControls: View {
     @ObservedObject var model: CameraModel
+    let onClose: () -> Void
     @State private var diagnostics = false
+
     var body: some View {
-        Group {
+        NavigationStack {
             Form {
-                if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
-                Section("Enhancements") {
-                    Toggle("Multi-frame super-resolution", isOn: $model.burstSuperResolution)
-                        .accessibilityIdentifier("burstSuperResolution")
-                    if model.burstSuperResolution {
-                        Text(model.picture?.burstRequested == true ? model.picture!.upscalingStatus : "Waiting for raw thermal frames")
-                            .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("burstSuperResolutionStatus")
-                    }
-                    Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
-                        .disabled(!model.temporalUpscalingSupported || model.burstSuperResolution)
-                        .accessibilityIdentifier("temporalUpscaling")
-                    Text(model.burstSuperResolution ? "Paused" : !model.temporalUpscalingSupported ? "Unavailable on this device" :
-                        model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
-                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
-                }
-                Section("Display") {
-                    Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
-                    SettingHelp(text: "Changes displayed units only. The camera measurement stays the same.")
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Minimum color span"); Spacer()
-                            Text(String(format: "%.1f %@", model.minimumColorSpan * (model.fahrenheit ? 1.8 : 1), model.unit)).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        Slider(value: $model.minimumColorSpan, in: 0.5...10, step: 0.5)
-                            .accessibilityLabel("Minimum color span")
-                            .accessibilityValue(String(format: "%.1f %@", model.minimumColorSpan * (model.fahrenheit ? 1.8 : 1), model.unit))
-                        SettingHelp(text: "Keeps a nearly uniform scene from spreading tiny temperature differences across every color. Higher spans look calmer; lower spans reveal subtler differences. Default: 3°C (5.4°F). Changes colors only, across all palettes. Scale lock overrides this setting.")
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Scale smoothing"); Spacer()
-                            Text(model.scaleSmoothing == 0 ? "Off" : String(format: "%.1f s", model.scaleSmoothing)).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        Slider(value: $model.scaleSmoothing, in: 0...3, step: 0.1).accessibilityLabel("Scale smoothing")
-                        SettingHelp(text: "Slows automatic narrowing of the color range to reduce flicker. Higher values settle more slowly; 0 turns smoothing off. The range still widens immediately to include a new hot or cold object. At the default 1.2-second setting, narrowing is mostly settled after about 3.6 seconds. Does not smooth temperature measurements. Frozen and locked scales stay fixed.")
-                    }
-                    Toggle("Hot and cold markers", isOn: $model.showExtrema)
-                    SettingHelp(text: "Marks warm and cool points with their temperatures. A small tolerance keeps the markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
-                    Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }
-                    SettingHelp(text: "Moves the spot back to the center. Tap or drag anywhere on the image to measure that point.")
-                    DisclosureGroup("Viewfinder controls explained") {
-                        SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Iron is the default; your later palette choices are remembered.\n\nAuto scale uses a minimum span and gradual narrowing to keep colors stable, while widening immediately for new extremes. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves an editable capture in Gallery with the original camera frame, temperatures and available settings. Open Gallery to measure points or areas, change colors and scale, or export a clean or annotated image to Photos. Share a thermal capture to keep the editable data.")
-                    }
+                if model.settingsAuditRunning {
+                    Text("Camera settings audit is running. Settings will be restored when it finishes.")
+                        .foregroundStyle(.orange)
                 }
                 Section {
-                    if let raw = model.measurements[.emissivity] {
-                        CameraSlider(title: "Emissivity", help: ControlHelp.emissivity, raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.emissivity, value: $0) }
-                    }
-                    if let raw = model.measurements[.transmittance] {
-                        CameraSlider(title: "Transmittance", help: ControlHelp.transmittance, raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.transmittance, value: $0) }
-                    }
-                    if let raw = model.measurements[.reflectedTemperature] {
-                        CameraSlider(title: "Reflected temperature", help: ControlHelp.reflected, raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.reflectedTemperature, value: $0) }
-                        if model.measurements[.emissivity] == 128 { SettingHelp(text: "Emissivity is 1.000, so reflected compensation is expected to have no effect.") }
-                    }
-                    if let raw = model.measurements[.atmosphericTemperature] {
-                        CameraSlider(title: "Ambient temperature", help: ControlHelp.ambient, raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.atmosphericTemperature, value: $0) }
-                        if model.measurements[.transmittance] == 128 { SettingHelp(text: "Transmittance is 1.000, so ambient compensation is expected to have no effect.") }
-                    }
-                    if let raw = model.measurements[.gain] {
-                        Picker("Sensor gain", selection: Binding(get: { raw }, set: { model.setMeasurement(.gain, value: $0) })) {
-                            Text("Low").tag(UInt16(0)); Text("High").tag(UInt16(1))
-                        }
-                        SettingHelp(text: ControlHelp.gain)
-                    }
-                    if model.measurements.isEmpty {
-                        Text(model.busy ? "Reading camera settings…" : "Connect the camera to adjust measurement settings.").foregroundStyle(.secondary)
-                    }
-                } header: { Text("Measurement") } footer: {
-                    Text("Settings are read from the camera. Changes are applied when you release a slider and checked against camera readback. Temperatures are camera estimates; absolute accuracy has not been independently calibrated.")
-                }.disabled(!model.canControl)
-                Section {
-                    DisclosureGroup("Understanding temperature compensation") {
-                        SettingHelp(text: "Emissivity\n" + ControlHelp.emissivity + "\n\nTransmittance\n" + ControlHelp.transmittance + "\n\nReflected temperature\n" + ControlHelp.reflected + "\n\nAmbient temperature\n" + ControlHelp.ambient + "\n\nSensor gain\n" + ControlHelp.gain)
-                        SettingHelp(text: "These controls are sent to the camera. Acceptance and readback have been tested, but their effect on this camera’s streamed temperature values has not been independently verified. A setting being accepted does not prove compensation is active.\n\nAuto scale can hide changes in the colors. Watch the spot temperature, or lock the scale, when comparing readings. A frozen frame will not show new camera settings until you resume.")
-                    }
-                }
-                Section {
-                    Button { model.correctSensor() } label: { Label("Correct sensor now", systemImage: "camera.aperture") }
-                    SettingHelp(text: "Briefly closes the shutter to correct uneven response and sensor drift. Expect a click and a short pause. This is not an absolute temperature calibration and does not change factory calibration.")
-                    if let raw = model.shutter[.enabled] {
-                        Toggle("Automatic correction", isOn: Binding(get: { raw != 0 }, set: { model.setShutter(.enabled, value: $0 ? 1 : 0) }))
-                        SettingHelp(text: "Lets the camera perform shutter correction automatically as it operates. Turning it off avoids periodic pauses but can allow drift or unevenness to build up.")
-                    }
-                    if let raw = model.shutter[.minimumInterval] {
-                        CameraSlider(title: "Minimum interval", help: ControlHelp.minimumInterval, raw: raw, range: 5...Double(model.shutter[.maximumInterval] ?? 655), format: { "\(Int($0)) s" }) { model.setShutter(.minimumInterval, value: $0) }
-                    }
-                    if let raw = model.shutter[.maximumInterval] {
-                        CameraSlider(title: "Maximum interval", help: ControlHelp.maximumInterval, raw: raw, range: Double(model.shutter[.minimumInterval] ?? 5)...655, format: { "\(Int($0)) s" }) { model.setShutter(.maximumInterval, value: $0) }
-                    }
-                } header: { Text("Shutter correction") } footer: {
-                    Text("Correction briefly closes the shutter to reduce sensor drift. It does not write factory calibration.")
-                }.disabled(!model.canControl)
-                Section {
-                    HStack {
-                        Button("Refresh camera settings") { Task { await model.refreshControls() } }.disabled(!model.canControl)
-                        Spacer(); if model.busy { ProgressView() }
-                    }
-                    SettingHelp(text: "Reads back the camera’s current settings without changing them.")
-                    if let notice = model.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                    if let error = model.error { Text(error).font(.caption).foregroundStyle(.orange) }
-                    Text(model.frameRate).font(.caption).monospacedDigit()
-                    Button("Reconnect camera") { model.scan() }.disabled(model.busy || model.demo)
-                    SettingHelp(text: "Restarts camera discovery and capture if the stream gets stuck. Normal plug and unplug events are detected automatically.")
-                    Button("Open driver settings", action: model.openSettings)
-                    SettingHelp(text: "Opens this app’s system settings. Enable P2 Pro Raw USB under Drivers for temperature readings, then reconnect the camera.")
-                    Button("Diagnostics") { diagnostics = true }
-                    SettingHelp(text: "Shows connection and command logs for troubleshooting. Export shares the diagnostic report.")
-                } header: { Text("Connection") }
-            }
-            .scrollContentBackground(.hidden)
-            .task(id: model.live) { if model.live { await model.refreshControls() } }
-            .sheet(isPresented: $diagnostics) {
-                NavigationStack {
-                    ScrollView { Text(model.log.isEmpty ? "No diagnostic entries yet." : model.log).font(.system(.caption, design: .monospaced)).textSelection(.enabled).padding() }
-                        .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarLeading) { ShareLink("Export", item: model.reportURL) }
-                            ToolbarItem(placement: .confirmationAction) { Button("Done") { diagnostics = false } }
-                        }
+                    NavigationLink { cameraControls } label: {
+                        settingsRow("Camera Controls", symbol: "camera", detail: "Measurement and shutter correction")
+                    }.accessibilityIdentifier("settingsCamera")
+                    NavigationLink { postProcessing } label: {
+                        settingsRow("Post-processing", symbol: "wand.and.stars", detail: "Resolution and color scale")
+                    }.accessibilityIdentifier("settingsProcessing")
+                    NavigationLink { display } label: {
+                        settingsRow("Display", symbol: "thermometer.medium", detail: "Units and measurement markers")
+                    }.accessibilityIdentifier("settingsDisplay")
+                    NavigationLink { connection } label: {
+                        settingsRow("Connection", symbol: "cable.connector", detail: "Driver and diagnostics")
+                    }.accessibilityIdentifier("settingsConnection")
+                    NavigationLink { help } label: {
+                        settingsRow("Help", symbol: "questionmark.circle", detail: "Viewfinder and temperature guide")
+                    }.accessibilityIdentifier("settingsHelp")
                 }
             }
-        }.preferredColorScheme(.dark)
+            .modifier(SettingsPage(title: "Settings", onClose: onClose))
+        }
+        .task(id: model.live) { if model.live { await model.refreshControls() } }
+        .sheet(isPresented: $diagnostics) {
+            NavigationStack {
+                ScrollView {
+                    Text(model.log.isEmpty ? "No diagnostic entries yet." : model.log)
+                        .font(.system(.caption, design: .monospaced)).textSelection(.enabled).padding()
+                }
+                .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { ShareLink("Export", item: model.reportURL) }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { diagnostics = false } }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 
+    private func settingsRow(_ title: String, symbol: String, detail: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }.padding(.vertical, 4)
+        } icon: { Image(systemName: symbol) }
+    }
+
+    private var cameraControls: some View {
+        Form {
+            Section {
+                NavigationLink("Measurement") { measurementSettings }
+                    .accessibilityIdentifier("settingsMeasurement")
+                NavigationLink("Shutter Correction") { shutterSettings }
+                    .accessibilityIdentifier("settingsShutter")
+            } footer: { Text("Controls applied directly to the connected camera.") }
+            Section {
+                HStack {
+                    Button("Refresh camera settings") { Task { await model.refreshControls() } }
+                        .disabled(!model.canControl)
+                    Spacer()
+                    if model.busy { ProgressView() }
+                }
+                if let notice = model.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .modifier(SettingsPage(title: "Camera Controls", onClose: onClose))
+    }
+
+    private var measurementSettings: some View {
+        Form {
+            Section {
+                if let raw = model.measurements[.emissivity] {
+                    CameraSlider(title: "Emissivity", raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.emissivity, value: $0) }
+                }
+                if let raw = model.measurements[.transmittance] {
+                    CameraSlider(title: "Transmittance", raw: raw, range: 1...128, format: { String(format: "%.3f", $0/128) }) { model.setMeasurement(.transmittance, value: $0) }
+                }
+                if let raw = model.measurements[.reflectedTemperature] {
+                    CameraSlider(title: "Reflected temperature", raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.reflectedTemperature, value: $0) }
+                    if model.measurements[.emissivity] == 128 { SettingHelp(text: "Emissivity is 1.000, so reflected compensation is expected to have no effect.") }
+                }
+                if let raw = model.measurements[.atmosphericTemperature] {
+                    CameraSlider(title: "Ambient temperature", raw: raw, range: 230...max(373, Double(raw)), format: { model.temperature($0-273.15) }) { model.setMeasurement(.atmosphericTemperature, value: $0) }
+                    if model.measurements[.transmittance] == 128 { SettingHelp(text: "Transmittance is 1.000, so ambient compensation is expected to have no effect.") }
+                }
+                if let raw = model.measurements[.gain] {
+                    Picker("Sensor gain", selection: Binding(get: { raw }, set: { model.setMeasurement(.gain, value: $0) })) {
+                        Text("Low").tag(UInt16(0)); Text("High").tag(UInt16(1))
+                    }
+                }
+                if model.measurements.isEmpty {
+                    Text(model.busy ? "Reading camera settings…" : "Connect the camera to adjust measurement settings.").foregroundStyle(.secondary)
+                }
+            } header: { Text("Measurement") } footer: {
+                Text("Settings are read from the camera. Changes are applied when you release a slider and checked against camera readback. Temperatures are camera estimates; absolute accuracy has not been independently calibrated.")
+            }.disabled(!model.canControl)
+            Section {
+                NavigationLink("About temperature compensation") { compensationHelp }
+            }
+        }
+        .modifier(SettingsPage(title: "Measurement", onClose: onClose))
+    }
+
+    private var shutterSettings: some View {
+        Form {
+            Section {
+                Button { model.correctSensor() } label: { Label("Correct sensor now", systemImage: "camera.aperture") }
+                SettingHelp(text: "Briefly closes the shutter to correct uneven response and sensor drift. Expect a click and a short pause. This is not an absolute temperature calibration and does not change factory calibration.")
+                if let raw = model.shutter[.enabled] {
+                    Toggle("Automatic correction", isOn: Binding(get: { raw != 0 }, set: { model.setShutter(.enabled, value: $0 ? 1 : 0) }))
+                    SettingHelp(text: "Lets the camera perform shutter correction automatically as it operates. Turning it off avoids periodic pauses but can allow drift or unevenness to build up.")
+                }
+                if let raw = model.shutter[.minimumInterval] {
+                    CameraSlider(title: "Minimum interval", raw: raw, range: 5...Double(model.shutter[.maximumInterval] ?? 655), format: { "\(Int($0)) s" }) { model.setShutter(.minimumInterval, value: $0) }
+                }
+                if let raw = model.shutter[.maximumInterval] {
+                    CameraSlider(title: "Maximum interval", raw: raw, range: Double(model.shutter[.minimumInterval] ?? 5)...655, format: { "\(Int($0)) s" }) { model.setShutter(.maximumInterval, value: $0) }
+                }
+            } header: { Text("Shutter correction") } footer: {
+                Text("Correction briefly closes the shutter to reduce sensor drift. It does not write factory calibration.")
+            }.disabled(!model.canControl)
+            Section {
+                DisclosureGroup("About shutter timing") {
+                    SettingHelp(text: ControlHelp.minimumInterval)
+                    SettingHelp(text: ControlHelp.maximumInterval)
+                }
+            }
+        }
+        .modifier(SettingsPage(title: "Shutter Correction", onClose: onClose))
+    }
+
+    private var postProcessing: some View {
+        Form {
+            Section("Enhancements") {
+                Toggle("Multi-frame super-resolution", isOn: $model.burstSuperResolution)
+                    .accessibilityIdentifier("burstSuperResolution")
+                if model.burstSuperResolution {
+                    Text(model.picture?.burstRequested == true ? model.picture!.upscalingStatus : "Waiting for raw thermal frames")
+                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("burstSuperResolutionStatus")
+                }
+                Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
+                    .disabled(!model.temporalUpscalingSupported || model.burstSuperResolution)
+                    .accessibilityIdentifier("temporalUpscaling")
+                Text(model.burstSuperResolution ? "Paused" : !model.temporalUpscalingSupported ? "Unavailable on this device" :
+                    model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
+                    .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
+            }
+            Section("Automatic Color Scale") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Minimum color span"); Spacer()
+                        Text(String(format: "%.1f %@", model.minimumColorSpan * (model.fahrenheit ? 1.8 : 1), model.unit)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    Slider(value: $model.minimumColorSpan, in: 0.5...10, step: 0.5)
+                        .accessibilityLabel("Minimum color span")
+                        .accessibilityValue(String(format: "%.1f %@", model.minimumColorSpan * (model.fahrenheit ? 1.8 : 1), model.unit))
+                    SettingHelp(text: "Higher spans keep colors calmer; lower spans reveal subtler differences. Scale lock overrides this setting.")
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Scale smoothing"); Spacer()
+                        Text(model.scaleSmoothing == 0 ? "Off" : String(format: "%.1f s", model.scaleSmoothing)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    Slider(value: $model.scaleSmoothing, in: 0...3, step: 0.1).accessibilityLabel("Scale smoothing")
+                    SettingHelp(text: "Slows color-range narrowing to reduce flicker. The range still widens immediately for new extremes. Measurements are unchanged.")
+                }
+            }
+        }
+        .modifier(SettingsPage(title: "Post-processing", onClose: onClose))
+    }
+
+    private var display: some View {
+        Form {
+            Section {
+                Picker("Temperature unit", selection: $model.fahrenheit) {
+                    Text("Celsius · °C").tag(false)
+                    Text("Fahrenheit · °F").tag(true)
+                }.accessibilityIdentifier("temperatureUnit")
+            } footer: { Text("Changes displayed units only. The camera measurement stays the same.") }
+            Section("Measurements") {
+                Toggle("Hot and cold markers", isOn: $model.showExtrema)
+                Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }
+            }
+        }
+        .modifier(SettingsPage(title: "Display", onClose: onClose))
+    }
+
+    private var connection: some View {
+        Form {
+            Section {
+                Text(model.status).foregroundStyle(.secondary)
+                Text(model.frameRate).font(.caption).monospacedDigit()
+                Button("Reconnect camera") { model.scan() }.disabled(model.busy || model.demo)
+            } footer: { Text("Restarts discovery and capture. Plug and unplug events are detected automatically.") }
+            Section {
+                Button("Open driver settings", action: model.openSettings)
+            } footer: { Text("Enable P2 Pro Raw USB under Drivers in system settings, then reconnect the camera.") }
+            Section {
+                Button("Diagnostics") { diagnostics = true }
+            } footer: { Text("View connection and command logs, or export a diagnostic report.") }
+        }
+        .modifier(SettingsPage(title: "Connection", onClose: onClose))
+    }
+
+    private var help: some View {
+        Form {
+            Section {
+                NavigationLink("Viewfinder controls") { viewfinderHelp }
+                NavigationLink("Temperature compensation") { compensationHelp }
+            }
+        }
+        .modifier(SettingsPage(title: "Help", onClose: onClose))
+    }
+
+    private var viewfinderHelp: some View {
+        Form {
+            Section {
+                SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Iron is the default; your later palette choices are remembered.\n\nAuto scale uses a minimum span and gradual narrowing to keep colors stable, while widening immediately for new extremes. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves an editable capture in Gallery with the original camera frame, temperatures and available settings. Open Gallery to measure points or areas, change colors and scale, or export a clean or annotated image to Photos. Share a thermal capture to keep the editable data.")
+            }
+            Section("Measurement Markers") {
+                SettingHelp(text: "Hot and cold markers show warm and cool points. A small tolerance keeps markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
+                SettingHelp(text: "Tap or drag on the image to measure a point. Center spot measurement in Display moves the spot back to the center.")
+            }
+        }
+        .modifier(SettingsPage(title: "Viewfinder", onClose: onClose))
+    }
+
+    private var compensationHelp: some View {
+        Form {
+            Section {
+                SettingHelp(text: "Emissivity\n" + ControlHelp.emissivity + "\n\nTransmittance\n" + ControlHelp.transmittance + "\n\nReflected temperature\n" + ControlHelp.reflected + "\n\nAmbient temperature\n" + ControlHelp.ambient + "\n\nSensor gain\n" + ControlHelp.gain)
+                SettingHelp(text: "These controls are sent to the camera. Acceptance and readback have been tested, but their effect on this camera’s streamed temperature values has not been independently verified. A setting being accepted does not prove compensation is active.\n\nAuto scale can hide changes in the colors. Watch the spot temperature, or lock the scale, when comparing readings. A frozen frame will not show new camera settings until you resume.")
+            }
+        }
+        .modifier(SettingsPage(title: "Temperature Guide", onClose: onClose))
+    }
+}
+
+private struct SettingsPage: ViewModifier {
+    let title: String
+    let onClose: () -> Void
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: onClose) { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close camera controls")
+                }
+            }
+    }
 }
 
 private struct CameraSlider: View {
     let title: String
-    let help: String
     let raw: UInt16
     let range: ClosedRange<Double>
     let format: (Double) -> String
@@ -151,7 +283,6 @@ private struct CameraSlider: View {
                 else if editing { editing = false; apply(UInt16(draft)) }
             }.accessibilityLabel(title).accessibilityValue(format(editing ? draft : Double(raw)))
                 .onAppear { draft = Double(raw) }
-            SettingHelp(text: help)
         }.padding(.vertical, 4)
     }
 }
