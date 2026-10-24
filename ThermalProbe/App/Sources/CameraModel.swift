@@ -92,7 +92,9 @@ import P2CameraKit
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
         scaleSmoothing = smoothing.isFinite ? min(3, max(0, smoothing)) : 1.2
-        temporalUpscaling = temporalUpscalingSupported && UserDefaults.standard.bool(forKey: "temporalUpscaling")
+        // Default to MetalFX on supported devices without overriding a saved choice.
+        let savedUpscaling = UserDefaults.standard.object(forKey: "temporalUpscaling") as? Bool
+        temporalUpscaling = temporalUpscalingSupported && (savedUpscaling ?? true)
         pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
