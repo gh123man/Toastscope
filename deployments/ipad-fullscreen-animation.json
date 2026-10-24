@@ -3,13 +3,14 @@
   "build": 28,
   "driver_build": 12,
   "prepared_at": "2026-10-24T04:34:43.255827+00:00",
-  "status": "validated-ready-for-ipad",
+  "status": "installed-and-launched",
   "purpose": "Animate fullscreen entry and exit with matched viewfinder, capture and gallery geometry; use a short crossfade under Reduce Motion",
   "validation": [
     "Unsigned and signed iPad builds passed",
     "Simulator UI test build passed",
     "Fullscreen workflow UI test passed through animated entry, point selection, rotation, capture, gallery return and animated exit",
-    "No matched-geometry conflict warnings in test output"
+    "No matched-geometry conflict warnings in test output",
+    "Build 28 installed and launched successfully on the physical iPad"
   ],
   "files_sha256": {
     "ThermalProbe": "f3ec09ee5e0255eb8d0a9a34f05baf8a6accddf1cda57d15dbad30e0781d7ca9",
@@ -17,8 +18,9 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "86fe67f851d450dcf8e6dbf87001fc97f9eccc0b4f8ff5725e72f386f41d9608"
   },
   "pending_checks": [
-    "Physical iPad installation and launch",
     "User confirmation of transition appearance"
   ],
-  "source_commit": "35ab99a"
+  "source_commit": "35ab99a",
+  "deployment_commit": "836ab89",
+  "deployed_at": "2026-10-24T04:36:06.696197+00:00"
 }
