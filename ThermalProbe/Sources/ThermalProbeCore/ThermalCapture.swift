@@ -6,15 +6,28 @@ public struct ThermalRegion: Codable, Equatable, Sendable {
         x0 = min(a.x, b.x); y0 = min(a.y, b.y); x1 = max(a.x, b.x); y1 = max(a.y, b.y)
     }
     public var valid: Bool { x0 >= 0 && y0 >= 0 && x1 < 256 && y1 < 192 && x0 <= x1 && y0 <= y1 }
-    public func statistics(in frame: ThermalFrame) -> (minimum: Double, maximum: Double, average: Double, count: Int) {
+    public func statistics(in frame: ThermalFrame) -> ThermalRegionStatistics {
         precondition(valid)
         var low = Double.infinity, high = -Double.infinity, sum = 0.0, count = 0
+        var cold = y0 * 256 + x0, hot = cold
         for y in y0...y1 { for x in x0...x1 {
-            let value = frame.celsius[y * 256 + x]
-            low = min(low, value); high = max(high, value); sum += value; count += 1
+            let index = y * 256 + x, value = frame.celsius[index]
+            if value < low { low = value; cold = index }
+            if value > high { high = value; hot = index }
+            sum += value; count += 1
         } }
-        return (low, high, sum / Double(count), count)
+        func pixel(_ index: Int) -> ThermalPixel {
+            ThermalPixel(normalizedX: (Double(index % 256)+0.5)/256, normalizedY: (Double(index / 256)+0.5)/192)
+        }
+        return ThermalRegionStatistics(minimum: low, maximum: high, average: sum / Double(count), count: count,
+                                       cold: pixel(cold), hot: pixel(hot))
     }
+}
+
+public struct ThermalRegionStatistics: Equatable, Sendable {
+    public let minimum, maximum, average: Double
+    public let count: Int
+    public let cold, hot: ThermalPixel
 }
 
 public struct CapturePresentation: Codable, Equatable, Sendable {
@@ -35,6 +48,11 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
     // Optional storage keeps older captures readable as unmirrored and raw.
     private var mirrorHorizontally: Bool?
     private var superSampled: Bool?
+    private var overlaysHidden: Bool?
+    public var showOverlays: Bool {
+        get { !(overlaysHidden ?? false) }
+        set { overlaysHidden = newValue ? nil : true }
+    }
     public var usesSuperSampling: Bool {
         get { superSampled ?? false }
         set { superSampled = newValue ? true : nil }

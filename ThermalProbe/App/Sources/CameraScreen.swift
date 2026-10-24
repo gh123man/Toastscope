@@ -14,6 +14,7 @@ struct CameraScreen: View {
     @ObservedObject private var palettes = PaletteStore.shared
     @State private var addingPalette = false
     @State private var managingPalettes = false
+    @State private var cloningPalette: ThermalPalette?
     @Namespace private var fullscreenTransition
     @State private var controls = false
     @State private var modalControls = false
@@ -41,12 +42,11 @@ struct CameraScreen: View {
                                 Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
                                 measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
                                 Divider()
-                                measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
-                                measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
+                                measurement(model.measurementRegion == nil ? "HOTTEST" : "AREA HIGH", value: model.maximumTemperature, color: .orange)
+                                measurement(model.measurementRegion == nil ? "COLDEST" : "AREA LOW", value: model.minimumTemperature, color: .cyan)
                                 Divider()
                                 TemperatureHistogram(picture: model.live ? model.picture : nil,
                                     fahrenheit: model.fahrenheit, frozen: model.frozen)
-                                if model.live { Text("Tap or drag on the image to measure any point.").font(.subheadline).foregroundStyle(.secondary) }
                             }.padding(24)
                             }.frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
                         }
@@ -54,11 +54,11 @@ struct CameraScreen: View {
                 } else {
                     viewfinder
                     HStack {
-                        measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
+                        measurement(model.measurementRegion == nil ? "COLDEST" : "AREA LOW", value: model.minimumTemperature, color: .cyan)
                         Spacer()
                         measurement("SPOT", value: model.spotTemperature, color: accent)
                         Spacer()
-                        measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
+                        measurement(model.measurementRegion == nil ? "HOTTEST" : "AREA HIGH", value: model.maximumTemperature, color: .orange)
                     }.padding(.horizontal, 20)
                     if !controls {
                         TemperatureHistogram(picture: model.live ? model.picture : nil,
@@ -98,6 +98,7 @@ struct CameraScreen: View {
                 } message: { Text(model.error ?? "") }
         }
         .sheet(isPresented: $addingPalette) { PaletteCreator(store: palettes) }
+        .sheet(item: $cloningPalette) { PaletteCreator(store: palettes, source: $0) }
         .sheet(isPresented: $managingPalettes) { PaletteManager(store: palettes) }
         .fullScreenCover(isPresented: $model.showGallery) { CaptureGalleryScreen(store: model.gallery) }
         .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
@@ -163,7 +164,12 @@ struct CameraScreen: View {
                 }.allowsHitTesting(false)
                 Spacer()
                 ZStack {
-                    HStack { Spacer(); galleryButton.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16)) }
+                    HStack {
+                        HStack(spacing: 8) { areaButton; overlayVisibilityButton }
+                            .labelStyle(.iconOnly).padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
+                        Spacer()
+                        galleryButton.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
+                    }
                     captureButton.background(.black.opacity(0.45), in: Circle())
                 }.frame(height: 84)
             }.padding(20)
@@ -210,17 +216,24 @@ struct CameraScreen: View {
                         ZStack(alignment: .topLeading) {
                             ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
                                 point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
-                                size: CGSize(width: width, height: height), rotationDegrees: model.displayRotationDegrees, mirrored: model.mirrored)
+                                size: CGSize(width: width, height: height), rotationDegrees: model.displayRotationDegrees,
+                                region: model.measurementRegion, mirrored: model.mirrored,
+                                showOverlays: model.showOverlays, areaStatistics: model.areaStatistics)
 
                         }
                         .frame(width: width, height: height)
                         .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 12))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                            model.point = orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height, mirrored: model.mirrored)
-                        })
+                            let end = orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height, mirrored: model.mirrored)
+                            if model.drawingArea {
+                                let start = orientation.sensorPixel(x: value.startLocation.x / width, y: value.startLocation.y / height, mirrored: model.mirrored)
+                                model.measurementRegion = ThermalRegion(from: start, to: end)
+                            } else { model.point = end }
+                        }.onEnded { _ in model.drawingArea = false })
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
+                        .accessibilityValue("\(model.measurementRegion == nil ? "Entire image" : "Selected area"). Low \(model.temperature(model.minimumTemperature)); high \(model.temperature(model.maximumTemperature))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if !fullscreen, let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
                     }.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.imageRotationSteps)
@@ -298,8 +311,11 @@ struct CameraScreen: View {
                             .id(palette.id)
                             .contextMenu {
                                 Button("Manage palettes", systemImage: "slider.horizontal.3") { managingPalettes = true }
-                                Button("Delete palette", systemImage: "trash", role: .destructive) { palettes.remove(palette.id) }
-                                    .disabled(palettes.collection.palettes.count == 1)
+                                if palette.isCustom {
+                                    Button("Delete palette", systemImage: "trash", role: .destructive) { palettes.remove(palette.id) }
+                                } else {
+                                    Button("Clone palette", systemImage: "square.on.square") { cloningPalette = palette }
+                                }
                             }
                         }
                         Button { addingPalette = true } label: {
@@ -327,7 +343,7 @@ struct CameraScreen: View {
     private var freezeButton: some View {
         Button(action: model.toggleFreeze) {
             Label(model.frozen ? "Resume" : "Freeze", systemImage: model.frozen ? "play.fill" : "pause.fill")
-                .frame(minWidth: 78, minHeight: 36)
+                .frame(minWidth: 44, minHeight: 36)
         }.accessibilityIdentifier("freeze").disabled(model.image == nil).font(.subheadline.weight(.medium))
     }
     private var galleryButton: some View {
@@ -371,15 +387,44 @@ struct CameraScreen: View {
                     .accessibilityValue("\(model.savedCaptureCount) captures saved")
                     .matchedGeometryEffect(id: transitionID("capture"), in: fullscreenTransition)
     }
+    private var areaButton: some View {
+        Group {
+            if model.drawingArea {
+                Button { model.drawingArea = false } label: { Label("Cancel area", systemImage: "xmark.rectangle") }
+            } else if model.measurementRegion != nil {
+                Menu {
+                    Button("Draw new area", systemImage: "rectangle.dashed") { model.beginDrawingArea() }
+                    Button("Clear area", systemImage: "xmark") { model.clearMeasurementArea() }
+                } label: { Label("Area", systemImage: "rectangle.inset.filled") }
+            } else {
+                Button { model.beginDrawingArea() } label: { Label("Draw area", systemImage: "rectangle.dashed") }
+            }
+        }.frame(minWidth: 44, minHeight: 36).disabled(model.picture == nil)
+            .accessibilityIdentifier("measurementArea")
+            .accessibilityLabel(model.drawingArea ? "Cancel drawing area" : model.measurementRegion == nil ? "Draw measurement area" : "Measurement area options")
+            .accessibilityValue(model.measurementRegion == nil ? "Entire image" : "Selected area")
+    }
+    private var overlayVisibilityButton: some View {
+        Button { model.showOverlays.toggle() } label: {
+            Label(model.showOverlays ? "Hide overlays" : "Show overlays", systemImage: model.showOverlays ? "eye" : "eye.slash")
+        }.frame(minWidth: 44, minHeight: 36).accessibilityIdentifier("measurementOverlays")
+            .accessibilityLabel(model.showOverlays ? "Hide measurement overlays" : "Show measurement overlays")
+            .accessibilityValue(model.showOverlays ? "Shown" : "Hidden")
+    }
+    private var bottomControls: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) { freezeButton; scaleButton.frame(minWidth: 44, minHeight: 36) }
+            HStack(spacing: 12) { areaButton; overlayVisibilityButton }
+        }.font(.subheadline)
+    }
     private var actionBar: some View {
         GeometryReader { geo in
             ZStack {
                 HStack {
-                    if geo.size.width > 600 {
-                        HStack(spacing: 16) { freezeButton; scaleButton.frame(minHeight: 44) }
-                    } else {
-                        VStack(spacing: 0) { freezeButton; scaleButton.frame(minHeight: 32) }
-                    }
+                    ViewThatFits(in: .horizontal) {
+                        bottomControls.fixedSize(horizontal: true, vertical: false)
+                        bottomControls.labelStyle(.iconOnly).fixedSize(horizontal: true, vertical: false)
+                    }.frame(width: max(100, (geo.size.width - 100) / 2), alignment: .leading)
                     Spacer()
                     galleryButton
                 }
@@ -400,8 +445,10 @@ struct SnapshotCard: View {
     let showExtrema: Bool
     var region: ThermalRegion? = nil
     var mirrored = false
+    var showOverlays = true
     private func label(_ c: Double) -> String { String(format: "%.1f %@", fahrenheit ? c*1.8+32 : c, fahrenheit ? "°F" : "°C") }
     var body: some View {
+        let stats = region?.statistics(in: picture.frame)
         VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text(demo ? "THERMAL / DEMO" : "THERMAL / P2 PRO").font(.title2.weight(.semibold)).tracking(3)
@@ -409,11 +456,12 @@ struct SnapshotCard: View {
             }
             ThermalCanvas(image: picture.image, picture: picture, orientation: orientation, point: point,
                 showExtrema: showExtrema, fahrenheit: fahrenheit,
-                size: CGSize(width: 960, height: 960 / orientation.aspectRatio), region: region, mirrored: mirrored)
+                size: CGSize(width: 960, height: 960 / orientation.aspectRatio), region: region, mirrored: mirrored,
+                showOverlays: showOverlays, areaStatistics: stats)
             HStack {
-                Text("MIN  \(label(picture.frame.minimum))")
+                Text("MIN  \(label(stats?.minimum ?? picture.frame.minimum))")
                 Spacer(); Text("SPOT  \(label(picture.frame.celsius[point.index]))").foregroundStyle(accent)
-                Spacer(); Text("MAX  \(label(picture.frame.maximum))")
+                Spacer(); Text("MAX  \(label(stats?.maximum ?? picture.frame.maximum))")
             }.font(.title2).monospacedDigit()
             if let region {
                 let stats = region.statistics(in: picture.frame)

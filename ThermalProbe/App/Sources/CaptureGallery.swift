@@ -49,7 +49,7 @@ extension UTType {
             renderer = ImageRenderer(content: AnyView(SnapshotCard(picture: picture, palette: picture.palette,
                 point: presentation.point, fahrenheit: presentation.fahrenheit, demo: demo,
                 orientation: presentation.orientation, showExtrema: presentation.showExtrema,
-                region: presentation.region, mirrored: presentation.mirrored).frame(width: 1024)))
+                region: presentation.region, mirrored: presentation.mirrored, showOverlays: presentation.showOverlays).frame(width: 1024)))
         } else {
             renderer = ImageRenderer(content: AnyView(ThermalCanvas(image: picture.image, picture: nil,
                 orientation: presentation.orientation, point: presentation.point, showExtrema: false,
@@ -344,7 +344,8 @@ private struct CaptureEditor: View {
                 if let picture = editor.picture {
                     ZStack { ThermalCanvas(image: picture.image, picture: picture, orientation: state.orientation,
                         point: state.point, showExtrema: state.showExtrema, fahrenheit: state.fahrenheit,
-                        size: CGSize(width: width, height: height), region: state.region, mirrored: state.mirrored) }
+                        size: CGSize(width: width, height: height), region: state.region, mirrored: state.mirrored,
+                        showOverlays: state.showOverlays, areaStatistics: state.region?.statistics(in: editor.frame)) }
                     .frame(width: width, height: height).contentShape(Rectangle()).allowsHitTesting(true)
                     .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                         let end = state.orientation.sensorPixel(x: value.location.x / width, y: value.location.y / height, mirrored: state.mirrored)
@@ -403,7 +404,8 @@ private struct CaptureEditor: View {
                     }
                 }.accessibilityIdentifier("capturePalette")
                 Picker("Temperature unit", selection: $editor.presentation.fahrenheit) { Text("Celsius").tag(false); Text("Fahrenheit").tag(true) }
-                Toggle("Hot and cold markers", isOn: $editor.presentation.showExtrema)
+                Toggle("Measurement overlays", isOn: $editor.presentation.showOverlays)
+                Toggle("Hot and cold markers", isOn: $editor.presentation.showExtrema).disabled(!editor.presentation.showOverlays)
                 HStack {
                     Text("Orientation")
                     Spacer()

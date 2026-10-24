@@ -48,6 +48,8 @@ struct ThermalCanvas: View, Animatable {
     var rotationDegrees: Double? = nil
     var region: ThermalRegion? = nil
     var mirrored = false
+    var showOverlays = true
+    var areaStatistics: ThermalRegionStatistics? = nil
     var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
         get { .init(angle, .init(size.width, size.height)) }
         set {
@@ -63,8 +65,11 @@ struct ThermalCanvas: View, Animatable {
         return min(size.width / (c + 0.75 * s), size.height / (s + 0.75 * c))
     }
     private func position(_ pixel: ThermalPixel) -> CGPoint {
-        let x = (Double(pixel.x) + 0.5 - 128) / 256 * sensorWidth
-        let y = (Double(pixel.y) + 0.5 - 96) / 256 * sensorWidth
+        position(sensorX: Double(pixel.x) + 0.5, sensorY: Double(pixel.y) + 0.5)
+    }
+    private func position(sensorX: Double, sensorY: Double) -> CGPoint {
+        let x = (sensorX - 128) / 256 * sensorWidth
+        let y = (sensorY - 96) / 256 * sensorWidth
         let displayX = x * cos(radians) - y * sin(radians)
         return CGPoint(x: size.width / 2 + (mirrored ? -displayX : displayX),
                        y: size.height / 2 + x * sin(radians) + y * cos(radians))
@@ -79,22 +84,30 @@ struct ThermalCanvas: View, Animatable {
                 .rotationEffect(.degrees(angle))
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(x: mirrored ? -1 : 1, y: 1)
-            if let picture {
+            if showOverlays, let picture {
                 if let region {
-                    let a = position(ThermalPixel(normalizedX: (Double(region.x0)+0.5)/256, normalizedY: (Double(region.y0)+0.5)/192))
-                    let b = position(ThermalPixel(normalizedX: (Double(region.x1)+0.5)/256, normalizedY: (Double(region.y1)+0.5)/192))
-                    Rectangle().stroke(.white, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                        .frame(width: max(2, abs(b.x-a.x)), height: max(2, abs(b.y-a.y)))
-                        .position(x: (a.x+b.x)/2, y: (a.y+b.y)/2)
+                    // Trace pixel edges so even a one-pixel area has size, and all
+                    // four corners follow the image during animated rotation.
+                    Path { path in
+                        path.move(to: position(sensorX: Double(region.x0), sensorY: Double(region.y0)))
+                        path.addLine(to: position(sensorX: Double(region.x1 + 1), sensorY: Double(region.y0)))
+                        path.addLine(to: position(sensorX: Double(region.x1 + 1), sensorY: Double(region.y1 + 1)))
+                        path.addLine(to: position(sensorX: Double(region.x0), sensorY: Double(region.y1 + 1)))
+                        path.closeSubpath()
+                    }.stroke(.white, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                        .accessibilityIdentifier("measurementRegion")
+                        .accessibilityLabel("Measurement area")
                 }
                 if showExtrema {
-                    marker(picture.hot, value: picture.frame.celsius[picture.hot.index], color: .orange, hot: true)
-                    marker(picture.cold, value: picture.frame.celsius[picture.cold.index], color: .cyan, hot: false)
+                    let hot = areaStatistics?.hot ?? picture.hot, cold = areaStatistics?.cold ?? picture.cold
+                    marker(hot, value: picture.frame.celsius[hot.index], color: .orange, hot: true)
+                    marker(cold, value: picture.frame.celsius[cold.index], color: .cyan, hot: false)
                 }
                 Image(systemName: "scope").font(.system(size: 32, weight: .ultraLight)).foregroundStyle(.white)
                     .shadow(color: .black, radius: 2).position(position(point))
                 label(temperature(picture.frame.celsius[point.index]), color: .white)
                     .position(labelPosition(point, dx: 0, dy: -30))
+                    .accessibilityIdentifier("spotMarkerTemperature")
             }
         }.frame(width: size.width, height: size.height).allowsHitTesting(false)
     }

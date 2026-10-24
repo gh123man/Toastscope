@@ -6,7 +6,7 @@ import ThermalProbeCore
 import P2CameraKit
 
 @MainActor final class CameraModel: ObservableObject {
-    @Published var picture: ThermalPicture?
+    @Published var picture: ThermalPicture? { didSet { updateAreaMeasurements() } }
     @Published var fallbackImage: UIImage?
     @Published var status = "Connect your P2 Pro"
     @Published var live = false
@@ -28,6 +28,22 @@ import P2CameraKit
     }
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
+    @Published var showOverlays = true {
+        didSet {
+            UserDefaults.standard.set(showOverlays, forKey: "showMeasurementOverlays")
+            if !showOverlays { drawingArea = false }
+        }
+    }
+    @Published var drawingArea = false
+    @Published var measurementRegion: ThermalRegion? { didSet { updateAreaMeasurements() } }
+    @Published private(set) var areaStatistics: ThermalRegionStatistics?
+    var minimumTemperature: Double? { areaStatistics?.minimum ?? picture?.frame.minimum }
+    var maximumTemperature: Double? { areaStatistics?.maximum ?? picture?.frame.maximum }
+    private func updateAreaMeasurements() {
+        areaStatistics = picture.flatMap { picture in measurementRegion.map { $0.statistics(in: picture.frame) } }
+    }
+    func beginDrawingArea() { showOverlays = true; drawingArea = true }
+    func clearMeasurementArea() { drawingArea = false; measurementRegion = nil }
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
     @Published var lockedScale: ThermalScale?
     @Published var minimumColorSpan = 3.0 {
@@ -106,6 +122,7 @@ import P2CameraKit
             guard let self, self.palette != collection.selected else { return }
             self.palette = collection.selected
         }
+        showOverlays = UserDefaults.standard.object(forKey: "showMeasurementOverlays") as? Bool ?? true
         fahrenheit = UserDefaults.standard.bool(forKey: "fahrenheit")
         imageRotation = ThermalOrientation(rawValue: UserDefaults.standard.integer(forKey: "cameraRotation")) ?? .upright
         imageRotationSteps = imageRotation.rawValue
@@ -353,8 +370,10 @@ import P2CameraKit
         guard let picture, !savingCapture else { return }
         do {
             let superSampled = try picture.reconstructedTemperatures.map { try ThermalSuperSampledPlane(celsius: $0) }
-            let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
+            var presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
                 point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored, usesSuperSampling: superSampled != nil)
+            presentation.region = measurementRegion
+            presentation.showOverlays = showOverlays
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
             metadata["Preview enhancement when saved"] = picture.upscalingStatus

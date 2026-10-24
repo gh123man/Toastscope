@@ -80,7 +80,7 @@ public struct ThermalPaletteCollection: Codable, Equatable, Sendable {
         palettes.append(palette); selectedID = palette.id
     }
     public mutating func remove(_ id: String) {
-        guard palettes.count > 1 else { return }
+        guard palettes.contains(where: { $0.id == id && $0.isCustom }) else { return }
         palettes.removeAll { $0.id == id }
         if !palettes.contains(where: { $0.id == selectedID }) { selectedID = palettes[0].id }
     }
@@ -98,6 +98,10 @@ public struct ThermalPaletteCollection: Codable, Equatable, Sendable {
               palettes.contains(where: { $0.id == selectedID }) else {
             throw DecodingError.dataCorruptedError(forKey: .palettes, in: values, debugDescription: "Invalid palette collection")
         }
+        // Earlier versions allowed deleting defaults. Restore only missing defaults,
+        // retaining the user's existing order, custom palettes and selection.
+        let existingIDs = Set(palettes.map(\.id))
+        palettes.append(contentsOf: ThermalPalette.allCases.filter { !existingIDs.contains($0.id) })
     }
 }
 public struct ThermalScale: Equatable, Sendable {

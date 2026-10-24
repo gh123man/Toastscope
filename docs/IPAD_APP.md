@@ -63,6 +63,12 @@ Build 42 is installed and launched on the iPad; live quality and sustained perfo
 
 Tap **+** at the end of the palette strip to name a palette and choose 2–12 colors, from cold to hot. The preview updates as colors change; drag the color handles to reorder them, or use **Reverse colors**. Save appends the new palette and selects it.
 
-Use the **Manage palettes** button beside the strip to reorder or delete built-in and custom palettes. Long-press a palette for deletion or management shortcuts. At least one palette must remain; deleting the selected palette selects the first remaining one. Palette order and the last camera selection persist across launches.
+Use the **Manage palettes** button beside the strip to reorder any palette or delete custom palettes. Default palettes cannot be deleted. Tap **Clone** beside a default (or long-press it and choose **Clone palette**) to open an editable copy with the same colors. Save appends and selects the copy; Cancel leaves the list unchanged. Previously deleted defaults are restored at the end of the list without changing existing order or selection. Deleting the selected custom palette selects the first remaining palette. Palette order and the last camera selection persist across launches.
 
 Custom palettes also appear in Gallery's palette picker. Captures embed their custom colors, so reopening, sharing, and exporting a capture still works after its palette is deleted from the camera list. Existing captures remain supported.
+
+### Live measurement area and overlays
+
+Tap **Draw area** in the bottom controls, then drag a box over the image. **Area high / Area low** and the hot/cold markers use only original sensor pixels inside that box. Tap **Area** to draw a replacement or clear it and return to whole-image extrema. Point measurement remains independent. The box follows rotation and mirroring, works on frozen frames, and is included in saved captures. Color scaling and the histogram continue to use the whole image.
+
+**Hide overlays** hides the hot, cold and spot markers, their labels, and the area outline while keeping measurements active. **Show overlays** restores them. The same controls are available at the bottom in fullscreen. Visibility is remembered across launches and saved with captures; Gallery has a Measurement overlays switch for saved images.

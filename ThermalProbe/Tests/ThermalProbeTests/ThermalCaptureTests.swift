@@ -133,6 +133,64 @@ final class ThermalCaptureTests: XCTestCase {
         XCTAssertEqual(stats.maximum, frame.celsius[b.index])
         XCTAssertEqual(stats.average, Double(19032)/64-273.15, accuracy: 1e-10)
     }
+    func testRegionExtremaIgnoreOutsidePixelsAndFollowEachFrame() throws {
+        let region = ThermalRegion(from: .init(normalizedX: 10.5/256, normalizedY: 20.5/192),
+                                   to: .init(normalizedX: 12.5/256, normalizedY: 22.5/192))
+        let original = try fixture()
+        var bytes = original.rawYUYV
+        func set(_ index: Int, _ value: UInt16) {
+            bytes[98304 + index*2] = UInt8(value & 255)
+            bytes[98304 + index*2 + 1] = UInt8(value >> 8)
+        }
+        set(0, 10000); set(49151, 30000) // Outside both extremes must be ignored.
+        let first = region.statistics(in: try ThermalFrame(yuyv: bytes))
+        XCTAssertEqual(first.cold.index, 20*256+10)
+        XCTAssertEqual(first.hot.index, 22*256+12)
+        XCTAssertEqual(first.count, 9)
+        set(21*256+11, 25000)
+        let frame = try ThermalFrame(yuyv: bytes), next = region.statistics(in: frame)
+        XCTAssertEqual(next.hot.index, 21*256+11)
+        XCTAssertEqual(next.maximum, frame.celsius[next.hot.index])
+        XCTAssertEqual(next.minimum, frame.celsius[next.cold.index])
+        XCTAssertGreaterThan(next.minimum, frame.minimum)
+        XCTAssertLessThan(next.maximum, frame.maximum)
+        let pixel = ThermalPixel(normalizedX: 1, normalizedY: 1)
+        let single = ThermalRegion(from: pixel, to: pixel).statistics(in: frame)
+        XCTAssertEqual(single.count, 1)
+        XCTAssertEqual(single.minimum, single.maximum)
+        XCTAssertEqual(single.hot, pixel); XCTAssertEqual(single.cold, pixel)
+    }
+    func testDrawnRegionsMapToSameSensorAreaAcrossRotationAndMirroring() throws {
+        let a = ThermalPixel(normalizedX: 0.1, normalizedY: 0.2)
+        let b = ThermalPixel(normalizedX: 0.7, normalizedY: 0.9)
+        let expected = ThermalRegion(from: a, to: b)
+        let frame = try fixture().frame()
+        for orientation in ThermalOrientation.allCases { for mirrored in [false, true] {
+            let start = orientation.displayPosition(a, mirrored: mirrored)
+            let end = orientation.displayPosition(b, mirrored: mirrored)
+            let region = ThermalRegion(from: orientation.sensorPixel(x: end.x, y: end.y, mirrored: mirrored),
+                                       to: orientation.sensorPixel(x: start.x, y: start.y, mirrored: mirrored))
+            XCTAssertEqual(region, expected)
+            XCTAssertEqual(region.statistics(in: frame), expected.statistics(in: frame))
+        } }
+    }
+    func testCapturePreservesAreaAndHiddenOverlaysWithLegacyDefaults() throws {
+        var capture = try fixture()
+        XCTAssertTrue(capture.presentation.showOverlays)
+        capture.presentation.region = ThermalRegion(from: .init(normalizedX: 0.1, normalizedY: 0.2),
+                                                   to: .init(normalizedX: 0.7, normalizedY: 0.9))
+        capture.presentation.showOverlays = false
+        let restored = try ThermalCapture.decode(capture.encoded())
+        XCTAssertEqual(restored.presentation.region, capture.presentation.region)
+        XCTAssertFalse(restored.presentation.showOverlays)
+        XCTAssertTrue(restored.original.showOverlays)
+        XCTAssertEqual(restored.rawYUYV, capture.rawYUYV)
+        var legacy = try XCTUnwrap(PropertyListSerialization.propertyList(from: capture.encoded(), format: nil) as? [String: Any])
+        var state = try XCTUnwrap(legacy["presentation"] as? [String: Any])
+        state.removeValue(forKey: "overlaysHidden"); legacy["presentation"] = state
+        let old = try ThermalCapture.decode(PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0))
+        XCTAssertTrue(old.presentation.showOverlays)
+    }
     func testRejectsInvalidVersionBytesAndPresentation() throws {
         let capture = try fixture(), encoded = try capture.encoded()
         var dictionary = try XCTUnwrap(PropertyListSerialization.propertyList(from: encoded, format: nil) as? [String: Any])

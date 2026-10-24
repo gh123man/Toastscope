@@ -52,6 +52,7 @@ struct PaletteManager: View {
     @ObservedObject var store: PaletteStore
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
+    @State private var cloning: ThermalPalette?
     var body: some View {
         NavigationStack {
             List {
@@ -64,10 +65,15 @@ struct PaletteManager: View {
                             if palette.id == store.collection.selectedID {
                                 Image(systemName: "checkmark").foregroundStyle(.tint)
                             }
-                        }.accessibilityElement(children: .combine)
+                            if !palette.isCustom {
+                                Button("Clone", systemImage: "square.on.square") { cloning = palette }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Clone \(palette.name)")
+                            }
+                        }.accessibilityElement(children: .contain)
                             .accessibilityLabel(palette.name)
                             .accessibilityValue(palette.id == store.collection.selectedID ? "Selected" : "")
-                            .deleteDisabled(store.collection.palettes.count == 1)
+                            .deleteDisabled(!palette.isCustom)
                     }
                     .onMove(perform: store.move)
                     .onDelete { offsets in
@@ -75,7 +81,7 @@ struct PaletteManager: View {
                         for id in ids { store.remove(id) }
                     }
                 } footer: {
-                    Text("Drag the handles to reorder. Keep at least one palette. Your last selection is used when you reopen the camera.")
+                    Text("Drag the handles to reorder. Default palettes cannot be deleted. Clone a default to customize its colors. Your last selection is used when you reopen the camera.")
                 }
                 Section {
                     Button("Add palette", systemImage: "plus") { adding = true }
@@ -86,6 +92,7 @@ struct PaletteManager: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $adding) { PaletteCreator(store: store) }
+            .sheet(item: $cloning) { PaletteCreator(store: store, source: $0) }
         }
     }
 }
@@ -93,9 +100,17 @@ struct PaletteManager: View {
 struct PaletteCreator: View {
     @ObservedObject var store: PaletteStore
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var name: String
     @FocusState private var editingName: Bool
-    @State private var colors = [PaletteColor(rgb: 0x080f2b), PaletteColor(rgb: 0xffb64c), PaletteColor(rgb: 0xfff5d1)]
+    @State private var colors: [PaletteColor]
+    private let isClone: Bool
+
+    init(store: PaletteStore, source: ThermalPalette? = nil) {
+        self.store = store
+        isClone = source != nil
+        _name = State(initialValue: source.map { "\($0.name) copy" } ?? "")
+        _colors = State(initialValue: (source?.stops ?? [0x080f2b, 0xffb64c, 0xfff5d1]).map { PaletteColor(rgb: $0) })
+    }
     private var stops: [UInt32] { colors.map(\.rgb) }
     private var palette: ThermalPalette? { ThermalPalette(name: name, stops: stops) }
     var body: some View {
@@ -138,7 +153,7 @@ struct PaletteCreator: View {
             }
             .environment(\.editMode, .constant(.active))
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("New Palette")
+            .navigationTitle(isClone ? "Clone Palette" : "New Palette")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

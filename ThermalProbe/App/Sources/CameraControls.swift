@@ -192,7 +192,8 @@ struct CameraControls: View {
                 }.accessibilityIdentifier("temperatureUnit")
             } footer: { Text("Changes displayed units only. The camera measurement stays the same.") }
             Section("Measurements") {
-                Toggle("Hot and cold markers", isOn: $model.showExtrema)
+                Toggle("Measurement overlays", isOn: $model.showOverlays)
+                Toggle("Hot and cold markers", isOn: $model.showExtrema).disabled(!model.showOverlays)
                 Button("Center spot measurement") { model.point = .init(normalizedX: 0.5, normalizedY: 0.5) }
             }
         }
@@ -229,11 +230,11 @@ struct CameraControls: View {
     private var viewfinderHelp: some View {
         Form {
             Section {
-                SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Your last palette choice is remembered. Tap + at the end of the palette strip to create a custom gradient. Use Manage palettes to reorder or delete palettes. Saved captures keep their original colors even if you delete a palette.\n\nAuto scale uses a minimum span and gradual narrowing to keep colors stable, while widening immediately for new extremes. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves an editable capture in Gallery with the original camera frame, temperatures and available settings. Open Gallery to measure points or areas, change colors and scale, or export a clean or annotated image to Photos. Share a thermal capture to keep the editable data.")
+                SettingHelp(text: "Palettes recolor the temperature image in the app without changing measurements. Your last palette choice is remembered. Tap + at the end of the palette strip to create a custom gradient. Use Manage palettes to reorder palettes, clone a default, or delete a custom palette. Default palettes cannot be deleted. Saved captures keep their original colors even if you delete a palette.\n\nAuto scale uses a minimum span and gradual narrowing to keep colors stable, while widening immediately for new extremes. Tap it to lock that range so the same temperature keeps the same color; tap again to resume automatic scaling.\n\nFreeze holds the displayed frame and its measurements. Resume returns to the live camera.\n\nRotate turns the image and measurement positions 90° clockwise. It does not change temperatures.\n\nThe camera button saves an editable capture in Gallery with the original camera frame, temperatures and available settings. Open Gallery to measure points or areas, change colors and scale, or export a clean or annotated image to Photos. Share a thermal capture to keep the editable data.")
             }
             Section("Measurement Markers") {
                 SettingHelp(text: "Hot and cold markers show warm and cool points. A small tolerance keeps markers from jumping between nearly equal pixels; the side readings still show the frame’s exact minimum and maximum.")
-                SettingHelp(text: "Tap or drag on the image to measure a point. Center spot measurement in Display moves the spot back to the center.")
+                SettingHelp(text: "Tap or drag on the image to measure a point. Draw area in the bottom controls lets you drag a box that limits the high and low readings and markers. Tap Area to redraw or clear it. The color scale and histogram still use the entire image. Hide overlays hides the box, high, low and spot markers while keeping measurements active. Center spot measurement in Display moves the spot back to the center.")
             }
         }
         .modifier(SettingsPage(title: "Viewfinder", onClose: onClose))

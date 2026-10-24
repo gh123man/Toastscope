@@ -2,6 +2,104 @@ import XCTest
 import Metal
 
 final class CameraUITests: XCTestCase {
+    func testLiveMeasurementAreaAndOverlayVisibility() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-showMeasurementOverlays", "YES", "-cameraRotation", "0", "-cameraMirrored", "NO", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let region = app.descendants(matching: .any).matching(identifier: "measurementRegion").firstMatch
+        let hot = app.staticTexts["hotMarkerTemperature"]
+        let cold = app.staticTexts["coldMarkerTemperature"]
+        let spot = app.staticTexts["spotMarkerTemperature"]
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        app.buttons["freeze"].tap()
+        let entire = image.value as? String, fullHot = hot.label, point = spot.label
+        let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch.value as? String
+        app.buttons["measurementArea"].tap()
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.22)).press(forDuration: 0.1,
+            thenDragTo: image.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.04)))
+        XCTAssertTrue(region.waitForExistence(timeout: 3))
+        XCTAssertNotEqual(image.value as? String, entire)
+        XCTAssertNotEqual(hot.label, fullHot)
+        XCTAssertEqual(spot.label, point, "Drawing an area must not move the spot")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch.value as? String, scale)
+        let scoped = image.value as? String, scopedHot = hot.label, scopedCold = cold.label
+        app.buttons["mirrorImage"].tap()
+        app.buttons["rotateImage"].tap()
+        XCTAssertEqual(image.value as? String, scoped)
+        XCTAssertEqual(hot.label, scopedHot); XCTAssertEqual(cold.label, scopedCold)
+        save("measurement-area-rotated")
+        app.buttons["measurementOverlays"].tap()
+        XCTAssertFalse(hot.exists); XCTAssertFalse(cold.exists); XCTAssertFalse(spot.exists); XCTAssertFalse(region.exists)
+        XCTAssertEqual(image.value as? String, scoped)
+        app.buttons["toggleFullscreen"].tap()
+        XCTAssertTrue(app.buttons["measurementOverlays"].waitForExistence(timeout: 5))
+        XCTAssertFalse(hot.exists)
+        app.buttons["measurementOverlays"].tap()
+        XCTAssertTrue(hot.waitForExistence(timeout: 3))
+        XCTAssertTrue(region.exists)
+        app.buttons["measurementOverlays"].tap()
+        save("fullscreen-measurement-overlays-hidden")
+        app.buttons["saveCapture"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
+        app.buttons["openGallery"].tap()
+        let capture = app.buttons.matching(identifier: "galleryCapture").firstMatch
+        XCTAssertTrue(capture.waitForExistence(timeout: 10)); capture.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "areaMeasurements").firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["Measurement overlays"].value as? String, "0")
+        app.navigationBars.buttons["Gallery"].tap()
+        app.buttons["closeGallery"].tap()
+        app.buttons["measurementArea"].tap(); app.buttons["Clear area"].tap()
+        XCTAssertEqual(image.value as? String, entire)
+        app.buttons["measurementOverlays"].tap()
+        XCTAssertTrue(hot.waitForExistence(timeout: 3)); XCTAssertFalse(region.exists)
+        app.buttons["toggleFullscreen"].tap()
+        XCUIDevice.shared.orientation = .portrait
+        let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.width < app.frame.height }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 5), .completed)
+        XCTAssertTrue(app.buttons["measurementArea"].isHittable)
+        XCTAssertTrue(app.buttons["measurementOverlays"].isHittable)
+        XCTAssertLessThanOrEqual(app.buttons["measurementOverlays"].frame.maxX, app.buttons["saveCapture"].frame.minX)
+        save("portrait-measurement-controls")
+    }
+
+    func testCloneDefaultPaletteAndProtectOriginal() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-reset-palettes", "-burstSuperResolution", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["Iron"].waitForExistence(timeout: 10))
+        app.buttons["Iron"].press(forDuration: 1)
+        XCTAssertFalse(app.buttons["Delete palette"].exists)
+        app.buttons["Clone palette"].tap()
+        XCTAssertEqual(app.textFields["paletteName"].value as? String, "Iron copy")
+        app.buttons["Cancel"].tap()
+        XCTAssertFalse(app.buttons["Iron copy"].exists)
+        XCTAssertTrue(app.buttons["Iron"].isSelected)
+        app.buttons["managePalettes"].tap()
+        XCTAssertTrue(app.buttons["Clone Iron"].waitForExistence(timeout: 5))
+        save("protected-default-palettes")
+        app.buttons["Clone Iron"].tap()
+        XCTAssertEqual(app.textFields["paletteName"].value as? String, "Iron copy")
+        app.buttons["Remove color 1"].tap()
+        app.buttons["savePalette"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Iron copy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Iron copy"].isSelected)
+        app.terminate()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Iron copy"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Iron copy"].isSelected)
+        app.buttons["Iron copy"].press(forDuration: 1)
+        app.buttons["Delete palette"].tap()
+        XCTAssertFalse(app.buttons["Iron copy"].exists)
+        XCTAssertTrue(app.buttons["Iron"].isSelected)
+    }
+
     func testCustomPaletteCreationPersistenceAndCaptureAfterDeletion() {
         continueAfterFailure = false
         let app = XCUIApplication()

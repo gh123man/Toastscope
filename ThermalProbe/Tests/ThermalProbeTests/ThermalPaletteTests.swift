@@ -23,13 +23,32 @@ final class ThermalPaletteTests: XCTestCase {
         collection.remove(ThermalPalette.iron.id)
         let restored = try JSONDecoder().decode(ThermalPaletteCollection.self, from: JSONEncoder().encode(collection))
         XCTAssertEqual(restored, collection)
-        XCTAssertEqual(restored.palettes.map(\.id), order.filter { $0 != ThermalPalette.iron.id })
+        XCTAssertEqual(restored.palettes.map(\.id), order)
         XCTAssertEqual(restored.selected, custom)
         collection.remove(custom.id)
         XCTAssertEqual(collection.selected, .blackHot)
         for palette in collection.palettes { collection.remove(palette.id) }
-        XCTAssertEqual(collection.palettes.count, 1)
+        XCTAssertEqual(collection.palettes.count, ThermalPalette.allCases.count)
         XCTAssertEqual(collection.selected, collection.palettes[0])
+    }
+    func testDefaultsCannotBeDeletedIncludingSelectedDefault() {
+        var collection = ThermalPaletteCollection(selected: .arctic)
+        let before = collection
+        for palette in ThermalPalette.allCases { collection.remove(palette.id) }
+        XCTAssertEqual(collection, before)
+    }
+    func testOlderLibraryRestoresDeletedDefaultsWithoutLosingOrderOrSelection() throws {
+        let custom = try XCTUnwrap(ThermalPalette(name: "My palette", stops: [0x123456, 0xffffff]))
+        var original = ThermalPaletteCollection(); original.append(custom)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+        let entries = try XCTUnwrap(json["palettes"] as? [[String: Any]])
+        json["palettes"] = [entries.last!, entries[3]] // Previously retained custom + Arctic only.
+        let restored = try JSONDecoder().decode(ThermalPaletteCollection.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(Array(restored.palettes.prefix(2)), [custom, .arctic])
+        XCTAssertEqual(restored.selected, custom)
+        XCTAssertEqual(restored.palettes.count, 7)
+        XCTAssertEqual(Set(restored.palettes.filter { !$0.isCustom }), Set(ThermalPalette.allCases))
+        XCTAssertEqual(try JSONDecoder().decode(ThermalPaletteCollection.self, from: JSONEncoder().encode(restored)), restored)
     }
     func testInvalidPaletteDataCannotReachLookup() throws {
         XCTAssertNil(ThermalPalette(name: " \n", stops: [0, 0xffffff]))

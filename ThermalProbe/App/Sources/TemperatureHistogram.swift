@@ -16,7 +16,7 @@ struct TemperatureHistogram: View {
             HStack {
                 Text("HISTOGRAM").tracking(1.3)
                 Spacer(minLength: 4)
-                if picture != nil { Text(frozen ? "Frozen" : "Pixels") }
+                if picture != nil && frozen { Text("Frozen") }
             }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             if let picture {
                 let histogram = picture.histogram
