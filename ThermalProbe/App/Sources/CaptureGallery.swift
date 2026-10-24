@@ -318,7 +318,7 @@ private struct CaptureEditor: View {
             }
         }
         .onChange(of: editor.presentation) { old, new in
-            if old.palette != new.palette || old.lower != new.lower || old.upper != new.upper || old.usesSuperSampling != new.usesSuperSampling { editor.render() }
+            if old.resolvedPalette != new.resolvedPalette || old.lower != new.lower || old.upper != new.upper || old.usesSuperSampling != new.usesSuperSampling { editor.render() }
         }
         .sheet(item: $editor.share) { file in CaptureShareSheet(url: file.url) }
         .onDisappear { if !deleted { editor.saveChanges(store: store) } }
@@ -392,15 +392,13 @@ private struct CaptureEditor: View {
                             .foregroundStyle(.secondary).accessibilityIdentifier("captureResolution")
                     }
                 }
-                Picker("Palette", selection: Binding(get: { editor.presentation.palette }, set: { id in
-                    if let palette = palettes.collection.palettes.first(where: { $0.id == id }) {
-                        editor.presentation.setPalette(palette)
-                    }
+                Picker("Palette", selection: Binding(get: { editor.presentation.resolvedPalette ?? .iron }, set: { palette in
+                    editor.presentation.setPalette(palette)
                 })) {
-                    ForEach(palettes.collection.palettes) { Text($0.name).tag($0.id) }
+                    ForEach(palettes.collection.palettes) { Text($0.name).tag($0) }
                     if let saved = editor.presentation.resolvedPalette,
-                       !palettes.collection.palettes.contains(where: { $0.id == saved.id }) {
-                        Text(saved.name).tag(saved.id)
+                       !palettes.collection.palettes.contains(saved) {
+                        Text(saved.name + " (saved)").tag(saved)
                     }
                 }.accessibilityIdentifier("capturePalette")
                 Picker("Temperature unit", selection: $editor.presentation.fahrenheit) { Text("Celsius").tag(false); Text("Fahrenheit").tag(true) }

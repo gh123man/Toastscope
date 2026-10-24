@@ -32,6 +32,16 @@ final class ThermalCaptureTests: XCTestCase {
         var invalid = restored; invalid.presentation.palette = "custom:missing"
         XCTAssertThrowsError(try invalid.encoded())
     }
+    func testSavedCaptureRetainsPaletteColorsAfterLibraryEdit() throws {
+        let custom = try XCTUnwrap(ThermalPalette(name: "Original", stops: [0x110022, 0xffaacc]))
+        var capture = try fixture()
+        capture.presentation.setPalette(custom)
+        var library = ThermalPaletteCollection(); library.append(custom)
+        library.replace(try XCTUnwrap(custom.edited(name: "Changed", stops: [0xffffff, 0])))
+        let restored = try ThermalCapture.decode(capture.encoded())
+        XCTAssertEqual(restored.presentation.resolvedPalette, custom)
+        XCTAssertNotEqual(restored.presentation.resolvedPalette?.lookup, library.selected.lookup)
+    }
     func testArchivePreservesEveryOriginalByteAndTemperature() throws {
         let original = try fixture(), restored = try ThermalCapture.decode(original.encoded())
         XCTAssertEqual(restored.rawYUYV, original.rawYUYV)

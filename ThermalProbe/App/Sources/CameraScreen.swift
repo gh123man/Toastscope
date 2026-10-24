@@ -14,7 +14,9 @@ struct CameraScreen: View {
     @ObservedObject private var palettes = PaletteStore.shared
     @State private var addingPalette = false
     @State private var managingPalettes = false
+    @State private var editingScale = false
     @State private var cloningPalette: ThermalPalette?
+    @State private var editingPalette: ThermalPalette?
     @Namespace private var fullscreenTransition
     @State private var controls = false
     @State private var modalControls = false
@@ -97,8 +99,10 @@ struct CameraScreen: View {
                     Button("OK", role: .cancel) { model.error = nil }
                 } message: { Text(model.error ?? "") }
         }
+        .sheet(isPresented: $editingScale) { ScaleRangeEditor(model: model) }
         .sheet(isPresented: $addingPalette) { PaletteCreator(store: palettes) }
         .sheet(item: $cloningPalette) { PaletteCreator(store: palettes, source: $0) }
+        .sheet(item: $editingPalette) { PaletteCreator(store: palettes, editing: $0) }
         .sheet(isPresented: $managingPalettes) { PaletteManager(store: palettes) }
         .fullScreenCover(isPresented: $model.showGallery) { CaptureGalleryScreen(store: model.gallery) }
         .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
@@ -124,20 +128,6 @@ struct CameraScreen: View {
         }.accessibilityIdentifier("toggleFullscreen")
             .accessibilityLabel(fullscreen ? "Exit fullscreen" : "Enter fullscreen")
     }
-    private func overlayButton(_ title: String, symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.title3).frame(width: 44, height: 44)
-                .background(.black.opacity(0.55), in: Circle())
-        }.accessibilityLabel(title).disabled(!enabled)
-    }
-    private var mirrorButton: some View {
-        Button(action: model.toggleMirror) {
-            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
-                .font(.title3).frame(width: 44, height: 44)
-                .background(model.mirrored ? accent.opacity(0.3) : .black.opacity(0.55), in: Circle())
-        }.disabled(model.image == nil).accessibilityIdentifier("mirrorImage")
-            .accessibilityLabel("Mirror image horizontally").accessibilityValue(model.mirrored ? "On" : "Off")
-    }
     private var fullscreenCamera: some View {
         ZStack {
             viewfinder.ignoresSafeArea()
@@ -148,10 +138,6 @@ struct CameraScreen: View {
             }.ignoresSafeArea().allowsHitTesting(false)
             VStack {
                 HStack(spacing: 12) {
-                    overlayButton("Rotate image 90 degrees clockwise", symbol: "rotate.right", enabled: model.image != nil, action: model.rotateImage)
-                    mirrorButton
-                    overlayButton(model.frozen ? "Resume" : "Freeze", symbol: model.frozen ? "play.fill" : "pause.fill", enabled: model.image != nil, action: model.toggleFreeze)
-                    overlayButton(model.lockedScale == nil ? "Auto scale" : "Scale locked", symbol: model.lockedScale == nil ? "lock.open" : "lock.fill", enabled: model.picture != nil, action: model.toggleScale)
                     Spacer()
                     fullscreenButton
                 }
@@ -165,8 +151,7 @@ struct CameraScreen: View {
                 Spacer()
                 ZStack {
                     HStack {
-                        HStack(spacing: 8) { areaButton; overlayVisibilityButton }
-                            .labelStyle(.iconOnly).padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
+                        cameraMenu
                         Spacer()
                         galleryButton.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
                     }
@@ -189,13 +174,6 @@ struct CameraScreen: View {
                 Text(model.live && !model.demo ? "P2 PRO · " + model.frameRate.components(separatedBy: " • ")[0] : "P2 PRO").font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
             }
             Spacer()
-            Button(action: model.rotateImage) {
-                Image(systemName: "rotate.right").font(.title3)
-                    .frame(width: 44, height: 44).background(panel, in: Circle())
-            }.disabled(model.image == nil).accessibilityIdentifier("rotateImage")
-                .accessibilityLabel("Rotate image 90 degrees clockwise")
-                .accessibilityValue("\(model.imageRotation.rawValue * 90) degrees")
-            mirrorButton
             fullscreenButton
             Button {
                 if useModalSettings { modalControls = true }
@@ -261,7 +239,7 @@ struct CameraScreen: View {
                         Spacer()
                         colorScale(picture).frame(width: 36, height: min(260, geo.size.height * 0.38))
                             .padding(6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-                    }.padding(.trailing, 12).allowsHitTesting(false)
+                    }.padding(.trailing, 12)
                 }
                 Rectangle().fill(.white)
                     .keyframeAnimator(initialValue: 0.0, trigger: shutterCount) { content, opacity in
@@ -284,6 +262,9 @@ struct CameraScreen: View {
         }.font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.8)).padding(.vertical, 8)
             .accessibilityElement(children: .ignore).accessibilityIdentifier("colorScale")
             .accessibilityLabel("Color scale")
+            .contentShape(Rectangle()).onTapGesture { editingScale = true }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens scale range controls")
             .accessibilityValue("\(model.temperature(picture.scale.lower)) to \(model.temperature(picture.scale.upper)). Span " + String(format: "%.1f %@", (picture.scale.upper - picture.scale.lower) * (model.fahrenheit ? 1.8 : 1), model.unit))
     }
     private func measurement(_ title: String, value: Double?, color: Color, large: Bool = false) -> some View {
@@ -312,6 +293,7 @@ struct CameraScreen: View {
                             .contextMenu {
                                 Button("Manage palettes", systemImage: "slider.horizontal.3") { managingPalettes = true }
                                 if palette.isCustom {
+                                    Button("Edit palette", systemImage: "pencil") { editingPalette = palette }
                                     Button("Delete palette", systemImage: "trash", role: .destructive) { palettes.remove(palette.id) }
                                 } else {
                                     Button("Clone palette", systemImage: "square.on.square") { cloningPalette = palette }
@@ -337,8 +319,8 @@ struct CameraScreen: View {
     }
     private var scaleButton: some View {
         Button(action: model.toggleScale) {
-            Label(model.lockedScale == nil ? "Auto scale" : "Scale locked", systemImage: model.lockedScale == nil ? "lock.open" : "lock.fill")
-        }.disabled(model.picture == nil).font(.subheadline)
+            Label(model.lockedScale == nil ? "Lock scale" : "Use automatic scale", systemImage: model.lockedScale == nil ? "lock.open" : "lock.fill")
+        }.disabled(model.picture == nil).accessibilityIdentifier("toggleScaleLock")
     }
     private var freezeButton: some View {
         Button(action: model.toggleFreeze) {
@@ -411,25 +393,44 @@ struct CameraScreen: View {
             .accessibilityLabel(model.showOverlays ? "Hide measurement overlays" : "Show measurement overlays")
             .accessibilityValue(model.showOverlays ? "Shown" : "Hidden")
     }
-    private var bottomControls: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) { freezeButton; scaleButton.frame(minWidth: 44, minHeight: 36) }
-            HStack(spacing: 12) { areaButton; overlayVisibilityButton }
-        }.font(.subheadline)
+    private var cameraMenu: some View {
+        Menu {
+            Section {
+                freezeButton
+                scaleButton
+                Button("Scale range…", systemImage: "slider.horizontal.3") { editingScale = true }
+                    .disabled(model.picture == nil).accessibilityIdentifier("editScaleRange")
+            }
+            Section("Measurements") {
+                areaButton
+                overlayVisibilityButton
+            }
+            Section("Image") {
+                Button("Rotate clockwise", systemImage: "rotate.right", action: model.rotateImage)
+                    .disabled(model.image == nil).accessibilityIdentifier("rotateImage")
+                    .accessibilityLabel("Rotate clockwise. Current rotation \(model.imageRotation.rawValue * 90) degrees")
+                Button("Mirror image horizontally", systemImage: model.mirrored ? "checkmark" : "arrow.left.and.right", action: model.toggleMirror)
+                    .disabled(model.image == nil).accessibilityIdentifier("mirrorImage")
+                    .accessibilityLabel(model.mirrored ? "Turn off mirroring" : "Mirror image horizontally")
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Controls", systemImage: "ellipsis.circle").font(.subheadline.weight(.medium))
+                Text("\(model.frozen ? "Frozen" : "Live") · \(model.lockedScale == nil ? "Auto" : "Locked")")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.padding(12).background(fullscreen ? .black.opacity(0.55) : panel, in: RoundedRectangle(cornerRadius: 14))
+        }.accessibilityIdentifier("cameraMenu")
+            .accessibilityLabel("Camera actions")
+            .accessibilityValue("\(model.frozen ? "Frozen" : "Live"). \(model.lockedScale == nil ? "Automatic scale" : "Scale locked")")
     }
     private var actionBar: some View {
-        GeometryReader { geo in
-            ZStack {
-                HStack {
-                    ViewThatFits(in: .horizontal) {
-                        bottomControls.fixedSize(horizontal: true, vertical: false)
-                        bottomControls.labelStyle(.iconOnly).fixedSize(horizontal: true, vertical: false)
-                    }.frame(width: max(100, (geo.size.width - 100) / 2), alignment: .leading)
-                    Spacer()
-                    galleryButton
-                }
-                captureButton
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack {
+            HStack {
+                cameraMenu
+                Spacer()
+                galleryButton
+            }
+            captureButton
         }.frame(height: 76).padding(.horizontal, 12)
     }
 

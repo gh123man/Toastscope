@@ -260,7 +260,14 @@ import P2CameraKit
     }
     func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); pipeline.setBurstPaused(frozen); displayRevision += 1 }
     func toggleScale() {
-        lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay(recalculateScale: lockedScale == nil)
+        setScale(lockedScale == nil ? picture?.scale : nil)
+    }
+    func setScale(_ scale: ThermalScale?) {
+        if let scale {
+            guard scale.lower.isFinite, scale.upper.isFinite, scale.lower >= -1000, scale.upper <= 2000 else { return }
+        }
+        lockedScale = scale
+        updateDisplay(recalculateScale: scale == nil)
     }
     private func updateDisplay(recalculateScale: Bool = false) {
         pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)

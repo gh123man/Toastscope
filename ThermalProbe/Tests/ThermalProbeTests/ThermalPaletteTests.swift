@@ -2,6 +2,32 @@ import XCTest
 @testable import ThermalProbeCore
 
 final class ThermalPaletteTests: XCTestCase {
+    func testEditingPreservesIdentityOrderAndSelectionAcrossReload() throws {
+        let custom = try XCTUnwrap(ThermalPalette(name: "Sunset", stops: [0x110033, 0xffaa44]))
+        var collection = ThermalPaletteCollection()
+        collection.append(custom)
+        let order = [custom.id] + ThermalPalette.allCases.map(\.id)
+        collection.reorder(order)
+        let edited = try XCTUnwrap(custom.edited(name: "Sunrise", stops: [0xffffff, 0x000000]))
+        XCTAssertNotEqual(custom, edited, "Same identity must not hide edits from persistence or rendering")
+        let beforeEdit = collection
+        collection.replace(edited)
+        XCTAssertNotEqual(collection, beforeEdit)
+        let restored = try JSONDecoder().decode(ThermalPaletteCollection.self, from: JSONEncoder().encode(collection))
+        XCTAssertEqual(restored.palettes.map(\.id), order)
+        XCTAssertEqual(restored.selected, edited)
+        XCTAssertEqual(restored.selected.id, custom.id)
+        XCTAssertEqual(restored.selected.lookup.first, 0xffffff)
+        collection.select(ThermalPalette.iron.id)
+        collection.replace(custom)
+        XCTAssertEqual(collection.selected, .iron, "Editing an inactive palette must not change selection")
+        XCTAssertNil(ThermalPalette.iron.edited(name: "Changed", stops: [0, 0xffffff]))
+        XCTAssertNil(custom.edited(name: "", stops: [0, 0xffffff]))
+        XCTAssertNil(custom.edited(name: "Invalid", stops: [0]))
+        let before = collection
+        collection.replace(try XCTUnwrap(ThermalPalette(name: "Missing", stops: [0, 0xffffff])))
+        XCTAssertEqual(collection, before, "Editing a missing palette must not create another entry")
+    }
     func testCustomColorsInterpolateAndRenderBothPlanes() throws {
         let palette = try XCTUnwrap(ThermalPalette(name: "Custom", stops: [0x000000, 0xff0000, 0xffffff]))
         XCTAssertEqual(palette.lookup.first, 0)

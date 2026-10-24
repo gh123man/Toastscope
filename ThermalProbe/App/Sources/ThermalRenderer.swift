@@ -105,6 +105,9 @@ final class DisplayPipeline: @unchecked Sendable {
     var output: ((ThermalPicture) -> Void)?
     func configure(palette: ThermalPalette, scale: ThermalScale?, minimumSpan: Double, smoothing: Double, temporalUpscaling: Bool, burstSuperResolution: Bool = false) {
         lock.lock()
+        // Custom palettes retain their identity when edited; reset color history
+        // when their contents change as well as when switching palettes.
+        if self.palette != palette { resetTemporalHistory = true }
         self.palette = palette; self.scale = scale
         self.minimumSpan = minimumSpan; self.smoothing = smoothing
         if self.temporalUpscaling != temporalUpscaling { resetTemporalHistory = true }

@@ -7,6 +7,14 @@ public struct ThermalPalette: RawRepresentable, CaseIterable, Codable, Hashable,
     public let stops: [UInt32]
     public var id: String { rawValue }
     public var isCustom: Bool { rawValue.hasPrefix("custom:") }
+    // RawRepresentable supplies ID-only equality by default. Edited palettes keep
+    // their ID, but their contents must invalidate persistence and display state.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue == rhs.rawValue && lhs.name == rhs.name && lhs.stops == rhs.stops
+    }
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(rawValue); hasher.combine(name); hasher.combine(stops)
+    }
 
     private init(_ name: String, _ stops: [UInt32]) {
         rawValue = name; self.name = name; self.stops = stops
@@ -26,6 +34,10 @@ public struct ThermalPalette: RawRepresentable, CaseIterable, Codable, Hashable,
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 60, (2...12).contains(stops.count), stops.allSatisfy({ $0 <= 0xffffff }) else { return nil }
         rawValue = "custom:" + id.uuidString; self.name = name; self.stops = stops
+    }
+    public func edited(name: String, stops: [UInt32]) -> Self? {
+        guard isCustom, let uuid = UUID(uuidString: String(id.dropFirst(7))) else { return nil }
+        return Self(name: name, stops: stops, id: uuid)
     }
     private enum CodingKeys: String, CodingKey { case rawValue, name, stops }
     public func encode(to encoder: Encoder) throws {
@@ -78,6 +90,10 @@ public struct ThermalPaletteCollection: Codable, Equatable, Sendable {
     public mutating func append(_ palette: ThermalPalette) {
         guard !palettes.contains(where: { $0.id == palette.id }) else { return }
         palettes.append(palette); selectedID = palette.id
+    }
+    public mutating func replace(_ palette: ThermalPalette) {
+        guard palette.isCustom, let index = palettes.firstIndex(where: { $0.id == palette.id }) else { return }
+        palettes[index] = palette
     }
     public mutating func remove(_ id: String) {
         guard palettes.contains(where: { $0.id == id && $0.isCustom }) else { return }

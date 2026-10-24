@@ -2,6 +2,106 @@ import XCTest
 import Metal
 
 final class CameraUITests: XCTestCase {
+    private func cameraAction(_ identifier: String, in app: XCUIApplication) {
+        app.buttons["cameraMenu"].tap()
+        let action = app.buttons[identifier]
+        XCTAssertTrue(action.waitForExistence(timeout: 3))
+        action.tap()
+    }
+    private func cameraActionLabel(_ identifier: String, in app: XCUIApplication) -> String? {
+        app.buttons["cameraMenu"].tap()
+        let value = app.buttons[identifier].label
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.05)).tap()
+        return value
+    }
+    private func replaceText(_ field: XCUIElement, with text: String) {
+        field.tap()
+        let clear = XCUIApplication().buttons[field.identifier + "Clear"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 3))
+        clear.tap()
+        field.typeText(text + "\n")
+        XCTAssertEqual(field.value as? String, text)
+    }
+
+    func testManualScaleRangeAndMenu() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch
+        XCTAssertTrue(scale.waitForExistence(timeout: 10))
+        app.buttons["cameraMenu"].tap()
+        save("camera-actions-menu")
+        app.buttons["freeze"].tap()
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let measurement = image.label
+        cameraAction("toggleScaleLock", in: app)
+        cameraAction("editScaleRange", in: app)
+        XCTAssertTrue(app.textFields["scaleLow"].waitForExistence(timeout: 5))
+        replaceText(app.textFields["scaleLow"], with: "10")
+        replaceText(app.textFields["scaleHigh"], with: "50")
+        XCTAssertEqual(app.textFields["scaleMidpoint"].value as? String, "30")
+        replaceText(app.textFields["scaleMidpoint"], with: "40")
+        XCTAssertEqual(app.textFields["scaleLow"].value as? String, "20")
+        XCTAssertEqual(app.textFields["scaleHigh"].value as? String, "60")
+        app.buttons["Increase midpoint"].tap()
+        XCTAssertEqual(app.textFields["scaleLow"].value as? String, "20.5")
+        XCTAssertEqual(app.textFields["scaleHigh"].value as? String, "60.5")
+        app.buttons["Decrease midpoint"].tap()
+        save("manual-scale-range")
+        app.buttons["applyScaleRange"].tap()
+        let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS '20.0 °C to 60.0 °C'"), object: scale)
+        XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 5), .completed)
+        XCTAssertEqual(image.label, measurement)
+        app.buttons["Spectrum"].tap()
+        XCTAssertTrue((scale.value as? String ?? "").contains("Span 40.0 °C"))
+        cameraAction("editScaleRange", in: app)
+        replaceText(app.textFields["scaleHigh"], with: "10")
+        XCTAssertFalse(app.buttons["applyScaleRange"].isEnabled)
+        XCTAssertTrue(app.staticTexts["scaleRangeError"].exists)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue((scale.value as? String ?? "").contains("20.0 °C to 60.0 °C"))
+        app.buttons["toggleFullscreen"].tap()
+        // Wait for the fullscreen transition before tapping its floating legend.
+        XCTAssertTrue(app.buttons["Exit fullscreen"].waitForExistence(timeout: 3))
+        scale.tap()
+        XCTAssertTrue(app.textFields["scaleHigh"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.orientation = .portrait
+        save("portrait-scale-range")
+        app.buttons["Cancel"].tap()
+        cameraAction("freeze", in: app)
+        XCTAssertTrue((scale.value as? String ?? "").contains("20.0 °C to 60.0 °C"))
+        cameraAction("toggleScaleLock", in: app)
+        XCTAssertEqual(app.buttons["cameraMenu"].value as? String, "Live. Automatic scale")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "NOT (value CONTAINS '20.0 °C to 60.0 °C')"), object: scale)], timeout: 5), .completed)
+    }
+
+    func testManualScaleFahrenheitAndAutomaticMode() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-fahrenheit", "YES"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["cameraMenu"].waitForExistence(timeout: 10))
+        cameraAction("editScaleRange", in: app)
+        XCTAssertFalse(app.textFields["scaleLow"].isEnabled)
+        app.segmentedControls["scaleMode"].buttons["Locked"].tap()
+        replaceText(app.textFields["scaleLow"], with: "32")
+        replaceText(app.textFields["scaleHigh"], with: "212")
+        XCTAssertEqual(app.textFields["scaleMidpoint"].value as? String, "122")
+        replaceText(app.textFields["scaleMidpoint"], with: "140")
+        XCTAssertEqual(app.textFields["scaleLow"].value as? String, "50")
+        XCTAssertEqual(app.textFields["scaleHigh"].value as? String, "230")
+        app.buttons["applyScaleRange"].tap()
+        let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS '50.0 °F to 230.0 °F'"), object: scale)], timeout: 5), .completed)
+        cameraAction("editScaleRange", in: app)
+        app.segmentedControls["scaleMode"].buttons["Automatic"].tap()
+        app.buttons["applyScaleRange"].tap()
+        XCTAssertEqual(app.buttons["cameraMenu"].value as? String, "Live. Automatic scale")
+    }
+
     func testLiveMeasurementAreaAndOverlayVisibility() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -14,10 +114,10 @@ final class CameraUITests: XCTestCase {
         let cold = app.staticTexts["coldMarkerTemperature"]
         let spot = app.staticTexts["spotMarkerTemperature"]
         XCTAssertTrue(image.waitForExistence(timeout: 10))
-        app.buttons["freeze"].tap()
+        cameraAction("freeze", in: app)
         let entire = image.value as? String, fullHot = hot.label, point = spot.label
         let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch.value as? String
-        app.buttons["measurementArea"].tap()
+        cameraAction("measurementArea", in: app)
         image.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.22)).press(forDuration: 0.1,
             thenDragTo: image.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.04)))
         XCTAssertTrue(region.waitForExistence(timeout: 3))
@@ -26,21 +126,21 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(spot.label, point, "Drawing an area must not move the spot")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch.value as? String, scale)
         let scoped = image.value as? String, scopedHot = hot.label, scopedCold = cold.label
-        app.buttons["mirrorImage"].tap()
-        app.buttons["rotateImage"].tap()
+        cameraAction("mirrorImage", in: app)
+        cameraAction("rotateImage", in: app)
         XCTAssertEqual(image.value as? String, scoped)
         XCTAssertEqual(hot.label, scopedHot); XCTAssertEqual(cold.label, scopedCold)
         save("measurement-area-rotated")
-        app.buttons["measurementOverlays"].tap()
+        cameraAction("measurementOverlays", in: app)
         XCTAssertFalse(hot.exists); XCTAssertFalse(cold.exists); XCTAssertFalse(spot.exists); XCTAssertFalse(region.exists)
         XCTAssertEqual(image.value as? String, scoped)
         app.buttons["toggleFullscreen"].tap()
-        XCTAssertTrue(app.buttons["measurementOverlays"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["cameraMenu"].waitForExistence(timeout: 5))
         XCTAssertFalse(hot.exists)
-        app.buttons["measurementOverlays"].tap()
+        cameraAction("measurementOverlays", in: app)
         XCTAssertTrue(hot.waitForExistence(timeout: 3))
         XCTAssertTrue(region.exists)
-        app.buttons["measurementOverlays"].tap()
+        cameraAction("measurementOverlays", in: app)
         save("fullscreen-measurement-overlays-hidden")
         app.buttons["saveCapture"].tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
@@ -51,18 +151,87 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(app.switches["Measurement overlays"].value as? String, "0")
         app.navigationBars.buttons["Gallery"].tap()
         app.buttons["closeGallery"].tap()
-        app.buttons["measurementArea"].tap(); app.buttons["Clear area"].tap()
+        cameraAction("measurementArea", in: app); app.buttons["Clear area"].tap()
         XCTAssertEqual(image.value as? String, entire)
-        app.buttons["measurementOverlays"].tap()
+        cameraAction("measurementOverlays", in: app)
         XCTAssertTrue(hot.waitForExistence(timeout: 3)); XCTAssertFalse(region.exists)
         app.buttons["toggleFullscreen"].tap()
         XCUIDevice.shared.orientation = .portrait
         let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.width < app.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 5), .completed)
-        XCTAssertTrue(app.buttons["measurementArea"].isHittable)
-        XCTAssertTrue(app.buttons["measurementOverlays"].isHittable)
-        XCTAssertLessThanOrEqual(app.buttons["measurementOverlays"].frame.maxX, app.buttons["saveCapture"].frame.minX)
+        XCTAssertTrue(app.buttons["cameraMenu"].isHittable)
+        XCTAssertLessThanOrEqual(app.buttons["cameraMenu"].frame.maxX, app.buttons["saveCapture"].frame.minX)
         save("portrait-measurement-controls")
+    }
+
+    func testEditCustomPaletteInPlace() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-reset-palettes", "-burstSuperResolution", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["Iron"].waitForExistence(timeout: 10))
+        app.buttons["Iron"].press(forDuration: 1)
+        XCTAssertFalse(app.buttons["Edit palette"].exists)
+        app.buttons["Clone palette"].tap()
+        app.buttons["savePalette"].tap()
+        XCTAssertTrue(app.buttons["Iron copy"].waitForExistence(timeout: 5))
+        cameraAction("freeze", in: app)
+        app.buttons["Iron copy"].press(forDuration: 1)
+        app.buttons["Edit palette"].tap()
+        XCTAssertEqual(app.textFields["paletteName"].value as? String, "Iron copy")
+        app.buttons["Remove color 1"].tap()
+        app.buttons["Cancel"].tap()
+        app.buttons["managePalettes"].tap()
+        XCTAssertFalse(app.buttons["Edit Iron"].exists)
+        app.buttons["Edit Iron copy"].tap()
+        app.collectionViews.firstMatch.swipeUp()
+        XCTAssertTrue(app.buttons["Remove color 6"].exists, "Cancel must leave colors unchanged")
+        app.collectionViews.firstMatch.swipeDown()
+        replaceText(app.textFields["paletteName"], with: "Edited colors")
+        app.buttons["Remove color 1"].tap()
+        save("edit-custom-palette")
+        app.buttons["savePalette"].tap()
+        XCTAssertTrue(app.buttons["Edit Edited colors"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'")).count, 7)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Edited colors"].isSelected)
+        XCTAssertFalse(app.buttons["Iron copy"].exists)
+        // Saving the frozen image must use the edited palette, too.
+        app.buttons["saveCapture"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
+        app.terminate()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Edited colors"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Edited colors"].isSelected)
+        app.buttons["Edited colors"].press(forDuration: 1)
+        app.buttons["Edit palette"].tap()
+        app.collectionViews.firstMatch.swipeUp()
+        XCTAssertTrue(app.buttons["Remove color 5"].exists)
+        XCTAssertFalse(app.buttons["Remove color 6"].exists)
+        app.buttons["Cancel"].tap()
+        app.buttons["openGallery"].tap()
+        let capture = app.buttons.matching(identifier: "galleryCapture").firstMatch
+        XCTAssertTrue(capture.waitForExistence(timeout: 10)); capture.tap()
+        let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        XCTAssertEqual(image.value as? String, "Palette Edited colors")
+        app.navigationBars.buttons["Gallery"].tap()
+        app.buttons["closeGallery"].tap()
+        app.buttons["Edited colors"].press(forDuration: 1)
+        app.buttons["Edit palette"].tap()
+        replaceText(app.textFields["paletteName"], with: "Current colors")
+        app.buttons["Remove color 1"].tap()
+        app.buttons["savePalette"].tap()
+        app.buttons["openGallery"].tap()
+        XCTAssertTrue(capture.waitForExistence(timeout: 5)); capture.tap()
+        XCTAssertTrue(image.waitForExistence(timeout: 5))
+        XCTAssertEqual(image.value as? String, "Palette Edited colors")
+        app.buttons["capturePalette"].tap()
+        XCTAssertTrue(app.buttons["Edited colors (saved)"].exists)
+        app.collectionViews.buttons["Current colors"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Palette Current colors'"), object: image)], timeout: 5), .completed)
     }
 
     func testCloneDefaultPaletteAndProtectOriginal() {
@@ -179,7 +348,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertFalse(app.switches["temporalUpscaling"].isEnabled)
         let reconstructedStatus = status.label
         app.buttons["Close camera controls"].tap()
-        app.buttons["freeze"].tap()
+        cameraAction("freeze", in: app)
         let measured = thermal.label
         app.buttons["Arctic"].tap()
         XCTAssertEqual(thermal.label,measured)
@@ -215,7 +384,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS ' ms'"), object: status)], timeout: 30), .completed)
         save("enhancements-live-status")
         app.buttons["Close camera controls"].tap()
-        app.buttons["freeze"].tap()
+        cameraAction("freeze", in: app)
         app.buttons["saveCapture"].tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
         app.buttons["openGallery"].tap()
@@ -281,7 +450,7 @@ final class CameraUITests: XCTestCase {
         app.launch()
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
         XCTAssertTrue(thermal.waitForExistence(timeout: 10))
-        app.buttons["freeze"].tap()
+        cameraAction("freeze", in: app)
         let measured = thermal.label
         app.buttons["Camera controls and settings"].tap()
         app.buttons["settingsProcessing"].tap()
@@ -343,43 +512,42 @@ final class CameraUITests: XCTestCase {
         XCTAssertLessThan(app.buttons["Iron"].frame.minX, app.buttons["Spectrum"].frame.minX)
         XCTAssertLessThan(app.buttons["Spectrum"].frame.minX, app.buttons["Amber"].frame.minX)
         XCTAssertFalse(app.staticTexts["DEMO"].exists)
-        XCTAssertEqual(app.buttons.matching(identifier: "Auto scale").count, 1)
+        XCTAssertEqual(app.buttons["cameraMenu"].value as? String, "Live. Automatic scale")
         XCTAssertTrue(app.staticTexts["hotMarkerTemperature"].exists)
         XCTAssertTrue(app.staticTexts["coldMarkerTemperature"].exists)
         XCTAssertGreaterThan(thermal.frame.width, thermal.frame.height)
         save("landscape-live-iron-default")
-        app.buttons["freeze"].tap()
-        XCTAssertEqual(app.buttons["freeze"].label, "Resume")
+        cameraAction("freeze", in: app)
+        XCTAssertEqual(app.buttons["cameraMenu"].value as? String, "Frozen. Automatic scale")
         let previousTemperature = thermal.label
         thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
         XCTAssertNotEqual(thermal.label, previousTemperature)
         let measuredPixel = thermal.label
-        app.buttons["mirrorImage"].tap()
-        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        cameraAction("mirrorImage", in: app)
+        XCTAssertEqual(cameraActionLabel("mirrorImage", in: app), "Turn off mirroring")
         XCTAssertEqual(thermal.label, measuredPixel)
         thermal.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.15)).tap()
         XCTAssertEqual(thermal.label, measuredPixel)
         XCTAssertFalse(app.staticTexts["Rotate"].exists)
         save("mirrored-standard-camera")
-        let rotate = app.buttons["rotateImage"]
-        rotate.tap()
+        cameraAction("rotateImage", in: app)
         let quarterTurn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height * 0.9 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [quarterTurn], timeout: 5), .completed)
         XCTAssertEqual(thermal.label, measuredPixel)
-        XCTAssertEqual(rotate.value as? String, "90 degrees")
+        XCTAssertEqual(cameraActionLabel("rotateImage", in: app), "Rotate clockwise. Current rotation 90 degrees")
         save("manual-rotation-frozen")
-        rotate.tap()
+        cameraAction("rotateImage", in: app)
         let halfTurn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width > thermal.frame.height * 1.1 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [halfTurn], timeout: 5), .completed)
         XCTAssertEqual(thermal.label, measuredPixel)
-        rotate.tap(); rotate.tap()
-        XCTAssertEqual(rotate.value as? String, "0 degrees")
+        cameraAction("rotateImage", in: app); cameraAction("rotateImage", in: app)
+        XCTAssertEqual(cameraActionLabel("rotateImage", in: app), "Rotate clockwise. Current rotation 0 degrees")
         XCTAssertEqual(thermal.label, measuredPixel)
         app.buttons["Iron"].tap()
         save("iron-blue-cold-end")
         app.buttons["Arctic"].tap()
-        app.buttons["Auto scale"].tap()
-        XCTAssertEqual(app.buttons.matching(identifier: "Scale locked").count, 1)
+        cameraAction("toggleScaleLock", in: app)
+        XCTAssertTrue((app.buttons["cameraMenu"].value as? String ?? "").contains("Scale locked"))
         app.buttons["Camera controls and settings"].tap()
         app.buttons["settingsDisplay"].tap()
         XCTAssertTrue(app.buttons["Close camera controls"].waitForExistence(timeout: 3))
@@ -400,7 +568,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["Close camera controls"].tap()
         // A frozen capture retains its orientation when the iPad moves.
         XCTAssertGreaterThan(thermal.frame.width, thermal.frame.height)
-        app.buttons["freeze"].tap()
+        cameraAction("freeze", in: app)
         let portraitAspect = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thermal.frame.width < thermal.frame.height }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portraitAspect], timeout: 5), .completed)
         save("portrait-live")
@@ -418,7 +586,7 @@ final class CameraUITests: XCTestCase {
         app.launchArguments = ["--demo"]
         app.launch()
         XCTAssertTrue(app.buttons["Arctic"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        XCTAssertEqual(cameraActionLabel("mirrorImage", in: app), "Turn off mirroring")
         XCTAssertTrue(app.buttons["Arctic"].isSelected, "A later palette choice must survive relaunch after selecting it.")
     }
     func testFullscreenCameraCaptureAndGallery() {
@@ -438,19 +606,19 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["hotMarkerTemperature"].exists)
         XCTAssertTrue(app.staticTexts["coldMarkerTemperature"].exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch.exists)
-        app.buttons["Freeze"].tap()
+        cameraAction("freeze", in: app)
         let before = image.label
         image.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.25)).tap()
         XCTAssertNotEqual(image.label, before)
         let measurement = image.label
-        app.buttons["mirrorImage"].tap()
-        XCTAssertEqual(app.buttons["mirrorImage"].value as? String, "On")
+        cameraAction("mirrorImage", in: app)
+        XCTAssertEqual(cameraActionLabel("mirrorImage", in: app), "Turn off mirroring")
         image.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)).tap()
         XCTAssertEqual(image.label, measurement)
-        app.buttons["Auto scale"].tap()
-        XCTAssertTrue(app.buttons["Scale locked"].exists)
+        cameraAction("toggleScaleLock", in: app)
+        XCTAssertTrue((app.buttons["cameraMenu"].value as? String ?? "").contains("Scale locked"))
         save("fullscreen-landscape")
-        app.buttons["Rotate image 90 degrees clockwise"].tap()
+        cameraAction("rotateImage", in: app)
         let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in image.frame.width < image.frame.height * 0.9 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 5), .completed)
         XCTAssertEqual(image.label, measurement)
@@ -556,7 +724,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue((scale.value as? String ?? "").contains("Span 3.0 °C"))
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
         let temperature = thermal.label
-        app.buttons["freeze"].tap()
+        cameraAction("freeze", in: app)
         let frozenScale = scale.value as? String
         app.buttons["Spectrum"].tap()
         XCTAssertEqual(scale.value as? String, frozenScale)
@@ -571,7 +739,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue((scale.value as? String ?? "").contains(String(format: "Span %.1f °C", selectedSpan)))
         XCTAssertEqual(thermal.label, temperature)
         app.buttons["Close camera controls"].tap()
-        app.buttons["Auto scale"].tap()
+        cameraAction("toggleScaleLock", in: app)
         let locked = scale.value as? String
         app.buttons["Camera controls and settings"].tap()
         app.buttons["settingsProcessing"].tap()

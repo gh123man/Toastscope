@@ -30,6 +30,7 @@ import ThermalProbeCore
     }
     func select(_ id: String) { update { $0.select(id) } }
     func append(_ palette: ThermalPalette) { update { $0.append(palette) } }
+    func replace(_ palette: ThermalPalette) { update { $0.replace(palette) } }
     func remove(_ id: String) { update { $0.remove(id) } }
     func move(from offsets: IndexSet, to destination: Int) {
         update { collection in
@@ -53,6 +54,7 @@ struct PaletteManager: View {
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
     @State private var cloning: ThermalPalette?
+    @State private var editing: ThermalPalette?
     var body: some View {
         NavigationStack {
             List {
@@ -65,7 +67,11 @@ struct PaletteManager: View {
                             if palette.id == store.collection.selectedID {
                                 Image(systemName: "checkmark").foregroundStyle(.tint)
                             }
-                            if !palette.isCustom {
+                            if palette.isCustom {
+                                Button("Edit", systemImage: "pencil") { editing = palette }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Edit \(palette.name)")
+                            } else {
                                 Button("Clone", systemImage: "square.on.square") { cloning = palette }
                                     .buttonStyle(.borderless)
                                     .accessibilityLabel("Clone \(palette.name)")
@@ -93,6 +99,7 @@ struct PaletteManager: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $adding) { PaletteCreator(store: store) }
             .sheet(item: $cloning) { PaletteCreator(store: store, source: $0) }
+            .sheet(item: $editing) { PaletteCreator(store: store, editing: $0) }
         }
     }
 }
@@ -104,22 +111,34 @@ struct PaletteCreator: View {
     @FocusState private var editingName: Bool
     @State private var colors: [PaletteColor]
     private let isClone: Bool
+    private let original: ThermalPalette?
 
-    init(store: PaletteStore, source: ThermalPalette? = nil) {
+    init(store: PaletteStore, source: ThermalPalette? = nil, editing: ThermalPalette? = nil) {
         self.store = store
+        original = editing
         isClone = source != nil
-        _name = State(initialValue: source.map { "\($0.name) copy" } ?? "")
-        _colors = State(initialValue: (source?.stops ?? [0x080f2b, 0xffb64c, 0xfff5d1]).map { PaletteColor(rgb: $0) })
+        _name = State(initialValue: editing?.name ?? source.map { "\($0.name) copy" } ?? "")
+        _colors = State(initialValue: (editing?.stops ?? source?.stops ?? [0x080f2b, 0xffb64c, 0xfff5d1]).map { PaletteColor(rgb: $0) })
     }
     private var stops: [UInt32] { colors.map(\.rgb) }
-    private var palette: ThermalPalette? { ThermalPalette(name: name, stops: stops) }
+    private var palette: ThermalPalette? {
+        if let original { return original.edited(name: name, stops: stops) }
+        return ThermalPalette(name: name, stops: stops)
+    }
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Palette name", text: $name).accessibilityIdentifier("paletteName")
-                        .focused($editingName).submitLabel(.done)
-                        .onSubmit { editingName = false }
+                    HStack {
+                        TextField("Palette name", text: $name).accessibilityIdentifier("paletteName")
+                            .focused($editingName).submitLabel(.done)
+                            .onSubmit { editingName = false }
+                        if editingName, !name.isEmpty {
+                            Button { name = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.borderless).accessibilityLabel("Clear palette name")
+                                .accessibilityIdentifier("paletteNameClear")
+                        }
+                    }
                 }
                 Section {
                     PaletteGradient(stops: stops).frame(height: 56)
@@ -153,13 +172,17 @@ struct PaletteCreator: View {
             }
             .environment(\.editMode, .constant(.active))
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(isClone ? "Clone Palette" : "New Palette")
+            .navigationTitle(original != nil ? "Edit Palette" : isClone ? "Clone Palette" : "New Palette")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if let palette { store.append(palette); dismiss() }
+                        if let palette {
+                            if original != nil { store.replace(palette) }
+                            else { store.append(palette) }
+                            dismiss()
+                        }
                     }.disabled(palette == nil).accessibilityIdentifier("savePalette")
                 }
             }
