@@ -3,20 +3,23 @@
   "build": 37,
   "driver_build": 12,
   "prepared_at": "2026-10-24T18:09:02.185735+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed deployment record committed and pushed before device installation",
   "purpose": "Blend sticky day headers into the gallery background and remove the unreadable-capture notice while retaining the original files.",
   "validation": [
     "Signed iOS build 37 passed",
-    "codesign --verify --deep --strict passed"
+    "codesign --verify --deep --strict passed",
+    "Physical M4 iPad installation and launch succeeded after pushing source and deployment record"
   ],
   "pending_checks": [
-    "Physical iPad installation and launch",
     "User review of gallery refinements"
   ],
   "files_sha256": {
     "ThermalProbe": "39dfeb8582fcff0532c3aabd3fe672cca50b071efbee48b5aa8532d97d5df4f3",
     "ThermalProbe.debug.dylib": "5312d85f9cd7d2d853916026f0beb180f5d31d90419ebf3859d98e4099318887",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "62d5b10adc228a523e1d0bb186d3325f86e94fc82f7d278c5d2d2e769044222d"
-  }
+  },
+  "source_commit": "da7344aa97536d3e020f536d791e5e41a0502b04",
+  "deployment_commit": "da7344aa97536d3e020f536d791e5e41a0502b04",
+  "deployed_at": "2026-10-24T18:09:21.173388+00:00"
 }
