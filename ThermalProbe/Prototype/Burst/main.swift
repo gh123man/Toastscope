@@ -19,6 +19,7 @@ struct ReplayReport: Encodable {
     let seconds:Double
     let alignments:[BurstAlignment]
     let metalFXAvailable:Bool
+    let previewDenoiseSigma: Float?
     let livePreviewGate = "Requires real-scene visual review and detail/motion validation; replay completion is not a pass"
 }
 
@@ -34,7 +35,7 @@ func readLimited(_ url:URL, maximum:Int) throws -> Data {
     return data
 }
 
-func replay(manifestURL:URL, output:URL) throws {
+func replay(manifestURL:URL, output:URL, denoisePreview: Bool = false) throws {
     let manifest = try JSONDecoder().decode(BurstManifest.self,from:readLimited(manifestURL,maximum:65536))
     guard manifest.schemaVersion == 1, manifest.width == 256, manifest.height == 192,
           manifest.format == "packed-yuyv-256x384", (2...12).contains(manifest.frames.count) else { throw BurstError.invalidInput("Unsupported manifest; expected 2–12 original packed frames") }
@@ -55,9 +56,17 @@ func replay(manifestURL:URL, output:URL) throws {
         try writePNG(values,width:512,height:384,lower:lower,upper:upper,to:output.appendingPathComponent(name+".png"))
     }
     try writePNG(result.support,width:512,height:384,lower:0,upper:1,to:output.appendingPathComponent("support.png"))
+    var denoiseSigma: Float?
+    if denoisePreview {
+        let sigma = ThermalPreviewDenoiser.noiseSigma(frames.last!.values,width:256,height:192)
+        let denoised = ThermalPreviewDenoiser.smooth(result.values,width:512,height:384,noiseSigma:sigma)
+        try writeFloatPlane(denoised,to:output.appendingPathComponent("denoised-celsius.f32le"))
+        try writePNG(denoised,width:512,height:384,lower:lower,upper:upper,to:output.appendingPathComponent("denoised.png"))
+        denoiseSigma = sigma
+    }
     let metal = try metalFX(frames,lower:lower,upper:upper)
     if let metal { try writePNG(metal,width:512,height:384,lower:lower,upper:upper,to:output.appendingPathComponent("metalfx.png")) }
-    try writeJSON(ReplayReport(previewLower:lower,previewUpper:upper,phaseCount:result.phaseCount,seconds:result.elapsed,alignments:result.alignments,metalFXAvailable:metal != nil),to:output.appendingPathComponent("report.json"))
+    try writeJSON(ReplayReport(previewLower:lower,previewUpper:upper,phaseCount:result.phaseCount,seconds:result.elapsed,alignments:result.alignments,metalFXAvailable:metal != nil,previewDenoiseSigma:denoiseSigma),to:output.appendingPathComponent("report.json"))
     print("Replay complete: \(result.phaseCount) sampling phases, \(String(format:"%.2f",result.elapsed)) seconds. Real-camera quality gate requires review.")
 }
 
@@ -87,7 +96,7 @@ let args = Array(CommandLine.arguments.dropFirst())
 func argument(_ name:String) -> String? { guard let i = args.firstIndex(of:name), i+1 < args.count else { return nil }; return args[i+1] }
 do {
     guard let outputPath = argument("--output"), args.contains("--synthetic") || argument("--manifest") != nil else {
-        print("Usage: ./run.sh --burst-prototype --synthetic [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json --output DIRECTORY")
+        print("Usage: ./run.sh --burst-prototype --synthetic [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json [--denoise-preview] --output DIRECTORY")
         exit(2)
     }
     if args.contains("--require-gpu"), !MetalBurstReconstructor.isAvailable {
@@ -101,5 +110,5 @@ do {
         let report = try runBenchmark(output:output,selected:argument("--case"))
         print(report.passed ? "Selected synthetic checks passed. GPU iPad performance/quality validation remains outstanding." : "Synthetic quality gate FAILED.")
         exit(report.passed ? 0 : 1)
-    } else if let path = argument("--manifest") { try replay(manifestURL:URL(fileURLWithPath:path).standardizedFileURL,output:output) }
+    } else if let path = argument("--manifest") { try replay(manifestURL:URL(fileURLWithPath:path).standardizedFileURL,output:output,denoisePreview:args.contains("--denoise-preview")) }
 } catch { fputs("Burst prototype: \(error)\n",stderr); exit(1) }
