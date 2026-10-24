@@ -31,15 +31,19 @@ struct CameraScreen: View {
                         if controls {
                             controlsPanel.frame(width: min(360, geometry.size.width * 0.42))
                         } else {
+                            ScrollView {
                             VStack(alignment: .leading, spacing: 24) {
                                 Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
                                 measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
                                 Divider()
                                 measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
                                 measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
-                                Spacer(minLength: 0)
+                                Divider()
+                                TemperatureHistogram(picture: model.live ? model.picture : nil,
+                                    fahrenheit: model.fahrenheit, frozen: model.frozen)
                                 if model.live { Text("Tap or drag on the image to measure any point.").font(.subheadline).foregroundStyle(.secondary) }
-                            }.padding(24).frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
+                            }.padding(24)
+                            }.frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
                         }
                     }
                 } else {
@@ -52,6 +56,11 @@ struct CameraScreen: View {
                         Spacer()
                         measurement("HOTTEST", value: model.picture?.frame.maximum, color: .orange)
                     }.padding(.horizontal, 20)
+                    if !controls {
+                        TemperatureHistogram(picture: model.live ? model.picture : nil,
+                            fahrenheit: model.fahrenheit, frozen: model.frozen, compact: true)
+                            .padding(.horizontal, 20)
+                    }
                 }
                 paletteBar
                 actionBar
