@@ -13,18 +13,20 @@ struct CameraScreen: View {
     init(model: CameraModel) { self.model = model; self.gallery = model.gallery }
     @Namespace private var fullscreenTransition
     @State private var controls = false
+    @State private var modalControls = false
     @State private var fullscreen = false
     @State private var shutterCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 950 && geometry.size.height > 520
+            let useModalSettings = geometry.size.width > geometry.size.height || geometry.size.width < 800 || geometry.size.height < 700
             ZStack {
             if fullscreen {
                 fullscreenCamera
             } else {
             VStack(spacing: 16) {
-                header
+                header(useModalSettings: useModalSettings)
                 if wide || (controls && geometry.size.width > 700) {
                     HStack(spacing: 20) {
                         viewfinder
@@ -48,7 +50,6 @@ struct CameraScreen: View {
                     }
                 } else {
                     viewfinder
-                    if controls { controlsPanel.frame(height: min(300, geometry.size.height * 0.35)) }
                     HStack {
                         measurement("COLDEST", value: model.picture?.frame.minimum, color: .cyan)
                         Spacer()
@@ -73,14 +74,29 @@ struct CameraScreen: View {
             }.padding(geometry.size.width > 700 ? 24 : 14)
             }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: useModalSettings) { _, useModal in
+                if useModal && controls {
+                    controls = false
+                    modalControls = true
+                }
+            }
         }
         .background(Color(red: 0.035, green: 0.043, blue: 0.058))
         .statusBarHidden(fullscreen)
         .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
         .task { await gallery.refresh() }
+        .sheet(isPresented: $modalControls) {
+            CameraControls(model: model, onClose: { modalControls = false })
+                .accessibilityIdentifier("cameraControlsModal")
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .alert("Camera", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+                    Button("OK", role: .cancel) { model.error = nil }
+                } message: { Text(model.error ?? "") }
+        }
         .fullScreenCover(isPresented: $model.showGallery) { CaptureGalleryScreen(store: model.gallery) }
         .background(CameraOrientationReader { model.orientation = $0 }.allowsHitTesting(false))
-        .alert("Camera", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+        .alert("Camera", isPresented: Binding(get: { model.error != nil && !modalControls }, set: { if !$0 && !modalControls { model.error = nil } })) {
             Button("OK", role: .cancel) { model.error = nil }
         } message: { Text(model.error ?? "") }
 
@@ -92,6 +108,7 @@ struct CameraScreen: View {
     private var fullscreenButton: some View {
         Button {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.16) : .easeInOut(duration: 0.38)) {
+                if !fullscreen { controls = false }
                 fullscreen.toggle()
             }
         } label: {
@@ -148,19 +165,12 @@ struct CameraScreen: View {
         }.background(.black)
     }
     private var controlsPanel: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Camera controls").font(.headline)
-                Spacer()
-                Button { controls = false } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
-                    .accessibilityLabel("Close camera controls")
-            }.padding(18)
-            Divider()
-            CameraControls(model: model)
-        }.background(panel, in: RoundedRectangle(cornerRadius: 24))
-            .clipShape(RoundedRectangle(cornerRadius: 24)).accessibilityIdentifier("cameraControlsPanel")
+        CameraControls(model: model, onClose: { controls = false })
+            .background(panel, in: RoundedRectangle(cornerRadius: 24))
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .accessibilityIdentifier("cameraControlsPanel")
     }
-    private var header: some View {
+    private func header(useModalSettings: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "viewfinder").font(.title2).foregroundStyle(accent)
             VStack(alignment: .leading, spacing: 2) {
@@ -176,7 +186,10 @@ struct CameraScreen: View {
                 .accessibilityValue("\(model.imageRotation.rawValue * 90) degrees")
             mirrorButton
             fullscreenButton
-            Button { controls.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
+            Button {
+                if useModalSettings { modalControls = true }
+                else { controls.toggle() }
+            } label: { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).background(panel, in: Circle()) }
                 .accessibilityLabel("Camera controls and settings")
         }
     }
@@ -293,18 +306,15 @@ struct CameraScreen: View {
     private var galleryButton: some View {
         Button { gallery.path = []; model.showGallery = true } label: {
             VStack(spacing: 4) {
-                ZStack(alignment: .bottomTrailing) {
-                    Group {
-                        if let image = gallery.latestThumbnail {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        } else {
-                            RoundedRectangle(cornerRadius: 10).fill(panel)
-                                .overlay(Image(systemName: "photo.on.rectangle.angled").font(.title3).foregroundStyle(.secondary))
-                        }
-                    }.frame(width: 62, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
-                    Image(systemName: "square.stack.fill").font(.system(size: 10, weight: .semibold))
-                        .padding(4).background(.black.opacity(0.7), in: Circle()).padding(3)
-                }.overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
+                Group {
+                    if let image = gallery.latestThumbnail {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        RoundedRectangle(cornerRadius: 10).fill(panel)
+                            .overlay(Image(systemName: "photo.on.rectangle.angled").font(.title3).foregroundStyle(.secondary))
+                    }
+                }.frame(width: 62, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
                 Text("Gallery").font(.caption2.weight(.medium))
             }
         }.buttonStyle(.plain)
