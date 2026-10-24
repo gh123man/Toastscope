@@ -290,21 +290,6 @@ private struct CaptureEditor: View {
         }
     }
     private var preview: some View {
-        VStack(spacing: 10) {
-            if editor.superSampledTemperatures != nil {
-                Picker("Snapshot view", selection: $editor.presentation.usesSuperSampling) {
-                    Text("Raw").tag(false)
-                    Text("Super-sampled").tag(true)
-                }.pickerStyle(.segmented).accessibilityIdentifier("captureSampling").disabled(editor.busy)
-            }
-            if let image = editor.picture?.image.cgImage {
-                Text("\(image.width) × \(image.height)").font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("captureResolution")
-            }
-            previewImage
-        }
-    }
-    private var previewImage: some View {
         GeometryReader { geo in
             let state = editor.presentation
             let width = min(geo.size.width, geo.size.height * state.orientation.aspectRatio)
@@ -349,6 +334,18 @@ private struct CaptureEditor: View {
                 }
             }
             Section("Appearance") {
+                if editor.superSampledTemperatures != nil {
+                    Toggle("Super-sampling", isOn: $editor.presentation.usesSuperSampling)
+                        .accessibilityIdentifier("captureSampling")
+                }
+                if let image = editor.picture?.image.cgImage {
+                    HStack {
+                        Text("Resolution")
+                        Spacer()
+                        Text("\(image.width) × \(image.height)")
+                            .foregroundStyle(.secondary).accessibilityIdentifier("captureResolution")
+                    }
+                }
                 Picker("Palette", selection: $editor.presentation.palette) {
                     ForEach(ThermalPalette.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                 }.accessibilityIdentifier("capturePalette")

@@ -65,7 +65,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["openGallery"].tap()
         let first = app.buttons.matching(identifier: "galleryCapture").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10)); first.tap()
-        let sampling = app.segmentedControls["captureSampling"]
+        let sampling = app.switches["captureSampling"]
         XCTAssertTrue(sampling.waitForExistence(timeout: 10))
         let resolution = app.staticTexts["captureResolution"]
         func expectResolution(_ text: String) {
@@ -74,10 +74,11 @@ final class CameraUITests: XCTestCase {
         expectResolution("512 × 384")
         let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
         let measurement = image.label
-        sampling.buttons["Raw"].tap(); expectResolution("256 × 192")
+        XCTAssertGreaterThanOrEqual(sampling.frame.minX, image.frame.maxX, "Super-sampling belongs in the sidebar")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("256 × 192")
         XCTAssertEqual(image.label, measurement)
         save("snapshot-raw")
-        sampling.buttons["Super-sampled"].tap(); expectResolution("512 × 384")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("512 × 384")
         app.buttons["capturePalette"].tap(); app.collectionViews.buttons["Spectrum"].tap()
         XCTAssertEqual(image.label, measurement)
         expectResolution("512 × 384")
@@ -85,7 +86,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["exportCapture"].tap(); app.buttons["Clean image to Photos"].tap()
         allowPhotosIfNeeded()
         XCTAssertTrue(app.staticTexts["Clean image saved to Photos"].waitForExistence(timeout: 10))
-        sampling.buttons["Raw"].tap(); expectResolution("256 × 192")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("256 × 192")
         app.buttons["exportCapture"].tap(); app.buttons["Clean image to Photos"].tap()
         XCTAssertTrue(app.staticTexts["Clean image saved to Photos"].waitForExistence(timeout: 10))
         app.buttons["Save edits"].tap()
@@ -94,9 +95,9 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(app.buttons["openGallery"].waitForExistence(timeout: 10)); app.buttons["openGallery"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 10)); first.tap()
         XCTAssertTrue(sampling.waitForExistence(timeout: 10)); expectResolution("256 × 192")
-        XCTAssertTrue(sampling.buttons["Raw"].isSelected)
+        XCTAssertEqual(sampling.value as? String, "0")
         XCTAssertEqual(image.label, measurement)
-        sampling.buttons["Super-sampled"].tap(); expectResolution("512 × 384")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("512 × 384")
         app.buttons["exportCapture"].tap(); app.buttons["Share thermal capture"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "ShareSheet.RemoteContainerView").firstMatch.waitForExistence(timeout: 10))
         app.terminate(); app.launch()
