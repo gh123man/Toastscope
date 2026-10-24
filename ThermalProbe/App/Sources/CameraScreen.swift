@@ -11,6 +11,7 @@ struct CameraScreen: View {
     @ObservedObject var model: CameraModel
     @ObservedObject private var gallery: CaptureGalleryStore
     init(model: CameraModel) { self.model = model; self.gallery = model.gallery }
+    @Namespace private var fullscreenTransition
     @State private var controls = false
     @State private var fullscreen = false
     @State private var shutterCount = 0
@@ -18,6 +19,7 @@ struct CameraScreen: View {
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 950 && geometry.size.height > 520
+            ZStack {
             if fullscreen {
                 fullscreenCamera
             } else {
@@ -61,6 +63,7 @@ struct CameraScreen: View {
                 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.padding(geometry.size.width > 700 ? 24 : 14)
             }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(red: 0.035, green: 0.043, blue: 0.058))
         .statusBarHidden(fullscreen)
@@ -73,8 +76,16 @@ struct CameraScreen: View {
         } message: { Text(model.error ?? "") }
 
     }
+    // Different identities under Reduce Motion retain the crossfade without spatial movement.
+    private func transitionID(_ name: String) -> String {
+        reduceMotion ? "\(name)-\(fullscreen)" : name
+    }
     private var fullscreenButton: some View {
-        Button { fullscreen.toggle() } label: {
+        Button {
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.16) : .easeInOut(duration: 0.38)) {
+                fullscreen.toggle()
+            }
+        } label: {
             Image(systemName: fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                 .font(.title3).frame(width: 44, height: 44)
                 .background(.black.opacity(0.55), in: Circle())
@@ -212,6 +223,7 @@ struct CameraScreen: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }.clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 24))
         }.frame(minHeight: 160)
+            .matchedGeometryEffect(id: transitionID("viewfinder"), in: fullscreenTransition)
     }
     private func colorScale(_ picture: ThermalPicture) -> some View {
         VStack(spacing: 8) {
@@ -283,6 +295,7 @@ struct CameraScreen: View {
                 CubicKeyframe(1.16, duration: 0.12)
                 SpringKeyframe(1.0, duration: 0.32)
             }
+            .matchedGeometryEffect(id: transitionID("gallery"), in: fullscreenTransition)
             .accessibilityIdentifier("openGallery")
             .accessibilityLabel(gallery.items.isEmpty ? "Gallery. No captures yet" : "Gallery. Most recent capture")
     }
@@ -300,6 +313,7 @@ struct CameraScreen: View {
                 }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1)
                     .accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
                     .accessibilityValue("\(model.savedCaptureCount) captures saved")
+                    .matchedGeometryEffect(id: transitionID("capture"), in: fullscreenTransition)
     }
     private var actionBar: some View {
         GeometryReader { geo in
