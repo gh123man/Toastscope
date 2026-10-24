@@ -8,6 +8,16 @@ struct CameraControls: View {
         Group {
             Form {
                 if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
+                Section("Enhancements") {
+                    Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
+                        .disabled(!model.temporalUpscalingSupported)
+                        .accessibilityIdentifier("temporalUpscaling")
+                    Text(!model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
+                        model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
+                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
+                    SettingHelp(text: "Combines frames for a 2× preview. Does not generate extra frames.")
+                    SettingHelp(text: "Preview only, including Freeze. Temperature readings and saved source data remain at 256 × 192. Gallery edits and exports use the original frame. Image-only camera mode is unaffected.")
+                }
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
                     SettingHelp(text: "Changes displayed units only. The camera measurement stays the same.")

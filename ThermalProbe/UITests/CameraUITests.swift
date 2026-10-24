@@ -1,6 +1,54 @@
 import XCTest
 
 final class CameraUITests: XCTestCase {
+    func testTemporalUpscalingTogglePreservesMeasurements() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-temporalUpscaling", "NO", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        XCTAssertTrue(thermal.waitForExistence(timeout: 10))
+        app.buttons["freeze"].tap()
+        let measured = thermal.label
+        app.buttons["Camera controls and settings"].tap()
+        let toggle = app.switches["temporalUpscaling"]
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<6 {
+            if toggle.exists { break }
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        XCTAssertTrue(toggle.exists)
+        if !toggle.isEnabled {
+            XCTAssertTrue(app.staticTexts["temporalUpscalingStatus"].label.contains("Unavailable"))
+            save("metalfx-unsupported")
+            return
+        }
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        let status = app.staticTexts["temporalUpscalingStatus"]
+        let enhanced = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '512 × 384'"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [enhanced], timeout: 20), .completed)
+        XCTAssertEqual(thermal.label, measured)
+        save("metalfx-enabled-frozen")
+        toggle.tap()
+        XCTAssertTrue(status.label.contains("Off"))
+        XCTAssertEqual(thermal.label, measured)
+        toggle.tap()
+        app.terminate()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        XCTAssertTrue(thermal.waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        for _ in 0..<6 {
+            if toggle.exists { break }
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        XCTAssertEqual(toggle.value as? String, "1", "The preference must survive relaunch")
+        toggle.tap() // Leave an explicit off preference for other UI tests.
+    }
+
     func testCameraLayoutAndDisplayTools() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "-ironDefaultApplied", "NO", "-fahrenheit", "NO", "-cameraRotation", "0", "-cameraMirrored", "NO"]

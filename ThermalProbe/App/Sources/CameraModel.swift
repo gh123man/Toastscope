@@ -13,6 +13,10 @@ import P2CameraKit
     @Published var frozen = false
     @Published var frameRate = "Waiting for camera"
     @Published var palette: ThermalPalette = .iron { didSet { UserDefaults.standard.set(palette.rawValue, forKey: "palette"); updateDisplay() } }
+    let temporalUpscalingSupported = TemporalPreviewUpscaler.isSupported
+    @Published var temporalUpscaling = false {
+        didSet { UserDefaults.standard.set(temporalUpscaling, forKey: "temporalUpscaling"); updateDisplay() }
+    }
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
@@ -93,7 +97,10 @@ import P2CameraKit
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
         scaleSmoothing = smoothing.isFinite ? min(3, max(0, smoothing)) : 1.2
-        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing)
+        // Default to MetalFX on supported devices without overriding a saved choice.
+        let savedUpscaling = UserDefaults.standard.object(forKey: "temporalUpscaling") as? Bool
+        temporalUpscaling = temporalUpscalingSupported && (savedUpscaling ?? true)
+        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
         capture.onLoading = { [weak self] loading in Task { @MainActor in
@@ -110,7 +117,7 @@ import P2CameraKit
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active else { return }
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
-            if !self.frozen { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
+            if !self.frozen && picture.upscalingRequested == self.temporalUpscaling { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
@@ -178,17 +185,20 @@ import P2CameraKit
         lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay(recalculateScale: lockedScale == nil)
     }
     private func updateDisplay(recalculateScale: Bool = false) {
-        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing)
+        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
         displayRevision += 1
-        if frozen || demo, let frame = picture?.frame {
+        if frozen || demo || !live, let frame = picture?.frame {
             let revision = displayRevision, palette = palette, capturedAt = picture?.capturedAt ?? Date()
             // Recoloring a frozen frame must preserve its displayed smoothed scale.
             let target = ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: minimumColorSpan)
             let scale = lockedScale ?? (recalculateScale ? target : picture?.scale ?? target)
             let extrema = picture.map { (cold: $0.cold, hot: $0.hot) }
-            Task {
-                let result = await Task.detached(priority: .userInitiated) { ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt, extrema: extrema) }.value
-                if revision == displayRevision { picture = result }
+            pipeline.renderStill(frame, palette: palette, scale: scale, capturedAt: capturedAt, extrema: extrema,
+                                 temporalUpscaling: temporalUpscaling) { [weak self] result in
+                Task { @MainActor in
+                    guard let self, revision == self.displayRevision else { return }
+                    self.picture = result
+                }
             }
         }
     }
@@ -281,6 +291,7 @@ import P2CameraKit
                 point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored)
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
+            metadata["Preview enhancement when saved"] = picture.upscalingStatus
             metadata["Frozen when saved"] = String(frozen)
             metadata["Connected when saved"] = String(live)
             metadata["Scale locked when saved"] = String(lockedScale != nil)

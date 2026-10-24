@@ -1,0 +1,30 @@
+{
+  "environment": "personal-ipad-preview-enhancements",
+  "build": 27,
+  "driver_build": 12,
+  "prepared_at": "2026-10-23T21:10:58.060598+00:00",
+  "status": "installed-and-launched",
+  "source_tracking": "Feature source and this signed-build deployment record committed and pushed before iPad installation",
+  "purpose": "Group preview processing in Enhancements; add persistent bilateral noise reduction and edge-gated bounded sharpening; refine confident temporal motion to quarter-pixel offsets",
+  "validation": [
+    "29 Swift core regression tests passed",
+    "Unsigned and signed iOS builds passed",
+    "Mac GPU tests with Metal API validation passed for history, motion, subpixel translation, color, opacity, exact filter bypass, flat fields, noise reduction, boundaries, edge contrast and halo bounds",
+    "Simulator UI tests passed for unsupported MetalFX and active filters, frozen measurement preservation, preference persistence and reset",
+    "Final Enhancements UI and synthetic before/after filter output visually inspected",
+    "User reported build 26 MetalFX preview works great; build 27 additions need fresh hardware comparison",
+    "Physical iPad installation and launch succeeded; fresh diagnostic report confirms build 27. Camera discovery found no active raw driver or external video camera during the post-install check, so live capture and enabled-filter performance were not verified."
+  ],
+  "files_sha256": {
+    "ThermalProbe": "5ab6fbc1700443738ce1120bafea371b6df2b07cdb827982c51cb6a1d480f910",
+    "ThermalProbe.debug.dylib": "dd1c4993bd4cb0d52214222316ca18e3d33c4afc5c59ebf51adf57f3816d2081",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "8272259e118a24b148b53ea5eca26cbcd7ed252ccd3125e78589d55907ab8868"
+  },
+  "pending_checks": [
+    "Reconnect camera if needed and verify live capture with the new build",
+    "User comparison of noise reduction, sharpening and refined temporal alignment",
+    "Sustained preview frame rate, battery use and heat on iPad"
+  ],
+  "source_commit": "07bac04",
+  "verified_at": "2026-10-23T21:12:17.279513+00:00"
+}
