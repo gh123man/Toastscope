@@ -3,7 +3,7 @@
   "build": 45,
   "driver_build": 12,
   "prepared_at": "2026-10-24T20:43:58.853223+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "b4b7f93b378d01c29afe53803d63ad6005282b74",
   "purpose": "Add drawn measurement areas and hide/show measurement overlays; protect and clone default palettes; remove the Pixels and tap-or-drag labels from the data panel.",
@@ -11,15 +11,17 @@
     "61 core tests passed, including region extrema, rotation/mirroring, saved overlay visibility and default palette restoration/protection",
     "iPad simulator tests passed for palette cloning, cancellation, custom reordering/deletion, live measurement areas, overlay visibility, capture persistence and fullscreen controls",
     "Unsigned iOS build passed",
-    "Signed iOS build 45 passed; deep strict codesign verification passed"
+    "Signed iOS build 45 passed; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded; device app inventory confirms build 45"
   ],
   "pending_checks": [
-    "Physical iPad installation and launch",
-    "User review of measurement areas, overlay controls and palette cloning on the iPad"
+    "User review of measurement areas, overlay controls and palette cloning on the physical iPad; installation alone does not verify live camera behavior"
   ],
   "files_sha256": {
     "ThermalProbe": "ee3b1a0dd554fdd2cfeef7c13ddbdbddae3f3a9ef81b7f4d2f227b3b61dc3a91",
     "ThermalProbe.debug.dylib": "5629ef2a249e2307818e4d1fc21732e0abfb2af59b4ae66e0af5606d54d5a457",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "bd17f3e4e7bac90de16554d1331b7d46885da63c26538a5a21ea9c4cf1549516"
-  }
+  },
+  "deployment_commit": "9ac54e5a7cbe3add1861618be6cb4963e5c064e9",
+  "deployed_at": "2026-10-24T20:44:31.186984+00:00"
 }
