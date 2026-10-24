@@ -1,6 +1,6 @@
 # Thermal burst super-resolution prototype
 
-This is an **offline CPU prototype**, excluded from the application and Swift package targets. MetalFX remains the live-preview default. No device deployment or live multi-frame mode is included.
+The offline benchmark and experimental iPad preview share the CPU solver in `Sources/ThermalBurst`. Build 31 adds an off-by-default **Multi-frame super-resolution** switch under Controls → Enhancements for real-camera evaluation. It temporarily replaces MetalFX, retaining the saved MetalFX preference. MetalFX remains the normal default. Real-camera quality is not yet verified.
 
 ## Run
 
@@ -14,7 +14,7 @@ Use a new output directory for each run; existing results are never overwritten.
 
 `--test-burst` runs the full synthetic suite plus packed-frame replay equality, malformed-manifest rejection and output-preservation checks. `--burst-prototype` runs only the requested benchmark or replay. The script compiles optimized Swift and runs the existing MetalFX implementation for comparison when a supported GPU is available. Unsupported MetalFX produces an absent metric, not a fabricated pass; initialization/execution failures on a supported device fail the run. No third-party runtime dependencies are required.
 
-Each case writes grayscale PNGs, Float32 planes, support masks, a synthetic packed-frame burst and JSON metrics. `report.json` records `passed`, whether the whole suite ran, and the outstanding real-camera gate. A failed synthetic gate exits nonzero. The public parameter range is 2–12 consecutive frames; the benchmark uses eight. The newest frame is the reference.
+Each case writes grayscale PNGs, Float32 planes, support masks, a synthetic packed-frame burst and JSON metrics. `report.json` records `passed`, whether the whole suite ran, and the outstanding real-camera gate. A failed synthetic gate exits nonzero. The solver parameter range is 2–12 consecutive frames; the benchmark uses eight. The newest frame is the reference.
 
 To replay a saved burst:
 
@@ -83,10 +83,11 @@ MetalFX uses the existing app's 8-bit grayscale color path at fixed 20–40 °C 
 
 The solver took roughly 0.26 seconds per eight-frame burst on this Mac, excluding scene generation, output encoding and MetalFX. This does not meet a 40 ms budget for 25 fps and is not an iPad performance result. Visual inspection confirmed recovered fine-line spacing and fallback around moving regions in the synthetic outputs. The existing 31 core tests also passed. Physical burst input was unavailable, so **the real-camera gate is NOT RUN**.
 
-## Before live integration
+## Experimental iPad preview and remaining quality gate
 
 - Capture several independent bursts of slanted warm edges, fine separated objects, slight hand motion, a moving hand/occlusions, low contrast, rotation/parallax and shutter correction. Keep raw recordings local.
 - Compare the same inputs under locked display limits against MetalFX and bilinear. Require repeatable improvement in edge placement or resolved separation without visible trails, halos, ringing or heat-pattern distortion. A sharper-looking image or a synthetic pass alone is insufficient.
 - Measure the P2 Pro's blur/noise and temporal processing effects. Adjust the observation model and validate on held-out recordings. Add local/coarse-to-fine motion as needed; report unsupported geometry instead of trusting global translation.
-- Only after that gate passes, port the validated solver to Metal, add a bounded frame-history buffer before display-frame dropping, and measure latency, sustained frame rate, memory and heat on the iPad.
-- Then add Native / MetalFX / Multi-frame SR under Enhancements, preserve native measurements, retain the reconstructed plane for frozen recoloring, and explicitly define saved-burst/export behavior. Keep MetalFX as the default during evaluation.
+- The experimental preview already retains eight consecutive thermal planes before display-frame coalescing and runs one optimized CPU solve at a time off the main/capture queues. It resets on gaps, reconnects, mode changes and completed camera-setting commands. Freeze pauses reconstruction and retains the scalar plane for recoloring. No MetalFX/SR stacking is performed.
+- Before promoting this mode, port the validated solver to Metal and measure latency, sustained frame rate, memory and heat on the iPad. The current CPU mode is intentionally labeled as a slower experimental preview.
+- Measurements and saved source data stay at native resolution. Gallery edits/exports still use the original single frame, not a saved burst. Full-quality burst export remains future work. Keep MetalFX as the default during evaluation.

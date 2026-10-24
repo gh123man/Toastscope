@@ -9,10 +9,17 @@ struct CameraControls: View {
             Form {
                 if model.settingsAuditRunning { Text("Camera settings audit is running. Settings will be restored when it finishes.").foregroundStyle(.orange) }
                 Section("Enhancements") {
+                    Toggle("Multi-frame super-resolution", isOn: $model.burstSuperResolution)
+                        .accessibilityIdentifier("burstSuperResolution")
+                    if model.burstSuperResolution {
+                        Text(model.picture?.burstRequested == true ? model.picture!.upscalingStatus : "Waiting for raw thermal frames")
+                            .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("burstSuperResolutionStatus")
+                        SettingHelp(text: "Experimental · slower preview. Combines eight thermal frames before applying color. Small hand movements can improve detail; motion or insufficient samples use a single-frame fallback.")
+                    }
                     Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
-                        .disabled(!model.temporalUpscalingSupported)
+                        .disabled(!model.temporalUpscalingSupported || model.burstSuperResolution)
                         .accessibilityIdentifier("temporalUpscaling")
-                    Text(!model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
+                    Text(model.burstSuperResolution ? "Paused while multi-frame super-resolution is on" : !model.temporalUpscalingSupported ? "Unavailable on this device (requires iOS 17.4+ and a supported GPU)" :
                         model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
                         .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
                     SettingHelp(text: "Combines frames for a 2× preview. Does not generate extra frames.")

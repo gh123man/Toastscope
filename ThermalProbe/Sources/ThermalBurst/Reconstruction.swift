@@ -1,21 +1,25 @@
 import Foundation
 
-// Offline reference implementation. Deliberately not linked into the app.
-struct BurstPlane {
-    let width: Int
-    let height: Int
-    let values: [Float]
-    let time: Double
-    let sequence: Int
+// Shared reference solver for offline benchmarks and the experimental background preview.
+public struct BurstPlane: Sendable {
+    public let width: Int
+    public let height: Int
+    public let values: [Float]
+    public let time: Double
+    public let sequence: Int
 
-    func sample(_ x: Float, _ y: Float) -> Float {
+    public init(width: Int, height: Int, values: [Float], time: Double, sequence: Int) {
+        self.width = width; self.height = height; self.values = values; self.time = time; self.sequence = sequence
+    }
+
+    public func sample(_ x: Float, _ y: Float) -> Float {
         let x = min(Float(width - 1), max(0, x)), y = min(Float(height - 1), max(0, y))
         let ix = Int(x), iy = Int(y), fx = x - Float(ix), fy = y - Float(iy)
         let jx = min(width - 1, ix + 1), jy = min(height - 1, iy + 1)
         return (values[iy*width+ix]*(1-fx) + values[iy*width+jx]*fx)*(1-fy)
             + (values[jy*width+ix]*(1-fx) + values[jy*width+jx]*fx)*fy
     }
-    func blurred() -> BurstPlane {
+    public func blurred() -> BurstPlane {
         var horizontal = values, output = values
         for y in 0..<height { for x in 0..<width {
             horizontal[y*width+x] = (values[y*width+max(0,x-1)] + 2*values[y*width+x] + values[y*width+min(width-1,x+1)])/4
@@ -25,30 +29,30 @@ struct BurstPlane {
         } }
         return BurstPlane(width: width, height: height, values: output, time: time, sequence: sequence)
     }
-    func doubled() -> [Float] {
+    public func doubled() -> [Float] {
         (0..<height*2).flatMap { y in (0..<width*2).map { x in sample((Float(x)+0.5)/2-0.5, (Float(y)+0.5)/2-0.5) } }
     }
 }
 
-struct BurstAlignment: Codable {
+public struct BurstAlignment: Codable, Sendable {
     var dx: Float = 0 // Source pixel cell [x,x+1) maps to reference [x+dx,x+dx+1).
     var dy: Float = 0
     var acceptedFraction: Float = 0
     var reason = "reference"
 }
-struct BurstResult {
-    let values: [Float]
-    let baseline: [Float]
-    let support: [Float]
-    let alignments: [BurstAlignment]
-    let phaseCount: Int
-    let elapsed: Double
+public struct BurstResult: Sendable {
+    public let values: [Float]
+    public let baseline: [Float]
+    public let support: [Float]
+    public let alignments: [BurstAlignment]
+    public let phaseCount: Int
+    public let elapsed: Double
 }
-enum BurstError: Error { case invalidInput(String) }
+public enum BurstError: Error { case invalidInput(String) }
 
-struct BurstReconstructor {
+public struct BurstReconstructor {
     let iterations: Int
-    init(iterations: Int = 60) { self.iterations = iterations }
+    public init(iterations: Int = 60) { self.iterations = iterations }
 
     // Low-pass registration suppresses sample aliasing; reconstruction uses the original planes.
     private func align(_ source: BurstPlane, _ reference: BurstPlane) -> BurstAlignment {
@@ -98,7 +102,7 @@ struct BurstReconstructor {
         let phase: UInt16
     }
 
-    func reconstruct(_ frames: [BurstPlane]) throws -> BurstResult {
+    public func reconstruct(_ frames: [BurstPlane]) throws -> BurstResult {
         let started = Date()
         guard (2...12).contains(frames.count), let ref = frames.last,
               ref.width >= 32, ref.height >= 32, ref.width <= 256, ref.height <= 192,

@@ -1,9 +1,46 @@
 import XCTest
 
 final class CameraUITests: XCTestCase {
+    func testBurstSuperResolutionSettingsAndFrozenRecoloring() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-burst", "-burstSuperResolution", "YES", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let thermal = app.descendants(matching:.any).matching(identifier:"thermalImage").firstMatch
+        XCTAssertTrue(thermal.waitForExistence(timeout:20))
+        app.buttons["Camera controls and settings"].tap()
+        let toggle = app.switches["burstSuperResolution"]
+        XCTAssertTrue(toggle.waitForExistence(timeout:5))
+        let status = app.staticTexts["burstSuperResolutionStatus"]
+        let reconstructed = XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS ' ms'"),object:status)
+        XCTAssertEqual(XCTWaiter.wait(for:[reconstructed],timeout:30),.completed)
+        XCTAssertEqual(toggle.value as? String,"1")
+        XCTAssertFalse(app.switches["temporalUpscaling"].isEnabled)
+        let reconstructedStatus = status.label
+        app.buttons["Close camera controls"].tap()
+        app.buttons["freeze"].tap()
+        let measured = thermal.label
+        app.buttons["Arctic"].tap()
+        XCTAssertEqual(thermal.label,measured)
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertEqual(status.label,reconstructedStatus,"Frozen palette edits must retain the reconstructed plane")
+        save("burst-super-resolution-frozen")
+        toggle.tap()
+        XCTAssertEqual(thermal.label,measured)
+        toggle.tap()
+        app.terminate()
+        app.launchArguments = ["--demo", "--demo-burst"]
+        app.launch()
+        XCTAssertTrue(thermal.waitForExistence(timeout:20))
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout:5))
+        XCTAssertEqual(toggle.value as? String,"1","The switch must persist across launches")
+        toggle.tap()
+    }
+
     func testTemporalUpscalingTogglePreservesMeasurements() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-temporalUpscaling", "NO", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-temporalUpscaling", "NO", "-fahrenheit", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch

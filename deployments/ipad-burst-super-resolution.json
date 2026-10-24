@@ -1,0 +1,26 @@
+{
+  "environment": "personal-ipad-burst-super-resolution",
+  "build": 31,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T15:53:24.304289+00:00",
+  "status": "prepared-for-installation",
+  "source_tracking": "Source and signed-build record committed and pushed before device installation",
+  "purpose": "Off-by-default experimental Multi-frame super-resolution switch in Enhancements with bounded eight-frame background CPU reconstruction, native measurements, frozen recoloring and saved MetalFX fallback",
+  "validation": [
+    "34 Swift core tests passed, including bounded history, snapshot isolation, discontinuity resets and no-detail fallback",
+    "All 11 synthetic burst quality cases and packed-frame replay/input checks passed using the shared solver",
+    "Unsigned and signed iOS builds passed; signed app verified with codesign",
+    "Simulator burst UI test passed: actual reconstruction, persistent switch, disabled MetalFX during burst mode, preserved frozen measurements and reconstructed recoloring",
+    "Existing MetalFX control/fallback UI test passed; new settings screenshot visually inspected",
+    "One simulator runner launch failed before testing; the workflow passed after booting the simulator"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "38a631359cf659bbea2f2a1c6c7f34732e20b6a3673f27db926e0d89bdc6c8d6",
+    "ThermalProbe.debug.dylib": "2b5a73bf7206b9f3440d9ed00dd8025652181b639da4ba1821040eeacf4eaa8f",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "2795d32bc324411daa44ce961bbe60ea86389b6e870e183fd9d268f234a16695"
+  },
+  "pending_checks": [
+    "Real-camera detail recovery and motion artifacts",
+    "Sustained iPad preview responsiveness, heat and power; CPU reconstruction is slower than MetalFX"
+  ]
+}

@@ -6,7 +6,7 @@ mkdir -p "$BUILD"
 xcrun swiftc -O -module-cache-path "$BUILD/module-cache" \
   "$ROOT/ThermalProbe/Sources/ThermalProbeCore/ThermalFrame.swift" \
   "$ROOT/ThermalProbe/App/Sources/TemporalPreviewUpscaler.swift" \
-  "$ROOT/ThermalProbe/Prototype/Burst/Reconstruction.swift" \
+  "$ROOT/ThermalProbe/Sources/ThermalBurst/Reconstruction.swift" \
   "$ROOT/ThermalProbe/Prototype/Burst/Benchmark.swift" \
   "$ROOT/ThermalProbe/Prototype/Burst/main.swift" -o "$BUILD/burst-prototype"
 exec "$BUILD/burst-prototype" "$@"
