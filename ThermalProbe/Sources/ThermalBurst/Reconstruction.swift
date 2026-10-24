@@ -67,7 +67,7 @@ public struct BurstReconstructor {
     public init(iterations: Int = 60) { self.iterations = iterations }
 
     // Low-pass registration suppresses sample aliasing; reconstruction uses the original planes.
-    private func align(_ source: BurstPlane, _ reference: BurstPlane) -> BurstAlignment {
+    func align(_ source: BurstPlane, _ reference: BurstPlane) -> BurstAlignment {
         let a = source.blurred().blurred(), b = reference.blurred().blurred()
         let w = a.width, h = a.height
         let span = max(0.1, (b.values.max() ?? 0) - (b.values.min() ?? 0))
@@ -105,7 +105,7 @@ public struct BurstReconstructor {
         return BurstAlignment(dx: dx, dy: dy, reason: "aligned")
     }
 
-    private struct Observation {
+    struct Observation {
         let base: Int
         let wx: SIMD3<Float>
         let wy: SIMD3<Float>
@@ -259,7 +259,7 @@ public struct BurstReconstructor {
             backend: accelerator == nil ? "CPU" : "Metal", solveSeconds: solveSeconds, timings:timings)
     }
 
-    private func solveCPU(observations: [Observation], baseline: [Float], normalization: [Float],
+    func solveCPU(observations: [Observation], baseline: [Float], normalization: [Float],
                           width ow: Int, height oh: Int) -> [Float] {
         // Solve weighted data consistency with a weak prior to the newest bilinear frame.
         // This inverts shifted pixel integration; it is not sharpen-after-upscale or warp-and-average.

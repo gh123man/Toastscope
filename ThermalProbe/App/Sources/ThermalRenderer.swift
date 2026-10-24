@@ -84,6 +84,7 @@ final class DisplayPipeline: @unchecked Sendable {
     private var burstSuperResolution = false
     private var burstPaused = false
     private var burstHistory = BurstHistory()
+    private var snapshotHistory = BurstHistory(capacity:24)
     private var fallbackSequence = 0
     private var configurationRevision = 0
     private var resetTemporalHistory = false
@@ -97,7 +98,7 @@ final class DisplayPipeline: @unchecked Sendable {
         self.palette = palette; self.scale = scale
         self.minimumSpan = minimumSpan; self.smoothing = smoothing
         if self.temporalUpscaling != temporalUpscaling { resetTemporalHistory = true }
-        if self.burstSuperResolution != burstSuperResolution { burstHistory.reset() }
+        if self.burstSuperResolution != burstSuperResolution { burstHistory.reset(); snapshotHistory.reset() }
         self.burstSuperResolution = burstSuperResolution
         self.temporalUpscaling = temporalUpscaling; configurationRevision += 1
         lock.unlock()
@@ -110,10 +111,14 @@ final class DisplayPipeline: @unchecked Sendable {
         lock.lock(); burstPaused = paused; configurationRevision += 1; lock.unlock()
     }
     func resetTracking() {
-        lock.lock(); pending = nil; burstHistory.reset(); configurationRevision += 1; lock.unlock()
+        lock.lock(); pending = nil; burstHistory.reset(); snapshotHistory.reset(); configurationRevision += 1; lock.unlock()
         queue.async {
             self.tracker = ThermalExtremaTracker(); self.autoScale = ThermalAutoScale(); self.upscaler?.reset()
         }
+    }
+    func snapshotFrames(endingAt frame: ThermalFrame) -> [BurstPlane] {
+        lock.lock(); defer { lock.unlock() }
+        return snapshotHistory.ending(at:frame.receivedAt.timeIntervalSince1970,sequence:frame.transportMetadata["sequence"].flatMap(Int.init))
     }
     func submit(_ frame: ThermalFrame) {
         lock.lock()
@@ -121,8 +126,9 @@ final class DisplayPipeline: @unchecked Sendable {
             // Preserve acquisition history before coalescing display requests.
             fallbackSequence = fallbackSequence == Int.max ? 0 : fallbackSequence + 1
             let sequence = frame.transportMetadata["sequence"].flatMap(Int.init) ?? fallbackSequence
-            burstHistory.append(BurstPlane(width:256,height:192,values:frame.celsius.map(Float.init),
-                time:frame.receivedAt.timeIntervalSince1970,sequence:sequence))
+            let plane = BurstPlane(width:256,height:192,values:frame.celsius.map(Float.init),
+                time:frame.receivedAt.timeIntervalSince1970,sequence:sequence)
+            burstHistory.append(plane); snapshotHistory.append(plane)
         }
         pending = frame
         let launch = !running; running = true; lock.unlock()

@@ -55,7 +55,7 @@ struct BenchmarkReport: Encodable {
 }
 
 func syntheticScene(_ x: Double, _ y: Double, kind: String, frame: Int) -> Double {
-    if kind == "flat" { return 27 }
+    if kind == "flat" || (kind == "mixed_texture_noise" && x < 120) { return 27 }
     let background = 27 + 0.6*sin(x*0.12) + 0.5*cos(y*0.17) + 0.4*sin(x*0.09+y*0.13)
     var value: Double
     if kind.hasSuffix("_edge") {

@@ -1,0 +1,28 @@
+{
+  "environment": "personal-ipad-local-snapshot-quality",
+  "build": 36,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T17:32:00.773359+00:00",
+  "status": "prepared-not-installed",
+  "source_tracking": "Source and signed deployment record must be committed and pushed together before installation",
+  "purpose": "Local motion alignment and useful-frame selection for higher-quality snapshots; preserve the existing live GPU solver and native measurements",
+  "validation": [
+    "48 optimized core tests passed with Metal API and shader validation",
+    "All 16 local synthetic quality cases passed, including rotation, local motion, moving-object rejection and smooth-patch noise nonregression",
+    "Existing 11-case CPU/GPU preview suite and packed-frame replay/input checks passed",
+    "Frozen HQ snapshot, persistent settings, raw/super-sampled gallery comparison, Photos exports and rich sharing passed in the iPad simulator",
+    "Simulator archive inspection confirmed a frozen eight-frame local reconstruction and 196608 original bytes",
+    "Three original Mac P2 Pro recordings preserved privately with hashes; six final replay windows completed",
+    "Signed iOS build 36 and strict deep signature verification passed",
+    "Invalid capture length rejected before creating output or camera access"
+  ],
+  "pending_checks": [
+    "Physical iPad snapshot latency and live-preview contention during capture",
+    "Controlled real-camera optical-detail gain and sustained heat/power"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "9a00307cc0999f6a48518f9edc2f68eb14d3e0a4a0d9286165c77e542c0ead98",
+    "ThermalProbe.debug.dylib": "9ebdc3b0616db844a2cb8f0f9cbc0ccdea8dcc91b8564afe8305a9920bf39945",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "94a29c636ffc7a161eedf6295852cba03f2750a072c69d3f0407cd53fa83878c"
+  }
+}

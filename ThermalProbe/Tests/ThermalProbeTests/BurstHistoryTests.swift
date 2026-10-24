@@ -14,6 +14,19 @@ final class BurstHistoryTests: XCTestCase {
         XCTAssertEqual(history.frames.map(\.sequence),Array(32..<40))
         XCTAssertEqual(history.frames.last?.values.first,25)
     }
+    func testSnapshotHistoryPinsDisplayedFrameAndIsBounded() {
+        var history = BurstHistory(capacity:24)
+        for i in 0..<30 { history.append(plane(i)) }
+        XCTAssertEqual(history.frames.map(\.sequence),Array(6..<30))
+        let frozen = history.ending(at:Double(27)*0.04,sequence:27)
+        XCTAssertEqual(frozen.map(\.sequence),Array(6...27))
+        XCTAssertTrue(history.ending(at:Double(27)*0.04,sequence:26).isEmpty)
+        for i in 30..<60 { history.append(plane(i)) }
+        XCTAssertEqual(frozen.last?.sequence,27)
+        XCTAssertTrue(history.ending(at:Double(27)*0.04,sequence:27).isEmpty)
+        history.append(BurstPlane(width:33,height:32,values:Array(repeating:25,count:33*32),time:2.4,sequence:60))
+        XCTAssertEqual(history.frames.count,1)
+    }
     func testDiscontinuitiesDiscardOldHistory() {
         for next in [plane(3),plane(1),plane(2,time:1),plane(2,time:0.02)] {
             var history = BurstHistory()

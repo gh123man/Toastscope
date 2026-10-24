@@ -15,6 +15,11 @@ struct CameraControls: View {
                         Text(model.picture?.burstRequested == true ? model.picture!.upscalingStatus : "Waiting for raw thermal frames")
                             .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("burstSuperResolutionStatus")
                     }
+                    Toggle("High-quality snapshots", isOn: $model.highQualitySnapshots)
+                        .disabled(!model.burstSuperResolution).accessibilityIdentifier("highQualitySnapshots")
+                    if let status = model.snapshotQualityStatus {
+                        Text(status).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("snapshotQualityStatus")
+                    }
                     Toggle("MetalFX temporal upscaling", isOn: $model.temporalUpscaling)
                         .disabled(!model.temporalUpscalingSupported || model.burstSuperResolution)
                         .accessibilityIdentifier("temporalUpscaling")

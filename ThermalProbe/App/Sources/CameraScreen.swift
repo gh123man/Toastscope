@@ -318,7 +318,8 @@ struct CameraScreen: View {
                     ZStack {
                         Circle().stroke(.white.opacity(0.8), lineWidth: 2).frame(width: 64, height: 64)
                         Circle().fill(accent).frame(width: 52, height: 52)
-                        Image(systemName: "camera.fill").font(.title3).foregroundStyle(.black)
+                        if model.savingCapture { ProgressView().tint(.black) }
+                        else { Image(systemName: "camera.fill").font(.title3).foregroundStyle(.black) }
                     }
                 }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1)
                     .accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
