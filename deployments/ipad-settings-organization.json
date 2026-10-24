@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-settings-organization",
+  "build": 39,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T18:21:03.737659+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed deployment record committed and pushed before device installation",
+  "purpose": "Replace the long settings form with Camera Controls, Post-processing, Display, Connection and Help pages; separate measurement and shutter hardware settings and retain native navigation.",
+  "validation": [
+    "Unsigned iOS build passed",
+    "Seven targeted iPad simulator UI checks passed: category navigation, offline help, portrait/landscape display controls, color-scale behavior, super-resolution persistence, snapshot comparison and MetalFX availability",
+    "Settings menu and portrait Display screenshots visually reviewed",
+    "Signed iOS build 39 passed",
+    "codesign --verify --deep --strict passed"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "User review of settings organization with the connected camera"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "60687503c1d2437b845bfca35ff1af9a7d3d5af877ef39166690840728b6bdcb",
+    "ThermalProbe.debug.dylib": "2a52d9f407564703ffa062e4213a074e9467340a6659e6045f6cd4b742091c3b",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "214abf15206611ef363feefa953b98d5f75024b06d55203f80b295c8ed8ba84a"
+  }
+}

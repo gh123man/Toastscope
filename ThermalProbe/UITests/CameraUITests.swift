@@ -10,6 +10,7 @@ final class CameraUITests: XCTestCase {
         let thermal = app.descendants(matching:.any).matching(identifier:"thermalImage").firstMatch
         XCTAssertTrue(thermal.waitForExistence(timeout:20))
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         let toggle = app.switches["burstSuperResolution"]
         XCTAssertTrue(toggle.waitForExistence(timeout:5))
         let status = app.staticTexts["burstSuperResolutionStatus"]
@@ -31,6 +32,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["Arctic"].tap()
         XCTAssertEqual(thermal.label,measured)
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         XCTAssertEqual(status.label,reconstructedStatus,"Frozen palette edits must retain the reconstructed plane")
         save("burst-super-resolution-frozen")
         toggle.tap()
@@ -41,6 +43,7 @@ final class CameraUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(thermal.waitForExistence(timeout:20))
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         XCTAssertTrue(toggle.waitForExistence(timeout:5))
         XCTAssertEqual(toggle.value as? String,"1","The switch must persist across launches")
         toggle.tap()
@@ -53,6 +56,7 @@ final class CameraUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         XCTAssertEqual(app.switches["burstSuperResolution"].value as? String, "1")
         XCTAssertEqual(app.switches["temporalUpscaling"].value as? String, "0")
         let status = app.staticTexts["burstSuperResolutionStatus"]
@@ -106,6 +110,7 @@ final class CameraUITests: XCTestCase {
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         let burstSwitch = app.switches["burstSuperResolution"]
         XCTAssertTrue(burstSwitch.waitForExistence(timeout: 5))
         burstSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
@@ -113,6 +118,7 @@ final class CameraUITests: XCTestCase {
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         XCTAssertEqual(app.switches["burstSuperResolution"].value as? String, "0", "Saved off must override the new default")
     }
 
@@ -126,6 +132,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["freeze"].tap()
         let measured = thermal.label
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         let toggle = app.switches["temporalUpscaling"]
         let form = app.collectionViews.firstMatch
         for _ in 0..<6 {
@@ -160,6 +167,7 @@ final class CameraUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(thermal.waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         for _ in 0..<6 {
             if toggle.exists { break }
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
@@ -221,6 +229,7 @@ final class CameraUITests: XCTestCase {
         app.buttons["Auto scale"].tap()
         XCTAssertEqual(app.buttons.matching(identifier: "Scale locked").count, 1)
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsDisplay"].tap()
         XCTAssertTrue(app.buttons["Close camera controls"].waitForExistence(timeout: 3))
         let controls = app.descendants(matching: .any).matching(identifier: "cameraControlsPanel").firstMatch
         XCTAssertGreaterThanOrEqual(controls.frame.minX, thermal.frame.maxX)
@@ -403,6 +412,7 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(thermal.label, temperature)
         save("low-contrast-spectrum-stable-scale")
         app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
         app.sliders["Minimum color span"].adjust(toNormalizedSliderPosition: 1)
         // Slider gestures can finish a step short of their requested normalized endpoint.
         let selectedSpan = try XCTUnwrap(Double((app.sliders["Minimum color span"].value as? String ?? "").components(separatedBy: " ")[0]))
@@ -413,11 +423,49 @@ final class CameraUITests: XCTestCase {
         let locked = scale.value as? String
         app.sliders["Minimum color span"].adjust(toNormalizedSliderPosition: 0)
         XCTAssertEqual(scale.value as? String, locked)
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settingsDisplay"].tap()
         app.buttons["temperatureUnit"].tap()
         app.buttons["Fahrenheit · °F"].tap()
         XCTAssertTrue((scale.value as? String ?? "").contains(String(format: "Span %.1f °F", selectedSpan * 1.8)))
         save("automatic-scale-controls")
     }
+    func testSettingsCategoriesAndNativeNavigation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        for category in ["settingsCamera", "settingsProcessing", "settingsDisplay", "settingsConnection", "settingsHelp"] {
+            XCTAssertTrue(app.buttons[category].isHittable)
+        }
+        XCTAssertFalse(app.switches["burstSuperResolution"].exists)
+        save("settings-categories")
+        app.buttons["settingsCamera"].tap()
+        app.buttons["settingsMeasurement"].tap()
+        XCTAssertTrue(app.staticTexts["Connect the camera to adjust measurement settings."].exists)
+        app.navigationBars.buttons["Camera Controls"].tap()
+        app.buttons["settingsShutter"].tap()
+        XCTAssertFalse(app.buttons["Correct sensor now"].isEnabled)
+        XCTAssertTrue(app.buttons["Close camera controls"].exists)
+        save("settings-shutter")
+        app.navigationBars.buttons["Camera Controls"].tap()
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settingsConnection"].tap()
+        app.buttons["Diagnostics"].tap()
+        XCTAssertTrue(app.navigationBars["Diagnostics"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        app.navigationBars.buttons["Settings"].tap()
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.buttons["settingsDisplay"].waitForExistence(timeout: 5))
+        app.buttons["settingsDisplay"].tap()
+        XCTAssertTrue(app.buttons["temperatureUnit"].isHittable)
+        save("settings-display-portrait")
+        app.buttons["Close camera controls"].tap()
+        XCTAssertFalse(app.buttons["temperatureUnit"].exists)
+    }
+
     func testSettingsHelpCanBeReadWithoutCamera() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
@@ -425,23 +473,9 @@ final class CameraUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["Demo · simulated temperatures"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
-        let guide = app.buttons["Understanding temperature compensation"]
-        let form = app.collectionViews.firstMatch
-        XCTAssertTrue(form.exists)
-        for _ in 0..<16 {
-            if guide.exists { break }
-            // Small drags avoid flinging past a lazily created row in the long form.
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
-        }
-        XCTAssertTrue(guide.exists)
-        guide.tap()
+        app.buttons["settingsHelp"].tap()
+        app.buttons["Temperature compensation"].tap()
         let explanation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Match the material rather than'")).firstMatch
-        for _ in 0..<8 {
-            if explanation.exists { break }
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
-        }
         XCTAssertTrue(explanation.exists)
         save("temperature-compensation-help")
         XCTAssertFalse(app.staticTexts["Camera video processing"].exists)

@@ -139,17 +139,10 @@ struct CameraScreen: View {
         }.background(.black)
     }
     private var controlsPanel: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Camera controls").font(.headline)
-                Spacer()
-                Button { controls = false } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
-                    .accessibilityLabel("Close camera controls")
-            }.padding(18)
-            Divider()
-            CameraControls(model: model)
-        }.background(panel, in: RoundedRectangle(cornerRadius: 24))
-            .clipShape(RoundedRectangle(cornerRadius: 24)).accessibilityIdentifier("cameraControlsPanel")
+        CameraControls(model: model, onClose: { controls = false })
+            .background(panel, in: RoundedRectangle(cornerRadius: 24))
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .accessibilityIdentifier("cameraControlsPanel")
     }
     private var header: some View {
         HStack(spacing: 12) {
