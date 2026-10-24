@@ -1,49 +1,6 @@
 import XCTest
 
 final class CameraUITests: XCTestCase {
-    func testEnhancementsPreserveMeasurementsAndPersist() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-temporalUpscaling", "NO", "-previewNoiseReduction", "0", "-previewSharpness", "0"]
-        XCUIDevice.shared.orientation = .landscapeLeft
-        app.launch()
-        let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
-        XCTAssertTrue(thermal.waitForExistence(timeout: 20))
-        app.buttons["freeze"].tap()
-        let measured = thermal.label
-        app.buttons["Camera controls and settings"].tap()
-        let noise = app.sliders["Preview noise reduction"]
-        let sharp = app.sliders["Preview edge sharpening"]
-        XCTAssertTrue(noise.waitForExistence(timeout: 5))
-        noise.adjust(toNormalizedSliderPosition: 0.3)
-        let controls = app.collectionViews.firstMatch
-        for _ in 0..<5 {
-            if sharp.isHittable { break }
-            controls.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                .press(forDuration: 0.2, thenDragTo: controls.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-        }
-        sharp.adjust(toNormalizedSliderPosition: 0.4)
-        XCTAssertNotEqual(sharp.value as? String, "0%", "The edge slider must actually enable sharpening")
-        let status = app.staticTexts["previewFiltersStatus"]
-        let active = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Display filters active'"), object: status)
-        XCTAssertEqual(XCTWaiter.wait(for: [active], timeout: 15), .completed)
-        XCTAssertEqual(thermal.label, measured)
-        let noiseValue = noise.value as? String, sharpValue = sharp.value as? String
-        save("enhancements-frozen-noise-and-edges")
-        app.terminate(); app.launchArguments = ["--demo"]; app.launch()
-        XCTAssertTrue(thermal.waitForExistence(timeout: 20))
-        app.buttons["Camera controls and settings"].tap()
-        XCTAssertEqual(noise.value as? String, noiseValue)
-        XCTAssertEqual(sharp.value as? String, sharpValue)
-        app.buttons["Turn off enhancements"].tap()
-        let form = app.collectionViews.firstMatch
-        for _ in 0..<5 {
-            if noise.exists && sharp.exists { break }
-            form.swipeDown()
-        }
-        XCTAssertEqual(noise.value as? String, "0%")
-        XCTAssertEqual(sharp.value as? String, "0%")
-    }
-
     func testTemporalUpscalingTogglePreservesMeasurements() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "-temporalUpscaling", "NO", "-fahrenheit", "NO"]

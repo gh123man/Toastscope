@@ -11,12 +11,10 @@ struct ThermalPicture: @unchecked Sendable {
     let hot: ThermalPixel
     var upscalingStatus = "Native · 256 × 192"
     var upscalingRequested = false
-    var enhancements = PreviewEnhancements()
-    var enhancementStatus = "Filters off"
 }
 
 enum ThermalRenderer {
-    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, enhancer: PreviewEnhancer? = nil, enhancements: PreviewEnhancements = .init()) -> ThermalPicture? {
+    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false) -> ThermalPicture? {
         let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
         let lut = palette.lookup
         var bytes = [UInt8](repeating: 255, count: 256 * 192 * 4)
@@ -34,15 +32,11 @@ enum ThermalRenderer {
                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
         let enhanced = upscaler?.upscale(rgba: bytes, timestamp: capturedAt ?? frame.receivedAt, palette: palette.rawValue, range: scale.lower...scale.upper)
-        let baseImage = enhanced ?? cg
-        let filtered = enhancements.isEnabled ? enhancer?.process(baseImage, settings: enhancements) : nil
-        var picture = ThermalPicture(image: UIImage(cgImage: filtered ?? baseImage), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
+        var picture = ThermalPicture(image: UIImage(cgImage: enhanced ?? cg), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
             cold: extrema?.cold ?? ThermalPixel(normalizedX: Double(cold % 256)/256, normalizedY: Double(cold / 256)/192),
             hot: extrema?.hot ?? ThermalPixel(normalizedX: Double(hot % 256)/256, normalizedY: Double(hot / 256)/192))
         picture.upscalingRequested = upscalingRequested
         if upscalingRequested { picture.upscalingStatus = enhanced == nil ? "MetalFX unavailable · native preview" : upscaler!.status }
-        picture.enhancements = enhancements
-        if enhancements.isEnabled { picture.enhancementStatus = filtered == nil ? "Filters unavailable · unfiltered preview" : "Display filters active" }
         return picture
     }
 }
@@ -60,20 +54,16 @@ final class DisplayPipeline: @unchecked Sendable {
     private var smoothing = 1.2
     private var autoScale = ThermalAutoScale()
     private var temporalUpscaling = false
-    private var enhancements = PreviewEnhancements()
-    private var enhancer: PreviewEnhancer?
-    private var attemptedEnhancer = false
     private var configurationRevision = 0
     private var resetTemporalHistory = false
     private var upscaler: TemporalPreviewUpscaler?
     private var attemptedUpscaler = false
     var output: ((ThermalPicture) -> Void)?
-    func configure(palette: ThermalPalette, scale: ThermalScale?, minimumSpan: Double, smoothing: Double, temporalUpscaling: Bool, enhancements: PreviewEnhancements) {
+    func configure(palette: ThermalPalette, scale: ThermalScale?, minimumSpan: Double, smoothing: Double, temporalUpscaling: Bool) {
         lock.lock()
         self.palette = palette; self.scale = scale
         self.minimumSpan = minimumSpan; self.smoothing = smoothing
         if self.temporalUpscaling != temporalUpscaling { resetTemporalHistory = true }
-        self.enhancements = enhancements
         self.temporalUpscaling = temporalUpscaling; configurationRevision += 1
         lock.unlock()
     }
@@ -88,14 +78,13 @@ final class DisplayPipeline: @unchecked Sendable {
     /// Frozen edits have no frame sequence. Use fresh history and keep all GPU work
     /// on the same serial queue as the live preview.
     func renderStill(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale, capturedAt: Date,
-                     extrema: (cold: ThermalPixel, hot: ThermalPixel)?, temporalUpscaling: Bool, enhancements: PreviewEnhancements,
+                     extrema: (cold: ThermalPixel, hot: ThermalPixel)?, temporalUpscaling: Bool,
                      completion: @escaping (ThermalPicture?) -> Void) {
         queue.async {
             let scaler = self.scaler(enabled: temporalUpscaling)
             scaler?.reset()
             completion(ThermalRenderer.render(frame, palette: palette, scale: scale, capturedAt: capturedAt,
-                extrema: extrema, upscaler: scaler, upscalingRequested: temporalUpscaling,
-                enhancer: self.filters(enabled: enhancements.isEnabled), enhancements: enhancements))
+                extrema: extrema, upscaler: scaler, upscalingRequested: temporalUpscaling))
             scaler?.reset()
         }
     }
@@ -104,17 +93,11 @@ final class DisplayPipeline: @unchecked Sendable {
         if !attemptedUpscaler { upscaler = TemporalPreviewUpscaler(); attemptedUpscaler = true }
         return upscaler
     }
-    private func filters(enabled: Bool) -> PreviewEnhancer? {
-        if !enabled { enhancer = nil; attemptedEnhancer = false; return nil }
-        if !attemptedEnhancer { enhancer = PreviewEnhancer(); attemptedEnhancer = true }
-        return enhancer
-    }
     private func drain() {
         lock.lock()
         guard let frame = pending else { running = false; lock.unlock(); return }
         pending = nil
         let palette = palette, locked = scale, minimumSpan = minimumSpan, smoothing = smoothing
-        let enhancements = enhancements
         let enabled = temporalUpscaling, revision = configurationRevision, resetHistory = resetTemporalHistory
         resetTemporalHistory = false
         lock.unlock()
@@ -123,8 +106,7 @@ final class DisplayPipeline: @unchecked Sendable {
             timestamp: ProcessInfo.processInfo.systemUptime, minimumSpan: minimumSpan, smoothing: smoothing, locked: locked)
         let result = autoreleasepool {
             ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: tracker.update(frame.celsius),
-                upscaler: scaler(enabled: enabled), upscalingRequested: enabled,
-                enhancer: filters(enabled: enhancements.isEnabled), enhancements: enhancements)
+                upscaler: scaler(enabled: enabled), upscalingRequested: enabled)
         }
         lock.lock(); let current = revision == configurationRevision; lock.unlock()
         if current, let result { output?(result) }

@@ -16,28 +16,7 @@ struct CameraControls: View {
                         model.temporalUpscaling ? (model.picture?.upscalingStatus ?? "Waiting for raw thermal frames") : "Off · native preview")
                         .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("temporalUpscalingStatus")
                     SettingHelp(text: "Combines frames for a 2× preview. Does not generate extra frames.")
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack { Text("Noise reduction"); Spacer(); Text(model.previewNoiseReduction == 0 ? "Off" : String(format: "%.0f%%", model.previewNoiseReduction * 100)).monospacedDigit().foregroundStyle(.secondary) }
-                        Slider(value: $model.previewNoiseReduction, in: 0...1, step: 0.05)
-                            .accessibilityLabel("Preview noise reduction")
-                        SettingHelp(text: "Smooths small variations while preserving edges. Try 25%.")
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack { Text("Edge sharpening"); Spacer(); Text(model.previewSharpness == 0 ? "Off" : String(format: "%.0f%%", model.previewSharpness * 100)).monospacedDigit().foregroundStyle(.secondary) }
-                        Slider(value: $model.previewSharpness, in: 0...1, step: 0.05)
-                            .accessibilityLabel("Preview edge sharpening")
-                        SettingHelp(text: "Makes edges clearer while limiting halos. Try 25–40%.")
-                    }
-                    if model.previewEnhancements.isEnabled {
-                        Text(model.picture?.enhancementStatus ?? "Waiting for raw thermal frames")
-                            .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("previewFiltersStatus")
-                    }
-                    Button("Turn off enhancements") {
-                        model.temporalUpscaling = false; model.previewNoiseReduction = 0; model.previewSharpness = 0
-                    }
-                    DisclosureGroup("About enhancements") {
-                        SettingHelp(text: "MetalFX combines current and previous frames at 512 × 384. Slow motion can contribute detail; fast movement may leave artifacts. It does not add temperature samples or generate extra frames.\n\nNoise reduction smooths similar colors while preserving strong boundaries. High levels can soften fine texture. Edge sharpening detects boundaries and boosts local contrast, with limits to reduce halos and noise.\n\nPreview only, including Freeze. The filters work with or without MetalFX; temperature readings and saved source data remain unchanged. Gallery edits and exports use the original frame. Image-only camera mode is unaffected. Higher settings may use more power.")
-                    }
+                    SettingHelp(text: "Preview only, including Freeze. Temperature readings and saved source data remain at 256 × 192. Gallery edits and exports use the original frame. Image-only camera mode is unaffected.")
                 }
                 Section("Display") {
                     Picker("Temperature unit", selection: $model.fahrenheit) { Text("Celsius · °C").tag(false); Text("Fahrenheit · °F").tag(true) }.accessibilityIdentifier("temperatureUnit")
