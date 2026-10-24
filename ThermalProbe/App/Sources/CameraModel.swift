@@ -17,6 +17,9 @@ import P2CameraKit
     @Published var temporalUpscaling = false {
         didSet { UserDefaults.standard.set(temporalUpscaling, forKey: "temporalUpscaling"); updateDisplay() }
     }
+    @Published var burstSuperResolution = false {
+        didSet { UserDefaults.standard.set(burstSuperResolution, forKey: "burstSuperResolution"); updateDisplay() }
+    }
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
     @Published var showExtrema = true
     @Published var point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
@@ -68,6 +71,15 @@ import P2CameraKit
     private let pipeline = DisplayPipeline()
     private var active = false
     private var observers: [NSObjectProtocol] = []
+    private var previewWindowStart = 0.0
+    private var previewLastUpdate = 0.0
+    private var previewWindowKey = ""
+    private var reportedBurstFailure: String?
+    private var previewUpdates = 0
+    private var previewEnhancedUpdates = 0
+    private var previewProcessingSeconds = 0.0
+    private var previewAgeSeconds = 0.0
+    private var previewStageSeconds = [Double](repeating:0,count:7)
     private var displayRevision = 0
     private var connectionRevision = 0
     private var lastAttempt = Date.distantPast
@@ -97,10 +109,15 @@ import P2CameraKit
         minimumColorSpan = span.isFinite ? min(10, max(0.5, span)) : 3
         let smoothing = UserDefaults.standard.object(forKey: "scaleSmoothing") as? Double ?? 1.2
         scaleSmoothing = smoothing.isFinite ? min(3, max(0, smoothing)) : 1.2
-        // Default to MetalFX on supported devices without overriding a saved choice.
-        let savedUpscaling = UserDefaults.standard.object(forKey: "temporalUpscaling") as? Bool
-        temporalUpscaling = temporalUpscalingSupported && (savedUpscaling ?? true)
-        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
+        if demo && ProcessInfo.processInfo.arguments.contains("--demo-reset-enhancements") {
+            UserDefaults.standard.removeObject(forKey: "temporalUpscaling")
+            UserDefaults.standard.removeObject(forKey: "burstSuperResolution")
+        }
+        // New installations prefer multi-frame reconstruction; retain explicit saved choices.
+        let defaults = UserDefaults.standard
+        temporalUpscaling = temporalUpscalingSupported && defaults.bool(forKey: "temporalUpscaling")
+        burstSuperResolution = defaults.object(forKey: "burstSuperResolution") == nil || defaults.bool(forKey: "burstSuperResolution")
+        pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
         capture.onLoading = { [weak self] loading in Task { @MainActor in
@@ -115,9 +132,9 @@ import P2CameraKit
         } }
         capture.onThermal = { [weak pipeline] in pipeline?.submit($0) }
         pipeline.output = { [weak self] picture in Task { @MainActor in
-            guard let self, self.active else { return }
+            guard let self, self.active, self.pipeline.isCurrent(picture) else { return }
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
-            if !self.frozen && picture.upscalingRequested == self.temporalUpscaling { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil }
+            if !self.frozen && picture.upscalingRequested == (self.temporalUpscaling && !self.burstSuperResolution) && picture.burstRequested == self.burstSuperResolution { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil; self.recordBurstPreview(picture) }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
@@ -160,7 +177,7 @@ import P2CameraKit
         guard !demo else { loadDemo(); return }
         lastAttempt = Date(); connectionRevision += 1; live = false; connecting = false
         if !automatic {
-            frozen = false
+            frozen = false; pipeline.setBurstPaused(false)
             lockedScale = nil; updateDisplay()
         }
         measurements = [:]; shutter = [:]; images = [:]; hardwarePalette = nil; controlsReadAt = nil
@@ -169,6 +186,45 @@ import P2CameraKit
         status = picture == nil ? "Waiting for P2 Pro · connect camera anytime" : "Camera disconnected · reconnecting automatically"
         capture.scan()
     }
+    // Count accepted live UI updates separately from the USB acquisition counter.
+    // Frame age starts at app receipt, not sensor exposure; this is not display-scanout latency.
+    private func recordBurstPreview(_ picture: ThermalPicture) {
+        guard let seconds = picture.burstProcessingSeconds, let backend = picture.burstBackend else {
+            previewWindowKey = ""; return
+        }
+        if let reason = picture.burstFailureReason, reason != reportedBurstFailure {
+            reportedBurstFailure = reason; append("BURST_GPU_FALLBACK \(reason)")
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let key = "\(backend)-\(picture.processingRevision)"
+        if key != previewWindowKey || now-previewLastUpdate > 1 {
+            previewWindowKey = key; previewWindowStart = now
+            previewUpdates = 0; previewEnhancedUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0; previewStageSeconds = Array(repeating:0,count:7)
+        } else {
+            previewUpdates += 1; previewProcessingSeconds += seconds
+            if picture.burstReconstructed { previewEnhancedUpdates += 1 }
+            previewAgeSeconds += max(0,Date().timeIntervalSince(picture.frame.receivedAt))
+            let stages = picture.burstStageTimings
+            var durations: [Double] = [picture.displayProcessingSeconds,picture.extremaProcessingSeconds]
+            durations.append(stages?.alignment ?? 0)
+            durations.append(stages?.masks ?? 0)
+            durations.append(stages?.coverage ?? 0)
+            durations.append(stages?.solve ?? 0)
+            durations.append(stages?.blend ?? 0)
+            for i in durations.indices { previewStageSeconds[i] += durations[i] }
+        }
+        previewLastUpdate = now
+        let elapsed = now-previewWindowStart
+        if elapsed >= 5, previewUpdates > 0 {
+            append(String(format:"BURST_PREVIEW backend=%@ seconds=%.3f updates=%d enhanced=%d fps=%.2f processingMs=%.1f receiptToPublicationMs=%.1f",
+                backend,elapsed,previewUpdates,previewEnhancedUpdates,Double(previewUpdates)/elapsed,
+                previewProcessingSeconds/Double(previewUpdates)*1000,previewAgeSeconds/Double(previewUpdates)*1000))
+            let ms = previewStageSeconds.map { $0/Double(previewUpdates)*1000 }
+            append(String(format:"BURST_STAGES sortSIMD=%d renderMs=%.2f extremaMs=%.2f alignmentMs=%.2f masksMs=%.2f coverageMs=%.2f solveMs=%.2f blendMs=%.2f",picture.burstStageTimings?.simdAlignment == true ? 1 : 0,ms[0],ms[1],ms[2],ms[3],ms[4],ms[5],ms[6]))
+            previewWindowStart = now; previewUpdates = 0; previewEnhancedUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0; previewStageSeconds = Array(repeating:0,count:7)
+        }
+    }
+
     func append(_ text: String) {
         if text.hasPrefix("SETTINGS_AUDIT complete") || text.hasPrefix("SETTINGS_AUDIT aborted") {
             settingsAuditRunning = false; UIApplication.shared.isIdleTimerDisabled = false
@@ -180,12 +236,12 @@ import P2CameraKit
             defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: Data(line.utf8))
         }
     }
-    func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); displayRevision += 1 }
+    func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); pipeline.setBurstPaused(frozen); displayRevision += 1 }
     func toggleScale() {
         lockedScale = lockedScale == nil ? picture?.scale : nil; updateDisplay(recalculateScale: lockedScale == nil)
     }
     private func updateDisplay(recalculateScale: Bool = false) {
-        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling)
+        pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
         displayRevision += 1
         if frozen || demo || !live, let frame = picture?.frame {
             let revision = displayRevision, palette = palette, capturedAt = picture?.capturedAt ?? Date()
@@ -193,8 +249,11 @@ import P2CameraKit
             let target = ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: minimumColorSpan)
             let scale = lockedScale ?? (recalculateScale ? target : picture?.scale ?? target)
             let extrema = picture.map { (cold: $0.cold, hot: $0.hot) }
+            let retained = picture?.burstRequested == true ? picture?.reconstructedTemperatures : nil
+            let retainedStatus = retained == nil ? nil : picture?.upscalingStatus
             pipeline.renderStill(frame, palette: palette, scale: scale, capturedAt: capturedAt, extrema: extrema,
-                                 temporalUpscaling: temporalUpscaling) { [weak self] result in
+                                 temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution,
+                                 reconstructedTemperatures: retained, burstStatus: retainedStatus) { [weak self] result in
                 Task { @MainActor in
                     guard let self, revision == self.displayRevision else { return }
                     self.picture = result
@@ -224,6 +283,7 @@ import P2CameraKit
             do {
                 try await operation(capture.camera)
                 guard revision == connectionRevision else { return }
+                pipeline.resetTracking()
                 notice = title; append("UI command success: \(title)")
             } catch {
                 guard revision == connectionRevision else { return }
@@ -287,8 +347,9 @@ import P2CameraKit
     func saveSnapshot() {
         guard let picture, !savingCapture else { return }
         do {
+            let superSampled = try picture.reconstructedTemperatures.map { try ThermalSuperSampledPlane(celsius: $0) }
             let presentation = CapturePresentation(palette: picture.palette, scale: picture.scale, orientation: displayOrientation,
-                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored)
+                point: point, fahrenheit: fahrenheit, showExtrema: showExtrema, hot: picture.hot, cold: picture.cold, mirrored: mirrored, usesSuperSampling: superSampled != nil)
             let preview = try CaptureImageExporter.png(picture: picture, presentation: presentation, demo: demo, annotated: false, width: 256)
             var metadata = pictureCameraMetadata
             metadata["Preview enhancement when saved"] = picture.upscalingStatus
@@ -296,7 +357,7 @@ import P2CameraKit
             metadata["Connected when saved"] = String(live)
             metadata["Scale locked when saved"] = String(lockedScale != nil)
             let capture = ThermalCapture(frame: picture.frame, capturedAt: picture.capturedAt, metadata: metadata,
-                demo: demo, presentation: presentation, previewPNG: preview)
+                demo: demo, presentation: presentation, previewPNG: preview, superSampled: superSampled)
             savingCapture = true
             Task {
                 defer { savingCapture = false }
@@ -318,7 +379,25 @@ import P2CameraKit
             let value = UInt16((273.15 + celsius) * 64), offset = 98304 + (y*256+x)*2
             data[offset] = UInt8(value & 255); data[offset+1] = UInt8(value >> 8)
         } }
-        if let frame = try? ThermalFrame(yuyv: data) { pipeline.submit(frame) }
+        if ProcessInfo.processInfo.arguments.contains("--demo-burst"),
+           let base = try? ThermalFrame(yuyv:data) {
+            let offsets: [(Double,Double)] = [(-0.65,0.2),(0.12,-0.45),(0.55,0.4),(-0.3,-0.35),(0.8,-0.1),(0.25,0.65),(-0.55,0.55),(0,0)]
+            let now = Date()
+            for (index, offset) in offsets.enumerated() {
+                var shifted = data
+                for y in 0..<192 { for x in 0..<256 {
+                    let sx = min(255,max(0,Double(x)+offset.0)), sy = min(191,max(0,Double(y)+offset.1))
+                    let ix = Int(sx), iy = Int(sy), fx = sx-Double(ix), fy = sy-Double(iy)
+                    let jx = min(255,ix+1), jy = min(191,iy+1)
+                    let value = (base.celsius[iy*256+ix]*(1-fx)+base.celsius[iy*256+jx]*fx)*(1-fy)
+                        + (base.celsius[jy*256+ix]*(1-fx)+base.celsius[jy*256+jx]*fx)*fy
+                    let raw = UInt16(((value+273.15)*64).rounded()), i = 98304+(y*256+x)*2
+                    shifted[i] = UInt8(raw & 255); shifted[i+1] = UInt8(raw >> 8)
+                } }
+                if let frame = try? ThermalFrame(yuyv:shifted, receivedAt:now.addingTimeInterval(Double(index-7)*0.04),
+                                                transportMetadata:["sequence":String(index)]) { pipeline.submit(frame) }
+            }
+        } else if let frame = try? ThermalFrame(yuyv: data) { pipeline.submit(frame) }
         status = "Demo · simulated data"; frameRate = "DEMO · 256 × 192"; live = true
     }
 }

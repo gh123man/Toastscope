@@ -39,6 +39,66 @@ final class ThermalCaptureTests: XCTestCase {
         let old = try ThermalCapture.decode(PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0))
         XCTAssertFalse(old.presentation.mirrored); XCTAssertFalse(old.original.mirrored)
     }
+    private func superSampledFixture() throws -> ThermalCapture {
+        let raw = try fixture()
+        let values = (0..<512*384).map { Float($0 % 8192) / 64 - 20 }
+        var state = raw.presentation; state.usesSuperSampling = true
+        return ThermalCapture(frame: try raw.frame(), capturedAt: raw.capturedAt, metadata: raw.metadata,
+            demo: true, presentation: state, previewPNG: Data(), superSampled: try ThermalSuperSampledPlane(celsius: values))
+    }
+    func testSuperSampledArchivePreservesBothPlanesThroughEditingAndImport() async throws {
+        let capture = try superSampledFixture(), encoded = try capture.encoded()
+        XCTAssertLessThan(encoded.count, 1_000_000)
+        let restored = try ThermalCapture.decode(encoded)
+        XCTAssertEqual(restored.version, 2)
+        XCTAssertTrue(restored.presentation.usesSuperSampling)
+        XCTAssertEqual(restored.rawYUYV, capture.rawYUYV)
+        XCTAssertEqual(try restored.frame().celsius, try capture.frame().celsius)
+        XCTAssertEqual(try restored.superSampled?.values().map(\.bitPattern), try capture.superSampled?.values().map(\.bitPattern))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = CaptureRepository(directory: directory)
+        try await repository.save(capture)
+        var state = capture.presentation; state.usesSuperSampling = false; state.palette = ThermalPalette.arctic.rawValue
+        try await repository.update(capture.id, presentation: state, previewPNG: Data())
+        let reopened = try await CaptureRepository(directory: directory).load(capture.id)
+        XCTAssertFalse(reopened.presentation.usesSuperSampling)
+        XCTAssertTrue(reopened.original.usesSuperSampling)
+        let id = try await repository.importCapture(reopened.encoded())
+        let imported = try await repository.load(id)
+        XCTAssertNotEqual(id, capture.id)
+        XCTAssertEqual(imported.presentation, state)
+        XCTAssertEqual(imported.rawYUYV, capture.rawYUYV)
+        XCTAssertEqual(imported.superSampled?.celsiusFloat32LE, capture.superSampled?.celsiusFloat32LE)
+    }
+    func testLegacyCapturesRemainRawAndCannotSelectMissingSuperSampling() throws {
+        let old = try ThermalCapture.decode(fixture().encoded())
+        XCTAssertEqual(old.version, 1); XCTAssertNil(old.superSampled)
+        XCTAssertFalse(old.presentation.usesSuperSampling); XCTAssertFalse(old.original.usesSuperSampling)
+        var invalid = old; invalid.presentation.usesSuperSampling = true
+        XCTAssertThrowsError(try invalid.encoded())
+    }
+    func testSuperSampledPayloadRejectsMalformedAndNonfiniteData() throws {
+        XCTAssertThrowsError(try ThermalSuperSampledPlane(celsius: [0]))
+        var values = [Float](repeating: 20, count: 512*384); values[100] = .nan
+        XCTAssertThrowsError(try ThermalSuperSampledPlane(celsius: values))
+        let archive = try XCTUnwrap(PropertyListSerialization.propertyList(from: superSampledFixture().encoded(), format: nil) as? [String: Any])
+        let plane = try XCTUnwrap(archive["superSampled"] as? [String: Any])
+        var cases: [[String: Any]] = []
+        var bad = archive; bad["version"] = 1; cases.append(bad)
+        bad = archive; bad.removeValue(forKey: "superSampled"); cases.append(bad)
+        for (key, value) in [("width", 256 as Any), ("height", 192 as Any), ("celsiusFloat32LE", Data(count: 4) as Any)] {
+            var invalid = plane; invalid[key] = value
+            bad = archive; bad["superSampled"] = invalid; cases.append(bad)
+        }
+        var invalid = plane, payload = try XCTUnwrap(plane["celsiusFloat32LE"] as? Data)
+        // Positive infinity encoded as Float32 little-endian.
+        payload.replaceSubrange(0..<4, with: [0, 0, 128, 127])
+        invalid["celsiusFloat32LE"] = payload; bad = archive; bad["superSampled"] = invalid; cases.append(bad)
+        for invalidArchive in cases {
+            XCTAssertThrowsError(try ThermalCapture.decode(PropertyListSerialization.data(fromPropertyList: invalidArchive, format: .binary, options: 0)))
+        }
+    }
     func testPaddedInputIsPackedWithoutLosingCameraData() throws {
         let original = try fixture()
         var padded = Data(repeating: 0xee, count: 528*384)

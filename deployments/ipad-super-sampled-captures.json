@@ -1,0 +1,33 @@
+{
+  "environment": "personal-ipad-burst-super-resolution",
+  "build": 35,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T16:53:35.265234+00:00",
+  "status": "installed-and-launched",
+  "source_tracking": "Source and signed deployment record pushed before installation",
+  "purpose": "Default to multi-frame super-resolution, preserve both original and reconstructed snapshot data, add Raw / Super-sampled gallery comparison and exports, and remove enhancement help paragraphs while retaining live timing",
+  "validation": [
+    "44 optimized Swift tests passed with Metal API and shader validation",
+    "Archive version 2 exact original/reconstructed round-trip, edit/import preservation, version 1 compatibility and malformed/nonfinite payload rejection passed",
+    "iPad simulator default/snapshot test passed: frozen capture, 512x384 and 256x192 switching, unchanged temperatures, palette edits, save/reopen, Photos exports and rich sharing",
+    "Saved and shared simulator archives inspected: 196608 original bytes and 786432 reconstructed bytes preserved exactly; two selected-view Photos PNGs have different image content",
+    "Existing raw gallery UI measurements, edits, clean/annotated Photos exports and sharing passed",
+    "MetalFX unsupported-device UI check passed in this simulator",
+    "All 11 synthetic CPU/GPU quality cases passed on build 34; reconstruction algorithm unchanged in build 35",
+    "Final UI regression passed after preference handling fix, including fresh default and an explicit saved off choice across relaunch",
+    "Signed iOS build 35 passed and codesign --verify --deep --strict passed",
+    "Installed and launched on the physical M4 iPad after the source/record push; build 35 report confirms Metal active and direct USB delivery near 25 fps with zero reported sequence gaps or queue drops in one short window"
+  ],
+  "pending_checks": [
+    "Physical snapshot comparison in this build",
+    "Controlled real-camera detail comparisons and sustained heat/power testing remain outstanding"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "329d51f4e6431431997dfb840d2783d752785a8c0f571dd907a438506d9a3304",
+    "ThermalProbe.debug.dylib": "d3f7c17c3002633292dba8c50ba3be282ed687d181e72b5b3a5863c98979de87",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "fa60119a2f369c28f782e9344c39661b7597b89d37d25ff10abe2d2ebb737d85"
+  },
+  "source_commit": "ba82ae0",
+  "deployment_commit": "ba82ae0",
+  "deployed_at": "2026-10-24T16:58:42.814456+00:00"
+}

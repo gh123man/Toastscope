@@ -1,9 +1,121 @@
 import XCTest
+import Metal
 
 final class CameraUITests: XCTestCase {
+    func testBurstSuperResolutionSettingsAndFrozenRecoloring() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-burst", "-burstSuperResolution", "YES", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let thermal = app.descendants(matching:.any).matching(identifier:"thermalImage").firstMatch
+        XCTAssertTrue(thermal.waitForExistence(timeout:20))
+        app.buttons["Camera controls and settings"].tap()
+        let toggle = app.switches["burstSuperResolution"]
+        XCTAssertTrue(toggle.waitForExistence(timeout:5))
+        let status = app.staticTexts["burstSuperResolutionStatus"]
+        let reconstructed = XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS ' ms'"),object:status)
+        XCTAssertEqual(XCTWaiter.wait(for:[reconstructed],timeout:30),.completed)
+        // Some simulator runtimes expose only 16 KiB of threadgroup memory; the
+        // exact full-frame registration needs 32 KiB and must use CPU fallback there.
+        if let device = MTLCreateSystemDefaultDevice(), device.maxThreadgroupMemoryLength >= 32768 {
+            XCTAssertTrue(status.label.contains("GPU"),"A capable device must exercise Metal")
+        } else {
+            XCTAssertTrue(status.label.contains("CPU fallback"),"Unsupported devices must retain the reference preview")
+        }
+        XCTAssertEqual(toggle.value as? String,"1")
+        XCTAssertFalse(app.switches["temporalUpscaling"].isEnabled)
+        let reconstructedStatus = status.label
+        app.buttons["Close camera controls"].tap()
+        app.buttons["freeze"].tap()
+        let measured = thermal.label
+        app.buttons["Arctic"].tap()
+        XCTAssertEqual(thermal.label,measured)
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertEqual(status.label,reconstructedStatus,"Frozen palette edits must retain the reconstructed plane")
+        save("burst-super-resolution-frozen")
+        toggle.tap()
+        XCTAssertEqual(thermal.label,measured)
+        toggle.tap()
+        app.terminate()
+        app.launchArguments = ["--demo", "--demo-burst"]
+        app.launch()
+        XCTAssertTrue(thermal.waitForExistence(timeout:20))
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout:5))
+        XCTAssertEqual(toggle.value as? String,"1","The switch must persist across launches")
+        toggle.tap()
+    }
+
+    func testDefaultSuperSamplingAndSnapshotComparison() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-burst", "--demo-reset-enhancements", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertEqual(app.switches["burstSuperResolution"].value as? String, "1")
+        XCTAssertEqual(app.switches["temporalUpscaling"].value as? String, "0")
+        let status = app.staticTexts["burstSuperResolutionStatus"]
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS ' ms'"), object: status)], timeout: 30), .completed)
+        save("enhancements-live-status")
+        app.buttons["Close camera controls"].tap()
+        app.buttons["freeze"].tap()
+        app.buttons["saveCapture"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
+        app.buttons["openGallery"].tap()
+        let first = app.buttons.matching(identifier: "galleryCapture").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10)); first.tap()
+        let sampling = app.switches["captureSampling"]
+        XCTAssertTrue(sampling.waitForExistence(timeout: 10))
+        let resolution = app.staticTexts["captureResolution"]
+        func expectResolution(_ text: String) {
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: resolution)], timeout: 10), .completed)
+        }
+        expectResolution("512 × 384")
+        let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
+        let measurement = image.label
+        XCTAssertGreaterThanOrEqual(sampling.frame.minX, image.frame.maxX, "Super-sampling belongs in the sidebar")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("256 × 192")
+        XCTAssertEqual(image.label, measurement)
+        save("snapshot-raw")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("512 × 384")
+        app.buttons["capturePalette"].tap(); app.collectionViews.buttons["Spectrum"].tap()
+        XCTAssertEqual(image.label, measurement)
+        expectResolution("512 × 384")
+        save("snapshot-super-sampled")
+        app.buttons["exportCapture"].tap(); app.buttons["Clean image to Photos"].tap()
+        allowPhotosIfNeeded()
+        XCTAssertTrue(app.staticTexts["Clean image saved to Photos"].waitForExistence(timeout: 10))
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("256 × 192")
+        app.buttons["exportCapture"].tap(); app.buttons["Clean image to Photos"].tap()
+        XCTAssertTrue(app.staticTexts["Clean image saved to Photos"].waitForExistence(timeout: 10))
+        app.buttons["Save edits"].tap()
+        XCTAssertTrue(app.staticTexts["Edits saved"].waitForExistence(timeout: 10))
+        app.terminate(); app.launchArguments = ["--demo"]; app.launch()
+        XCTAssertTrue(app.buttons["openGallery"].waitForExistence(timeout: 10)); app.buttons["openGallery"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 10)); first.tap()
+        XCTAssertTrue(sampling.waitForExistence(timeout: 10)); expectResolution("256 × 192")
+        XCTAssertEqual(sampling.value as? String, "0")
+        XCTAssertEqual(image.label, measurement)
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("512 × 384")
+        app.buttons["exportCapture"].tap(); app.buttons["Share thermal capture"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "ShareSheet.RemoteContainerView").firstMatch.waitForExistence(timeout: 10))
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        let burstSwitch = app.switches["burstSuperResolution"]
+        XCTAssertTrue(burstSwitch.waitForExistence(timeout: 5))
+        burstSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(burstSwitch.value as? String, "0")
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
+        app.buttons["Camera controls and settings"].tap()
+        XCTAssertEqual(app.switches["burstSuperResolution"].value as? String, "0", "Saved off must override the new default")
+    }
+
     func testTemporalUpscalingTogglePreservesMeasurements() {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "-temporalUpscaling", "NO", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-temporalUpscaling", "NO", "-fahrenheit", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         let thermal = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
@@ -25,6 +137,11 @@ final class CameraUITests: XCTestCase {
             return
         }
         XCTAssertEqual(toggle.value as? String, "0")
+        // Persist an explicit off choice, independent of this launch's argument domain.
+        let burst = app.switches["burstSuperResolution"]
+        burst.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        burst.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(burst.value as? String, "0")
         toggle.tap()
         let status = app.staticTexts["temporalUpscalingStatus"]
         let enhanced = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '512 × 384'"), object: status)
@@ -45,6 +162,8 @@ final class CameraUITests: XCTestCase {
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
                 .press(forDuration: 0.2, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         }
+        XCTAssertEqual(burst.value as? String, "0", "An explicit off choice must override the new default")
+        XCTAssertTrue(toggle.isEnabled)
         XCTAssertEqual(toggle.value as? String, "1", "The preference must survive relaunch")
         toggle.tap() // Leave an explicit off preference for other UI tests.
     }

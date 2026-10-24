@@ -1,0 +1,31 @@
+{
+  "environment": "personal-ipad-burst-super-resolution",
+  "build": 32,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T16:15:02.843838+00:00",
+  "status": "installed-and-launched",
+  "source_tracking": "Source and signed-build record committed and pushed before device installation",
+  "purpose": "GPU acceleration for the existing experimental multi-frame super-resolution switch: exact trimmed registration, 60 data-consistency iterations, shared motion rejection and automatic CPU fallback",
+  "validation": [
+    "37 Swift tests passed with Metal API and shader validation enabled, including deterministic buffer reuse, dimensions/frame counts, invalid input and injected GPU failure fallback",
+    "All 11 full-size synthetic cases and packed-frame replay/input checks passed with Metal API and shader validation; identical alignments, support and baselines; maximum output difference below 0.000006 C",
+    "Warmed Mac fine-line timing: median CPU 256.1 ms versus Metal 57.2 ms (4.48x), three paired runs; excludes initialization and color rendering, not an iPad result",
+    "Simulator UI check passed: GPU backend, persistent switch, MetalFX exclusion and frozen recoloring",
+    "Signed iOS build 32 passed and codesign verified; driver remains build 12",
+    "Build 32 installed and launched on the physical M4 iPad; camera reconnect settled into direct raw capture",
+    "Two five-second live Metal preview windows: 14.22 and 13.31 accepted UI updates/s, 37.0 and 42.7 ms average processing, 99.9 and 101.9 ms average app-receipt-to-publication age",
+    "Concurrent direct raw capture approximately 25 fps; zero sequence gaps, queue drops, packet errors and transfer errors in the sampled windows"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "3f1926aba8bcf1dd491c9eaf88deef73b16341bb7a974faca9e48e77f0612d54",
+    "ThermalProbe.debug.dylib": "5071e62b2bbc444423ad35c4df90032666d5f57e353b4f421b6641d3b57c5b74",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "109fb8b4840711b9dbde50ea34ffbe3fec4e793fff144a28a841185e331b9f1f"
+  },
+  "pending_checks": [
+    "Sustained iPad heat/power and preview performance beyond these short windows",
+    "Controlled real-camera GPU detail and motion comparisons; user feedback so far applies to CPU build 31"
+  ],
+  "source_commit": "aa72dd4",
+  "deployment_commit": "aa72dd4",
+  "deployed_at": "2026-10-24T16:17:20.953642+00:00"
+}

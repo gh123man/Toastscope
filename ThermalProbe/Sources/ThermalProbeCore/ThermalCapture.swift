@@ -24,19 +24,25 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
     public var fahrenheit, showExtrema: Bool
     public var region: ThermalRegion?
     public var hotIndex, coldIndex: Int?
-    // Optional storage keeps captures from earlier builds readable as unmirrored.
+    // Optional storage keeps older captures readable as unmirrored and raw.
     private var mirrorHorizontally: Bool?
+    private var superSampled: Bool?
+    public var usesSuperSampling: Bool {
+        get { superSampled ?? false }
+        set { superSampled = newValue ? true : nil }
+    }
     public var mirrored: Bool {
         get { mirrorHorizontally ?? false }
         set { mirrorHorizontally = newValue ? true : nil }
     }
     public init(palette: ThermalPalette, scale: ThermalScale, orientation: ThermalOrientation,
-                point: ThermalPixel, fahrenheit: Bool, showExtrema: Bool, hot: ThermalPixel? = nil, cold: ThermalPixel? = nil, mirrored: Bool = false) {
+                point: ThermalPixel, fahrenheit: Bool, showExtrema: Bool, hot: ThermalPixel? = nil, cold: ThermalPixel? = nil, mirrored: Bool = false, usesSuperSampling: Bool = false) {
         self.palette = palette.rawValue; lower = scale.lower; upper = scale.upper
         rotation = orientation.rawValue; spotIndex = point.index
         self.fahrenheit = fahrenheit; self.showExtrema = showExtrema
         hotIndex = hot?.index; coldIndex = cold?.index
         mirrorHorizontally = mirrored ? true : nil
+        superSampled = usesSuperSampling ? true : nil
     }
     public var valid: Bool {
         ThermalPalette(rawValue: palette) != nil && (0...3).contains(rotation) && (0..<49152).contains(spotIndex)
@@ -61,14 +67,15 @@ public struct ThermalCapture: Codable, Identifiable, Sendable {
     public let capturedAt, savedAt: Date
     public var modifiedAt: Date
     public let rawYUYV: Data
+    public let superSampled: ThermalSuperSampledPlane?
     public let metadata: [String: String]
     public let demo: Bool
     public let original: CapturePresentation
     public var presentation: CapturePresentation
     public var previewPNG: Data
     public init(frame: ThermalFrame, capturedAt: Date, metadata: [String: String], demo: Bool,
-                presentation: CapturePresentation, previewPNG: Data) {
-        version = 1; id = UUID(); self.capturedAt = capturedAt; savedAt = Date(); modifiedAt = savedAt
+                presentation: CapturePresentation, previewPNG: Data, superSampled: ThermalSuperSampledPlane? = nil) {
+        version = superSampled == nil ? 1 : 2; self.superSampled = superSampled; id = UUID(); self.capturedAt = capturedAt; savedAt = Date(); modifiedAt = savedAt
         rawYUYV = frame.rawYUYV
         self.metadata = metadata.merging(frame.transportMetadata) { _, frameValue in frameValue }
         self.demo = demo; original = presentation; self.presentation = presentation; self.previewPNG = previewPNG
@@ -77,7 +84,10 @@ public struct ThermalCapture: Codable, Identifiable, Sendable {
         try ThermalFrame(yuyv: rawYUYV, receivedAt: capturedAt, transportMetadata: metadata)
     }
     public func validate() throws {
-        guard version == 1 else { throw CaptureFileError.unsupportedVersion }
+        guard version == 1 || version == 2 else { throw CaptureFileError.unsupportedVersion }
+        guard (version == 1) == (superSampled == nil),
+              superSampled != nil || (!original.usesSuperSampling && !presentation.usesSuperSampling) else { throw CaptureFileError.invalidCapture }
+        if let superSampled { _ = try superSampled.values() }
         guard rawYUYV.count == 196608, original.valid, presentation.valid,
               capturedAt.timeIntervalSince1970.isFinite, savedAt.timeIntervalSince1970.isFinite,
               modifiedAt.timeIntervalSince1970.isFinite, previewPNG.count <= 1_000_000,

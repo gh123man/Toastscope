@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 30
+    CURRENT_PROJECT_VERSION: 35
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -16,6 +16,15 @@ targets:
     settings:
       base:
         DEFINES_MODULE: YES
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
+  ThermalBurst:
+    type: library.static
+    platform: iOS
+    sources: [Sources/ThermalBurst]
+    settings:
+      base:
+        DEFINES_MODULE: YES
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
   P2DriverTransport:
     type: library.static
     platform: iOS
@@ -42,6 +51,7 @@ targets:
     platform: iOS
     sources: [App/Sources, App/Settings.bundle, App/Assets.xcassets]
     dependencies:
+      - target: ThermalBurst
       - target: ThermalProbeCore
       - target: P2CameraKit
       - target: P2DriverTransport
