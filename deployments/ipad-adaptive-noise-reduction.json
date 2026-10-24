@@ -1,0 +1,26 @@
+{
+  "environment": "personal-ipad-adaptive-noise-reduction",
+  "build": 42,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T19:31:24.447349+00:00",
+  "status": "prepared-for-installation",
+  "source_tracking": "Source and this signed artifact record must be committed and pushed before installation",
+  "preserved_deployed_source": "6b81404",
+  "purpose": "Add adaptive thermal-plane noise reduction to super-resolution and its fallback, preserving deployed gallery, settings and histogram features.",
+  "validation": [
+    "51 optimized Swift tests passed after merging deployed build 41",
+    "Signed iOS build 42 succeeded; deep strict codesign verification passed",
+    "Three recorded camera windows replayed with identical before/after color limits; they used existing single-frame fallback",
+    "Synthetic flat-field RMSE reduced by 61\u201369%; tested edges, thin lines and hot spots retain over 90% contrast",
+    "Original measurements remain separate; filtered display plane survives freeze, recoloring and saved captures"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "Live noise-reduction quality and sustained preview performance"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "9a894034d5b9a9bdce3dfdfaf45ba0fe8c52109023603a018e9396d9fdfcf562",
+    "ThermalProbe.debug.dylib": "e391df433b49fb4755a575f1007160568d25d0279dec8f0211d352ba341be77a",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "6fd2fa1cfa0352779c1f4f22db8fccca768c43d3a226b3567d5010f5b37dd7f3"
+  }
+}
