@@ -13,8 +13,13 @@ struct ThermalPicture: @unchecked Sendable {
     var upscalingStatus = "Native · 256 × 192"
     var upscalingRequested = false
     var burstRequested = false
+    var burstReconstructed = false
     var burstProcessingSeconds: Double?
     var burstBackend: String?
+    var burstFailureReason: String?
+    var displayProcessingSeconds = 0.0
+    var extremaProcessingSeconds = 0.0
+    var burstStageTimings: BurstStageTimings?
     var reconstructedTemperatures: [Float]?
     var processingRevision = 0
 }
@@ -22,37 +27,36 @@ struct ThermalPicture: @unchecked Sendable {
 enum ThermalRenderer {
     static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, burstRequested: Bool = false, reconstructedTemperatures: [Float]? = nil, burstStatus: String? = nil) -> ThermalPicture? {
         let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
-        let lut = palette.lookup
-        var bytes = [UInt8](repeating: 255, count: 256 * 192 * 4)
-        var cold = 0, hot = 0
-        for (i, value) in frame.celsius.enumerated() {
-            let color = lut[scale.index(for: value)]
-            bytes[i*4] = UInt8((color >> 16) & 255)
-            bytes[i*4+1] = UInt8((color >> 8) & 255)
-            bytes[i*4+2] = UInt8(color & 255)
-            if value < frame.celsius[cold] { cold = i }
-            if value > frame.celsius[hot] { hot = i }
+        func image(_ data: Data, width: Int, height: Int, interpolate: Bool) -> CGImage? {
+            guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+            return CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:width*4,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.last.rawValue),
+                provider:provider,decode:nil,shouldInterpolate:interpolate,intent:.defaultIntent)
         }
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
-              let cg = CGImage(width: 256, height: 192, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1024,
-                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
         let reconstructedImage = reconstructedTemperatures.flatMap { temperatures -> CGImage? in
             guard temperatures.count == 512*384 else { return nil }
-            var pixels = [UInt8](repeating:255,count:temperatures.count*4)
-            for (i,value) in temperatures.enumerated() {
-                let color = lut[scale.index(for:Double(value))]
-                pixels[i*4] = UInt8((color >> 16) & 255)
-                pixels[i*4+1] = UInt8((color >> 8) & 255)
-                pixels[i*4+2] = UInt8(color & 255)
-            }
-            guard let provider = CGDataProvider(data:Data(pixels) as CFData) else { return nil }
-            return CGImage(width:512,height:384,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:2048,
-                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.last.rawValue),
-                provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent)
+            return image(ThermalColorizer.rgba(temperatures,palette:palette,scale:scale),width:512,height:384,interpolate:true)
         }
-        let enhanced = upscaler?.upscale(rgba: bytes, timestamp: capturedAt ?? frame.receivedAt, palette: palette.rawValue, range: scale.lower...scale.upper)
-        var picture = ThermalPicture(image: UIImage(cgImage: reconstructedImage ?? enhanced ?? cg), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
+        // Successful reconstruction already supplies the displayed pixels. Do not also
+        // colorize, allocate and construct a native image that will immediately be discarded.
+        var nativeImage: CGImage?, enhanced: CGImage?
+        if reconstructedImage == nil {
+            let bytes = ThermalColorizer.rgba(frame.celsius,palette:palette,scale:scale)
+            nativeImage = image(bytes,width:256,height:192,interpolate:false)
+            if let upscaler {
+                enhanced = upscaler.upscale(rgba:Array(bytes),timestamp:capturedAt ?? frame.receivedAt,
+                    palette:palette.rawValue,range:scale.lower...scale.upper)
+            }
+        }
+        guard let displayed = reconstructedImage ?? enhanced ?? nativeImage else { return nil }
+        var cold = 0, hot = 0
+        if extrema == nil {
+            for (i,value) in frame.celsius.enumerated() {
+                if value < frame.celsius[cold] { cold = i }
+                if value > frame.celsius[hot] { hot = i }
+            }
+        }
+        var picture = ThermalPicture(image: UIImage(cgImage: displayed), capturedAt: capturedAt ?? frame.receivedAt, palette: palette, frame: frame, scale: scale,
             cold: extrema?.cold ?? ThermalPixel(normalizedX: Double(cold % 256)/256, normalizedY: Double(cold / 256)/192),
             hot: extrema?.hot ?? ThermalPixel(normalizedX: Double(hot % 256)/256, normalizedY: Double(hot / 256)/192))
         picture.upscalingRequested = upscalingRequested
@@ -160,23 +164,35 @@ final class DisplayPipeline: @unchecked Sendable {
         var result = autoreleasepool { () -> ThermalPicture? in
             var temperatures: [Float]?, status: String?
             var processingSeconds: Double?, backend: String?
+            var stages: BurstStageTimings?
+            var failureReason: String?
+            var hasDetail = false
             if burstEnabled {
                 status = "Multi-frame SR · collecting \(burst.count)/8 frames"
                 if burst.count == 8 && !paused {
                     do {
                         let reconstructed = try burstReconstructor.reconstruct(burst)
                         temperatures = reconstructed.values
-                        processingSeconds = reconstructed.elapsed; backend = reconstructed.backend
+                        processingSeconds = reconstructed.elapsed; backend = reconstructed.backend; stages = reconstructed.timings; failureReason = reconstructed.fallbackReason
                         let supported = reconstructed.support.contains { $0 > 0.5 }
+                        hasDetail = supported
                         let backend = reconstructed.backend == "Metal" ? "GPU" : reconstructed.backend
                         status = String(format:"Multi-frame SR · %@ · %@ · %.0f ms", supported ? "512 × 384" : "single-frame fallback", backend, reconstructed.elapsed*1000)
                     } catch { status = "Multi-frame SR · native fallback" }
                 }
             }
-            var rendered = ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: tracker.update(frame.celsius),
+            let extremaStart = ProcessInfo.processInfo.systemUptime
+            let extrema = tracker.update(frame.celsius)
+            let renderStart = ProcessInfo.processInfo.systemUptime
+            var rendered = ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: extrema,
                 upscaler: scaler(enabled: enabled), upscalingRequested: enabled,
                 burstRequested: burstEnabled, reconstructedTemperatures: temperatures, burstStatus: status)
             rendered?.burstProcessingSeconds = processingSeconds; rendered?.burstBackend = backend
+            rendered?.extremaProcessingSeconds = renderStart-extremaStart
+            rendered?.displayProcessingSeconds = ProcessInfo.processInfo.systemUptime-renderStart
+            rendered?.burstStageTimings = stages
+            rendered?.burstFailureReason = failureReason
+            rendered?.burstReconstructed = hasDetail
             return rendered
         }
         result?.processingRevision = revision

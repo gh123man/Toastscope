@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 32
+    CURRENT_PROJECT_VERSION: 33
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -16,6 +16,7 @@ targets:
     settings:
       base:
         DEFINES_MODULE: YES
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
   ThermalBurst:
     type: library.static
     platform: iOS

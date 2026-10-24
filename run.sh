@@ -33,7 +33,7 @@ case "${1:---help}" in
   --burst-prototype) shift; exec bash ThermalProbe/scripts/burst_prototype.sh "$@" ;;
   --test-metalfx) exec bash ThermalProbe/scripts/test_metalfx.sh ;;
   --test-usb) exec bash ThermalProbe/scripts/test_usb_transport.sh ;;
-  --test) exec swift test --package-path ThermalProbe --scratch-path ThermalProbe/.dist/swift-build ;;
+  --test) shift; exec swift test --package-path ThermalProbe --scratch-path ThermalProbe/.dist/swift-build "$@" ;;
   *)
     echo 'Usage: ./run.sh --capture | --capture-burst NEW_DIRECTORY | --bridge [--lan] [--port 8765] | --build-ios | --test | --test-usb | --test-metalfx | --test-burst NEW_OUTPUT_DIRECTORY | --burst-prototype [options] | --test-ui [xcodebuild options]'
     echo 'iOS build is unsigned and does not install anything. See README.md for device testing.'

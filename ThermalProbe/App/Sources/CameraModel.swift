@@ -74,9 +74,12 @@ import P2CameraKit
     private var previewWindowStart = 0.0
     private var previewLastUpdate = 0.0
     private var previewWindowKey = ""
+    private var reportedBurstFailure: String?
     private var previewUpdates = 0
+    private var previewEnhancedUpdates = 0
     private var previewProcessingSeconds = 0.0
     private var previewAgeSeconds = 0.0
+    private var previewStageSeconds = [Double](repeating:0,count:7)
     private var displayRevision = 0
     private var connectionRevision = 0
     private var lastAttempt = Date.distantPast
@@ -185,22 +188,36 @@ import P2CameraKit
         guard let seconds = picture.burstProcessingSeconds, let backend = picture.burstBackend else {
             previewWindowKey = ""; return
         }
+        if let reason = picture.burstFailureReason, reason != reportedBurstFailure {
+            reportedBurstFailure = reason; append("BURST_GPU_FALLBACK \(reason)")
+        }
         let now = ProcessInfo.processInfo.systemUptime
         let key = "\(backend)-\(picture.processingRevision)"
         if key != previewWindowKey || now-previewLastUpdate > 1 {
             previewWindowKey = key; previewWindowStart = now
-            previewUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0
+            previewUpdates = 0; previewEnhancedUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0; previewStageSeconds = Array(repeating:0,count:7)
         } else {
             previewUpdates += 1; previewProcessingSeconds += seconds
+            if picture.burstReconstructed { previewEnhancedUpdates += 1 }
             previewAgeSeconds += max(0,Date().timeIntervalSince(picture.frame.receivedAt))
+            let stages = picture.burstStageTimings
+            var durations: [Double] = [picture.displayProcessingSeconds,picture.extremaProcessingSeconds]
+            durations.append(stages?.alignment ?? 0)
+            durations.append(stages?.masks ?? 0)
+            durations.append(stages?.coverage ?? 0)
+            durations.append(stages?.solve ?? 0)
+            durations.append(stages?.blend ?? 0)
+            for i in durations.indices { previewStageSeconds[i] += durations[i] }
         }
         previewLastUpdate = now
         let elapsed = now-previewWindowStart
         if elapsed >= 5, previewUpdates > 0 {
-            append(String(format:"BURST_PREVIEW backend=%@ seconds=%.3f updates=%d fps=%.2f processingMs=%.1f receiptToPublicationMs=%.1f",
-                backend,elapsed,previewUpdates,Double(previewUpdates)/elapsed,
+            append(String(format:"BURST_PREVIEW backend=%@ seconds=%.3f updates=%d enhanced=%d fps=%.2f processingMs=%.1f receiptToPublicationMs=%.1f",
+                backend,elapsed,previewUpdates,previewEnhancedUpdates,Double(previewUpdates)/elapsed,
                 previewProcessingSeconds/Double(previewUpdates)*1000,previewAgeSeconds/Double(previewUpdates)*1000))
-            previewWindowStart = now; previewUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0
+            let ms = previewStageSeconds.map { $0/Double(previewUpdates)*1000 }
+            append(String(format:"BURST_STAGES sortSIMD=%d renderMs=%.2f extremaMs=%.2f alignmentMs=%.2f masksMs=%.2f coverageMs=%.2f solveMs=%.2f blendMs=%.2f",picture.burstStageTimings?.simdAlignment == true ? 1 : 0,ms[0],ms[1],ms[2],ms[3],ms[4],ms[5],ms[6]))
+            previewWindowStart = now; previewUpdates = 0; previewEnhancedUpdates = 0; previewProcessingSeconds = 0; previewAgeSeconds = 0; previewStageSeconds = Array(repeating:0,count:7)
         }
     }
 

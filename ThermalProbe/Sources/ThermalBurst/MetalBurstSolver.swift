@@ -5,7 +5,10 @@ import Metal
 /// the bounded shared buffers are reused for subsequent bursts. Calls are also serialized here
 /// so a caller cannot overwrite a buffer while a command buffer is using it.
 public final class MetalBurstReconstructor {
-    public static var isAvailable: Bool { MTLCreateSystemDefaultDevice() != nil }
+    public static var isAvailable: Bool {
+        guard let device = MTLCreateSystemDefaultDevice() else { return false }
+        return device.maxThreadgroupMemoryLength >= 8192*MemoryLayout<Float>.stride
+    }
     private let solver: MetalBurstSolver
     private let lock = NSLock()
     public init() throws { solver = try MetalBurstSolver() }
@@ -28,9 +31,10 @@ final class MetalBurstSolver {
     private let alignmentCost: MTLComputePipelineState
     private let alignmentChoose: MTLComputePipelineState
     private var buffers: [String: MTLBuffer] = [:]
+    let usesSIMDSort: Bool
 
     init() throws {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+        guard let device = MTLCreateSystemDefaultDevice(), device.maxThreadgroupMemoryLength >= 8192*MemoryLayout<Float>.stride, let queue = device.makeCommandQueue() else {
             throw MetalBurstError.unavailable
         }
         self.device = device; self.queue = queue
@@ -42,11 +46,25 @@ final class MetalBurstSolver {
         let library = try device.makeLibrary(source: Self.source, options: options)
         guard let predict = library.makeFunction(name: "burstResidual"),
               let update = library.makeFunction(name: "burstUpdate"),
-              let cost = library.makeFunction(name: "alignmentCost"),
               let choose = library.makeFunction(name: "alignmentChoose") else { throw MetalBurstError.unavailable }
         self.predict = try device.makeComputePipelineState(function: predict)
         self.update = try device.makeComputePipelineState(function: update)
-        alignmentCost = try device.makeComputePipelineState(function: cost)
+        func registrationPipeline(optimized: Bool) throws -> MTLComputePipelineState {
+            let constants = MTLFunctionConstantValues()
+            var enabled = optimized
+            constants.setConstantValue(&enabled,type:.bool,index:0)
+            let function = try library.makeFunction(name:"alignmentCost",constantValues:constants)
+            return try device.makeComputePipelineState(function:function)
+        }
+        var cost = try registrationPipeline(optimized:true)
+        // Some simulator/device compilers implement SIMD exchange using additional
+        // threadgroup scratch. Retain the original exact sort when that would exceed
+        // the budget for a full 256×192 registration job.
+        if cost.staticThreadgroupMemoryLength + 8192*MemoryLayout<Float>.stride > device.maxThreadgroupMemoryLength || cost.maxTotalThreadsPerThreadgroup < 256 {
+            cost = try registrationPipeline(optimized:false)
+            usesSIMDSort = false
+        } else { usesSIMDSort = true }
+        alignmentCost = cost
         alignmentChoose = try device.makeComputePipelineState(function: choose)
         guard alignmentCost.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength,
               alignmentCost.maxTotalThreadsPerThreadgroup >= 256,
@@ -78,7 +96,7 @@ final class MetalBurstSolver {
         while padded < samples { padded *= 2 }
         let scratchBytes = padded * MemoryLayout<Float>.stride
         guard scratchBytes + alignmentCost.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength else {
-            throw MetalBurstError.allocation
+            throw MetalBurstError.execution("Registration scratch requires \(scratchBytes + alignmentCost.staticThreadgroupMemoryLength) bytes; device allows \(device.maxThreadgroupMemoryLength)")
         }
         let planes = frames.map { $0.blurred().blurred() }
         let reference = planes.last!.values
@@ -194,6 +212,8 @@ final class MetalBurstSolver {
     #include <metal_stdlib>
     using namespace metal;
 
+    constant bool optimizedSort [[function_constant(0)]];
+
     inline float samplePlane(device const float *plane, float2 position, uint2 size) {
         float2 p = clamp(position,float2(0),float2(size-1));
         uint2 a = uint2(p), b = min(a+1,size-1);
@@ -209,6 +229,7 @@ final class MetalBurstSolver {
                               constant float &step [[buffer(5)]],
                               uint2 group [[threadgroup_position_in_grid]],
                               uint lane [[thread_index_in_threadgroup]],
+                              uint simdWidth [[threads_per_simdgroup]],
                               threadgroup float *errors [[threadgroup(0)]]) {
         uint columns = (dims.x-16+2)/3, rows = (dims.y-16+2)/3;
         uint samples = columns*rows, padded = 1;
@@ -229,10 +250,39 @@ final class MetalBurstSolver {
             errors[i] = value;
         }
         threadgroup_barrier(mem_flags::mem_threadgroup);
-        // Exact trimmed least squares: sort the same samples as the CPU, then sum
-        // the lowest 80% in the same order. This preserves its outlier rejection.
-        for (uint length=2; length<=padded; length*=2) {
+        // Exact bitonic sorting with the same final ordering. On 32-wide SIMD
+        // hardware, exchange the low five index bits in registers instead of making
+        // every comparator round-trip through threadgroup memory and a full barrier.
+        // Other SIMD widths retain the general shared-memory implementation.
+        if (optimizedSort && simdWidth == 32) {
+            for (uint i=lane; i<padded; i+=256) {
+                float value=errors[i];
+                for (uint length=2; length<=32; length*=2) {
+                    for (uint distance=length/2; distance>0; distance/=2) {
+                        float other=simd_shuffle_xor(value,distance);
+                        bool takeMinimum=((i&length)==0)==((i&distance)==0);
+                        value=takeMinimum ? min(value,other) : max(value,other);
+                    }
+                }
+                errors[i]=value;
+            }
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+        }
+        for (uint length=(optimizedSort && simdWidth==32) ? 64 : 2; length<=padded; length*=2) {
             for (uint distance=length/2; distance>0; distance/=2) {
+                if (optimizedSort && simdWidth==32 && distance<32) {
+                    for (uint i=lane; i<padded; i+=256) {
+                        float value=errors[i];
+                        for (uint local=distance; local>0; local/=2) {
+                            float other=simd_shuffle_xor(value,local);
+                            bool takeMinimum=((i&length)==0)==((i&local)==0);
+                            value=takeMinimum ? min(value,other) : max(value,other);
+                        }
+                        errors[i]=value;
+                    }
+                    threadgroup_barrier(mem_flags::mem_threadgroup);
+                    break;
+                }
                 for (uint i=lane; i<padded; i+=256) {
                     uint j=i^distance;
                     if (j>i) {

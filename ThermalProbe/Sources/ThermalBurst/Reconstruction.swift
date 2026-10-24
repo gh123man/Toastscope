@@ -40,6 +40,14 @@ public struct BurstAlignment: Codable, Sendable, Equatable {
     var acceptedFraction: Float = 0
     var reason = "reference"
 }
+public struct BurstStageTimings: Sendable {
+    public var simdAlignment = false
+    public var alignment: Double = 0
+    public var masks: Double = 0
+    public var coverage: Double = 0
+    public var solve: Double = 0
+    public var blend: Double = 0
+}
 public struct BurstResult: Sendable {
     public let values: [Float]
     public let baseline: [Float]
@@ -48,7 +56,9 @@ public struct BurstResult: Sendable {
     public let phaseCount: Int
     public let elapsed: Double
     public var backend = "CPU"
+    public var fallbackReason: String?
     public var solveSeconds: Double = 0
+    public var timings = BurstStageTimings()
 }
 public enum BurstError: Error { case invalidInput(String) }
 
@@ -128,7 +138,12 @@ public struct BurstReconstructor {
         let baseline = ref.doubled()
         let blurredRef = ref.blurred().blurred()
         let span = max(0.1, ref.values.max()! - ref.values.min()!)
+        let alignmentStart = ProcessInfo.processInfo.systemUptime
         let acceleratedAlignments = try accelerator?.align(frames)
+        var timings = BurstStageTimings()
+        timings.simdAlignment = accelerator?.usesSIMDSort ?? false
+        timings.alignment = ProcessInfo.processInfo.systemUptime-alignmentStart
+        let masksStart = ProcessInfo.processInfo.systemUptime
         var alignments: [BurstAlignment] = [], masks: [[Float]] = []
         var phases: [SIMD2<Float>] = [SIMD2(0,0)], phaseIDs: [Int] = []
         for (index, frame) in frames.enumerated() {
@@ -172,11 +187,13 @@ public struct BurstReconstructor {
         let px = phases.map { $0.x > 0.5 ? $0.x-1 : $0.x }, py = phases.map { $0.y > 0.5 ? $0.y-1 : $0.y }
         var area: Float = 0
         for i in phases.indices { for j in phases.indices { area = max(area,abs(px[i]*py[j]-px[j]*py[i])) } }
+        timings.masks = ProcessInfo.processInfo.systemUptime-masksStart
         guard phases.count >= 3, area > 0.04 else {
-            return BurstResult(values:baseline,baseline:baseline,support:baseline.map{_ in 0},alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started),backend: accelerator == nil ? "CPU" : "Metal")
+            return BurstResult(values:baseline,baseline:baseline,support:baseline.map{_ in 0},alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started),backend: accelerator == nil ? "CPU" : "Metal", timings:timings)
         }
         // Conservative prototype: any accepted frame that disagrees locally vetoes
         // reconstruction there. This prevents a few matching phases from hiding an occlusion.
+        let coverageStart = ProcessInfo.processInfo.systemUptime
         var consistent = [Float](repeating:1,count:w*h)
         for f in 0..<frames.count-1 where alignments[f].reason == "aligned" {
             let plane = BurstPlane(width:w,height:h,values:masks[f],time:0,sequence:0)
@@ -209,6 +226,7 @@ public struct BurstReconstructor {
                 } }
             } }
         }
+        timings.coverage = ProcessInfo.processInfo.systemUptime-coverageStart
         let solveStarted = ProcessInfo.processInfo.systemUptime
         var output: [Float]
         if let accelerator {
@@ -219,6 +237,8 @@ public struct BurstReconstructor {
                 normalization: normalization, width: ow, height: oh)
         }
         let solveSeconds = ProcessInfo.processInfo.systemUptime - solveStarted
+        let blendStart = ProcessInfo.processInfo.systemUptime
+        timings.solve = solveSeconds
         var support = [Float](repeating:0,count:output.count)
         for i in output.indices { support[i] = coverage[i].nonzeroBitCount >= 3 && consistentHigh[i] > 0.99 ? 1 : 0 }
         // Feather the eligibility mask inward; pixels with insufficient history remain exact fallback.
@@ -227,8 +247,9 @@ public struct BurstReconstructor {
             support[i] *= maskPlane.values[i]
             output[i] = baseline[i] + support[i]*(output[i]-baseline[i])
         }
+        timings.blend = ProcessInfo.processInfo.systemUptime-blendStart
         return BurstResult(values:output,baseline:baseline,support:support,alignments:alignments,phaseCount:phases.count,elapsed:Date().timeIntervalSince(started),
-            backend: accelerator == nil ? "CPU" : "Metal", solveSeconds: solveSeconds)
+            backend: accelerator == nil ? "CPU" : "Metal", solveSeconds: solveSeconds, timings:timings)
     }
 
     private func solveCPU(observations: [Observation], baseline: [Float], normalization: [Float],

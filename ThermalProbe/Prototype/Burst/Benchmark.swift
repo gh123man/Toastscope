@@ -225,6 +225,11 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
         if let accelerated {
             detail["gpu_total_seconds"] = accelerated.elapsed
             detail["gpu_solve_seconds"] = accelerated.solveSeconds
+            detail["gpu_simd_sort"] = accelerated.timings.simdAlignment ? 1 : 0
+            detail["gpu_alignment_seconds"] = accelerated.timings.alignment
+            detail["gpu_masks_seconds"] = accelerated.timings.masks
+            detail["gpu_coverage_seconds"] = accelerated.timings.coverage
+            detail["gpu_blend_seconds"] = accelerated.timings.blend
             detail["gpu_total_speedup"] = result.elapsed/accelerated.elapsed
             detail["gpu_max_abs_difference"] = Double(zip(result.values,accelerated.values).map { abs($0-$1) }.max() ?? 0)
             detail["gpu_reconstruction_rmse"] = rmse(accelerated.values,fixture.truth,width:512,height:384)

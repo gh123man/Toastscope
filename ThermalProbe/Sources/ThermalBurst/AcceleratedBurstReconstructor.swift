@@ -6,6 +6,7 @@ public final class AcceleratedBurstReconstructor {
     typealias Work = ([BurstPlane]) throws -> BurstResult
     private var factory: (() throws -> Work)?
     private var gpu: Work?
+    private var failureReason: String?
     private let lock = NSLock()
 
     public init() {
@@ -22,15 +23,17 @@ public final class AcceleratedBurstReconstructor {
         lock.lock(); defer { lock.unlock() }
         if let initialize = factory {
             factory = nil
-            gpu = try? initialize()
+            do { gpu = try initialize() }
+            catch { failureReason = String(describing:error) }
         }
         if let execute = gpu {
             do { return try execute(frames) }
             catch let error as BurstError { throw error }
-            catch { gpu = nil }
+            catch { gpu = nil; failureReason = String(describing:error) }
         }
         var result = try BurstReconstructor().reconstruct(frames)
         result.backend = "CPU fallback"
+        result.fallbackReason = failureReason
         return result
     }
 }
