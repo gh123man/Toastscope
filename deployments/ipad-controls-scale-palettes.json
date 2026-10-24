@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-controls-scale-palettes",
+  "build": 46,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T21:17:12.037064+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "55d1b49e9473a645d8259b0b9fd5f697f6431895",
+  "purpose": "Group camera actions in a Controls menu; add manual low, midpoint and high scale controls; edit custom palettes while preserving saved capture palettes.",
+  "validation": [
+    "63 core tests passed, including same-ID palette edits and persistence",
+    "Targeted iPad simulator checks passed for controls, fullscreen, measurement overlays, custom palette editing and persistence, Celsius and Fahrenheit manual ranges, invalid input and cancellation",
+    "Unsigned iOS build passed",
+    "Signed iOS build 46 passed; deep strict codesign verification passed"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "User review of the controls menu, manual scale range and custom palette editing on the physical iPad"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "b31b7b29dc551619d41e678ebcc67d95e4464b23a35bf5f40ff812186bdadade",
+    "ThermalProbe.debug.dylib": "0430164df8e1786055e2ff2ae158bf511bc4d461bc0d42d595f55d05b0f29012",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "f5efdf2a3ea9342f74d1a27c44e64c5b2437f2b6ff05e59ae4fa7e75ee9edb70"
+  }
+}
