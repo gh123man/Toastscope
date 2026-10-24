@@ -1,0 +1,33 @@
+{
+  "environment": "personal-ipad-experimental-4x-snapshots",
+  "build": 37,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T17:55:45.973326+00:00",
+  "status": "installed-and-launched",
+  "source_tracking": "Source and signed deployment record pushed as 83ea6bb before installation",
+  "purpose": "User-requested opt-in 1024x768 snapshot testing, with noise and motion safeguards, exact original data, gallery raw comparison and exports; live preview unchanged",
+  "validation": [
+    "50 optimized core tests passed with Metal API and shader validation",
+    "Version 3 archive round-trip, import/edit preservation, original measurements, size/dimension/finite bounds and pinned-preview fallback tests passed",
+    "Normal 512x384 simulator snapshot comparison and export test passed",
+    "Experimental 1024x768 simulator capture, raw comparison, recoloring, Photos exports, rich sharing and preference persistence test passed after resolution label formatting fix",
+    "Simulator archive inspected: version 3, 1024x768, 3145728 reconstructed bytes and 196608 original bytes",
+    "Moved 4x solver produced byte-identical full-size replay, both resize controls and support compared with evaluated prototype",
+    "Signed iOS build 37 and strict deep signature verification passed",
+    "Physical iPad installation and launch succeeded; retrieved report identifies camera UI build 37 and active Metal preview",
+    "One startup smoke-test window recorded direct USB delivery 24.993 fps with zero sequence gaps or queue drops; preview 25.22 updates/s with only 2 of 127 updates reconstructed. No physical 4x snapshot was triggered; this is not a snapshot-contention benchmark."
+  ],
+  "known_quality_limits": [
+    "The experimental 13-case quality suite still fails clean-edge and moving-object comparisons against bicubic; no quality promotion is claimed",
+    "All six saved real-camera windows fall back with the existing conservative noise guard",
+    "Opt-in snapshots only; default off; physical iPad processing latency, contention and sustained heat remain to be evaluated"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "ed4d5b17312618cc35f78558c523167396f612056108b81a0f61903e81b9dc55",
+    "ThermalProbe.debug.dylib": "70eff449efc5c9c8195a9cba4263cadc52c17bf4ac48b1db477771b9479ca5da",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "842b4fbdbb95860d36e5fe06cc01491deb86a7e96fe0bb7e074291b4ca75554d"
+  },
+  "source_commit": "83ea6bb",
+  "deployment_commit": "83ea6bb",
+  "deployed_at": "2026-10-24T17:56:49.225226+00:00"
+}

@@ -95,7 +95,7 @@ public struct LocalBurstReconstructor: Sendable {
         return (displacement,cost,residual(seed))
     }
 
-    private func field(_ source: BurstPlane, _ reference: BurstPlane, seed: BurstAlignment) -> Field {
+    func field(_ source: BurstPlane, _ reference: BurstPlane, seed: BurstAlignment) -> Field {
         let columns = (source.width-1)/Field.spacing+2, rows = (source.height-1)/Field.spacing+2
         let initial = SIMD2(seed.dx,seed.dy)
         var offsets = [SIMD2<Float>](repeating:initial,count:columns*rows)

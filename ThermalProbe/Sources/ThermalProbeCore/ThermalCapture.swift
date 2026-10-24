@@ -62,6 +62,7 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
 /// A versioned, portable capture. Original camera bytes and original presentation
 /// never change when editing; only presentation, modifiedAt and preview are replaced.
 public struct ThermalCapture: Codable, Identifiable, Sendable {
+    public static let maximumFileSize = 5_000_000
     public let version: Int
     public var id: UUID
     public let capturedAt, savedAt: Date
@@ -75,7 +76,7 @@ public struct ThermalCapture: Codable, Identifiable, Sendable {
     public var previewPNG: Data
     public init(frame: ThermalFrame, capturedAt: Date, metadata: [String: String], demo: Bool,
                 presentation: CapturePresentation, previewPNG: Data, superSampled: ThermalSuperSampledPlane? = nil) {
-        version = superSampled == nil ? 1 : 2; self.superSampled = superSampled; id = UUID(); self.capturedAt = capturedAt; savedAt = Date(); modifiedAt = savedAt
+        version = superSampled == nil ? 1 : (superSampled?.width == 1024 ? 3 : 2); self.superSampled = superSampled; id = UUID(); self.capturedAt = capturedAt; savedAt = Date(); modifiedAt = savedAt
         rawYUYV = frame.rawYUYV
         self.metadata = metadata.merging(frame.transportMetadata) { _, frameValue in frameValue }
         self.demo = demo; original = presentation; self.presentation = presentation; self.previewPNG = previewPNG
@@ -84,10 +85,12 @@ public struct ThermalCapture: Codable, Identifiable, Sendable {
         try ThermalFrame(yuyv: rawYUYV, receivedAt: capturedAt, transportMetadata: metadata)
     }
     public func validate() throws {
-        guard version == 1 || version == 2 else { throw CaptureFileError.unsupportedVersion }
+        guard (1...3).contains(version) else { throw CaptureFileError.unsupportedVersion }
         guard (version == 1) == (superSampled == nil),
               superSampled != nil || (!original.usesSuperSampling && !presentation.usesSuperSampling) else { throw CaptureFileError.invalidCapture }
         if let superSampled { _ = try superSampled.values() }
+        guard version != 2 || superSampled?.width == 512,
+              version != 3 || superSampled?.width == 1024 else { throw CaptureFileError.invalidCapture }
         guard rawYUYV.count == 196608, original.valid, presentation.valid,
               capturedAt.timeIntervalSince1970.isFinite, savedAt.timeIntervalSince1970.isFinite,
               modifiedAt.timeIntervalSince1970.isFinite, previewPNG.count <= 1_000_000,
@@ -97,11 +100,11 @@ public struct ThermalCapture: Codable, Identifiable, Sendable {
         try validate()
         let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
         let data = try encoder.encode(self)
-        guard data.count <= 2_000_000 else { throw CaptureFileError.tooLarge }
+        guard data.count <= Self.maximumFileSize else { throw CaptureFileError.tooLarge }
         return data
     }
     public static func decode(_ data: Data) throws -> Self {
-        guard data.count <= 2_000_000 else { throw CaptureFileError.tooLarge }
+        guard data.count <= Self.maximumFileSize else { throw CaptureFileError.tooLarge }
         let result = try PropertyListDecoder().decode(Self.self, from: data)
         try result.validate(); return result
     }
@@ -142,7 +145,7 @@ public actor CaptureRepository {
     public func load(_ id: UUID) throws -> ThermalCapture {
         let file = url(id)
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= 2_000_000 else { throw CaptureFileError.tooLarge }
+        guard size <= ThermalCapture.maximumFileSize else { throw CaptureFileError.tooLarge }
         let capture = try ThermalCapture.decode(Data(contentsOf: file))
         guard capture.id == id else { throw CaptureFileError.invalidCapture }
         return capture

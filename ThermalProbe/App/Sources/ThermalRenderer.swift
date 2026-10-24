@@ -34,8 +34,8 @@ enum ThermalRenderer {
                 provider:provider,decode:nil,shouldInterpolate:interpolate,intent:.defaultIntent)
         }
         let reconstructedImage = reconstructedTemperatures.flatMap { temperatures -> CGImage? in
-            guard temperatures.count == 512*384 else { return nil }
-            return image(ThermalColorizer.rgba(temperatures,palette:palette,scale:scale),width:512,height:384,interpolate:true)
+            guard let size = ThermalSuperSampledPlane.dimensions(forCount:temperatures.count) else { return nil }
+            return image(ThermalColorizer.rgba(temperatures,palette:palette,scale:scale),width:size.width,height:size.height,interpolate:true)
         }
         // Successful reconstruction already supplies the displayed pixels. Do not also
         // colorize, allocate and construct a native image that will immediately be discarded.

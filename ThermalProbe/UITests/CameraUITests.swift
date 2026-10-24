@@ -46,25 +46,32 @@ final class CameraUITests: XCTestCase {
         toggle.tap()
     }
 
-    func testDefaultSuperSamplingAndSnapshotComparison() {
+    func testDefaultSuperSamplingAndSnapshotComparison() { checkSnapshotComparison(higherResolution:false) }
+    func testExperimentalHigherResolutionSnapshotComparison() { checkSnapshotComparison(higherResolution:true) }
+    private func checkSnapshotComparison(higherResolution: Bool) {
+        let expectedResolution = higherResolution ? "1024 × 768" : "512 × 384"
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "--demo-burst", "--demo-reset-enhancements", "-highQualitySnapshots", "YES", "-fahrenheit", "NO"]
+        app.launchArguments = ["--demo", "--demo-burst", "--demo-reset-enhancements", "-highQualitySnapshots", "YES", "-higherResolutionSnapshots", "NO", "-fahrenheit", "NO"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
         XCTAssertEqual(app.switches["burstSuperResolution"].value as? String, "1")
         XCTAssertEqual(app.switches["temporalUpscaling"].value as? String, "0")
+        let higher = app.switches["higherResolutionSnapshots"]
+        XCTAssertEqual(higher.value as? String,"0")
+        if higherResolution { higher.coordinate(withNormalizedOffset:CGVector(dx:0.93,dy:0.5)).tap() }
         let status = app.staticTexts["burstSuperResolutionStatus"]
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS ' ms'"), object: status)], timeout: 30), .completed)
         save("enhancements-live-status")
         app.buttons["Close camera controls"].tap()
         app.buttons["freeze"].tap()
         app.buttons["saveCapture"].tap()
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 10), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: app.buttons["saveCapture"])], timeout: 60), .completed)
         app.buttons["Camera controls and settings"].tap()
         let snapshotStatus = app.staticTexts["snapshotQualityStatus"]
         XCTAssertTrue(snapshotStatus.waitForExistence(timeout: 5))
+        if higherResolution { XCTAssertTrue(snapshotStatus.label.contains("1024 × 768")) }
         XCTAssertTrue(snapshotStatus.label.contains(" ms"), "Frozen captures must retain matching history for the quality solve")
         app.buttons["Close camera controls"].tap()
         app.buttons["openGallery"].tap()
@@ -74,19 +81,19 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(sampling.waitForExistence(timeout: 10))
         let resolution = app.staticTexts["captureResolution"]
         func expectResolution(_ text: String) {
-            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: resolution)], timeout: 10), .completed)
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: resolution)], timeout: 10), .completed, "Actual resolution: \(resolution.label)")
         }
-        expectResolution("512 × 384")
+        expectResolution(expectedResolution)
         let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
         let measurement = image.label
         XCTAssertGreaterThanOrEqual(sampling.frame.minX, image.frame.maxX, "Super-sampling belongs in the sidebar")
         sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("256 × 192")
         XCTAssertEqual(image.label, measurement)
         save("snapshot-raw")
-        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("512 × 384")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution(expectedResolution)
         app.buttons["capturePalette"].tap(); app.collectionViews.buttons["Spectrum"].tap()
         XCTAssertEqual(image.label, measurement)
-        expectResolution("512 × 384")
+        expectResolution(expectedResolution)
         save("snapshot-super-sampled")
         app.buttons["exportCapture"].tap(); app.buttons["Clean image to Photos"].tap()
         allowPhotosIfNeeded()
@@ -102,12 +109,13 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(sampling.waitForExistence(timeout: 10)); expectResolution("256 × 192")
         XCTAssertEqual(sampling.value as? String, "0")
         XCTAssertEqual(image.label, measurement)
-        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution("512 × 384")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); expectResolution(expectedResolution)
         app.buttons["exportCapture"].tap(); app.buttons["Share thermal capture"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "ShareSheet.RemoteContainerView").firstMatch.waitForExistence(timeout: 10))
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["Camera controls and settings"].waitForExistence(timeout: 10))
         app.buttons["Camera controls and settings"].tap()
+        XCTAssertEqual(higher.value as? String,higherResolution ? "1" : "0", "Experimental choice must persist")
         let qualitySwitch = app.switches["highQualitySnapshots"]
         XCTAssertEqual(qualitySwitch.value as? String, "1")
         qualitySwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()

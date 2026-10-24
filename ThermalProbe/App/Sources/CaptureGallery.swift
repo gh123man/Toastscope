@@ -33,7 +33,7 @@ extension UTType {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= 2_000_000 else { throw CaptureFileError.tooLarge }
+                guard size <= ThermalCapture.maximumFileSize else { throw CaptureFileError.tooLarge }
                 return try Data(contentsOf: url)
             }.value
             let id = try await repository.importCapture(data)
@@ -342,7 +342,7 @@ private struct CaptureEditor: View {
                     HStack {
                         Text("Resolution")
                         Spacer()
-                        Text("\(image.width) × \(image.height)")
+                        Text(verbatim:"\(image.width) × \(image.height)")
                             .foregroundStyle(.secondary).accessibilityIdentifier("captureResolution")
                     }
                 }

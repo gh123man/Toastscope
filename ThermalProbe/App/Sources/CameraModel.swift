@@ -24,6 +24,9 @@ import P2CameraKit
     @Published var highQualitySnapshots = true {
         didSet { UserDefaults.standard.set(highQualitySnapshots,forKey:"highQualitySnapshots") }
     }
+    @Published var higherResolutionSnapshots = false {
+        didSet { UserDefaults.standard.set(higherResolutionSnapshots,forKey:"higherResolutionSnapshots") }
+    }
     @Published private(set) var snapshotQualityStatus: String?
     private var frozenSnapshotFrames: [BurstPlane] = []
     @Published var fahrenheit = false { didSet { UserDefaults.standard.set(fahrenheit, forKey: "fahrenheit") } }
@@ -124,6 +127,7 @@ import P2CameraKit
         temporalUpscaling = temporalUpscalingSupported && defaults.bool(forKey: "temporalUpscaling")
         burstSuperResolution = defaults.object(forKey: "burstSuperResolution") == nil || defaults.bool(forKey: "burstSuperResolution")
         highQualitySnapshots = defaults.object(forKey:"highQualitySnapshots") == nil || defaults.bool(forKey:"highQualitySnapshots")
+        higherResolutionSnapshots = defaults.bool(forKey:"higherResolutionSnapshots")
         pipeline.configure(palette: palette, scale: nil, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
         capture.onLog = { [weak self] text in Task { @MainActor in self?.append(text) } }
         capture.onRate = { [weak self] text in Task { @MainActor in self?.frameRate = text } }
@@ -363,12 +367,14 @@ import P2CameraKit
         // during the detached solve cannot change the saved measurement or view.
         let frames = frozen ? frozenSnapshotFrames : pipeline.snapshotFrames(endingAt:picture.frame)
         let requestedQuality = highQualitySnapshots
+        let requested4x = higherResolutionSnapshots
         let improve = requestedQuality && picture.burstRequested && frames.count >= 3
         let presentation = CapturePresentation(palette:picture.palette,scale:picture.scale,orientation:displayOrientation,
             point:point,fahrenheit:fahrenheit,showExtrema:showExtrema,hot:picture.hot,cold:picture.cold,mirrored:mirrored)
         var metadata = pictureCameraMetadata
         metadata["Preview enhancement when saved"] = picture.upscalingStatus
         metadata["High quality snapshot requested"] = String(requestedQuality)
+        metadata["Experimental 4x snapshot requested"] = String(requested4x)
         metadata["Frozen when saved"] = String(frozen)
         metadata["Connected when saved"] = String(live)
         metadata["Scale locked when saved"] = String(lockedScale != nil)
@@ -379,7 +385,26 @@ import P2CameraKit
             defer { savingCapture = false }
             do {
                 var savedPicture = picture, state = presentation
-                if improve {
+                if improve && requested4x {
+                    let preview = picture.reconstructedTemperatures
+                    let outcome = await Task.detached(priority:.utility) {
+                        try? HigherResolutionExperiment().reconstruct(frames,preview:preview)
+                    }.value
+                    if let outcome, let enhanced = ThermalRenderer.render(picture.frame,palette:picture.palette,scale:picture.scale,
+                        capturedAt:picture.capturedAt,extrema:(picture.cold,picture.hot),reconstructedTemperatures:outcome.values) {
+                        savedPicture = enhanced
+                        metadata["Snapshot reconstruction"] = "Experimental 4x; 240 iterations; CPU background"
+                        metadata["Snapshot fallback"] = outcome.fallbackReason ?? "None"
+                        metadata["Snapshot candidates"] = String(outcome.candidateCount)
+                        metadata["Snapshot supported fraction"] = String(Float(outcome.support.filter{$0 > 0.5}.count)/Float(outcome.support.count))
+                        metadata["Snapshot estimated spatial noise"] = String(outcome.estimatedNoise)
+                        metadata["Snapshot processing seconds"] = String(outcome.seconds)
+                        snapshotQualityStatus = String(format:"1024 × 768 · %@ · %.0f ms",outcome.fallbackReason == nil ? "4× reconstruction" : "2× fallback",outcome.seconds*1000)
+                    } else {
+                        metadata["Snapshot reconstruction"] = "4x processing failed; saved displayed preview"
+                        snapshotQualityStatus = "Snapshot · preview fallback"
+                    }
+                } else if improve {
                     // Separate CPU work avoids queuing a long solve onto the preview GPU.
                     // One snapshot may run at a time; the live eight-frame solver is unchanged.
                     let outcome = await Task.detached(priority:.utility) { () -> SnapshotReconstruction? in

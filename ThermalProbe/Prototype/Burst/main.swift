@@ -34,7 +34,7 @@ func readLimited(_ url:URL, maximum:Int) throws -> Data {
     return data
 }
 
-func replay(manifestURL:URL, output:URL, localQuality:Bool = false, endFrame:Int? = nil) throws {
+func replay(manifestURL:URL, output:URL, localQuality:Bool = false, endFrame:Int? = nil, higherResolution:Bool = false) throws {
     guard localQuality || endFrame == nil else { throw BurstError.invalidInput("Window selection requires --local-quality") }
     let manifest = try JSONDecoder().decode(BurstManifest.self,from:readLimited(manifestURL,maximum:65536))
     guard manifest.schemaVersion == 1, manifest.width == 256, manifest.height == 192,
@@ -57,6 +57,13 @@ func replay(manifestURL:URL, output:URL, localQuality:Bool = false, endFrame:Int
         let end = endFrame ?? frames.count
         guard (2...frames.count).contains(end) else { throw BurstError.invalidInput("Invalid window end") }
         let window = Array(frames[max(0,end-24)..<end])
+        if higherResolution {
+            let result = try HigherResolutionExperiment().reconstruct(window)
+            let lower = window.last!.values.min()!, upper = max(lower+0.1,window.last!.values.max()!)
+            let report = try writeHigherResolution(result,name:"recording-end-\(end)",lower:lower,upper:upper,output:output)
+            print(String(format:"4x replay: %.2fs, support %.1f%%. No ground-truth quality claim.",report.seconds,report.supportedFraction*100))
+            return
+        }
         let preview = try BurstReconstructor().reconstruct(Array(window.suffix(8)))
         let snapshot = try LocalBurstReconstructor().reconstruct(window)
         let displayed = snapshot.image.support.contains{$0 > 0} ? try snapshot.preservingPreview(preview.values) : preview.values
@@ -115,7 +122,7 @@ let args = Array(CommandLine.arguments.dropFirst())
 func argument(_ name:String) -> String? { guard let i = args.firstIndex(of:name), i+1 < args.count else { return nil }; return args[i+1] }
 do {
     guard let outputPath = argument("--output"), args.contains("--synthetic") || argument("--manifest") != nil else {
-        print("Usage: ./run.sh --burst-prototype --synthetic [--local-quality] [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json [--local-quality [--end-frame N]] --output DIRECTORY")
+        print("Usage: ./run.sh --burst-prototype --synthetic [--local-quality | --higher-resolution] [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json [--local-quality | --higher-resolution] [--end-frame N] --output DIRECTORY")
         exit(2)
     }
     if args.contains("--require-gpu"), !MetalBurstReconstructor.isAvailable {
@@ -126,12 +133,13 @@ do {
     try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
     try checkInvalidInputs()
     if args.contains("--synthetic") {
+        if args.contains("--higher-resolution") { exit(try runHigherResolutionBenchmark(output:output,selected:argument("--case")) ? 0 : 1) }
         if args.contains("--local-quality") { exit(try runLocalBenchmark(output:output,selected:argument("--case")) ? 0 : 1) }
         let report = try runBenchmark(output:output,selected:argument("--case"))
         print(report.passed ? "Selected synthetic checks passed. GPU iPad performance/quality validation remains outstanding." : "Synthetic quality gate FAILED.")
         exit(report.passed ? 0 : 1)
     } else if let path = argument("--manifest") {
         if let end = argument("--end-frame"), Int(end) == nil { throw BurstError.invalidInput("Invalid window end") }
-        try replay(manifestURL:URL(fileURLWithPath:path).standardizedFileURL,output:output,localQuality:args.contains("--local-quality"),endFrame:argument("--end-frame").flatMap(Int.init))
+        try replay(manifestURL:URL(fileURLWithPath:path).standardizedFileURL,output:output,localQuality:args.contains("--local-quality") || args.contains("--higher-resolution"),endFrame:argument("--end-frame").flatMap(Int.init),higherResolution:args.contains("--higher-resolution"))
     }
 } catch { fputs("Burst prototype: \(error)\n",stderr); exit(1) }
