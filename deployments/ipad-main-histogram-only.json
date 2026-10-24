@@ -1,0 +1,26 @@
+{
+  "environment": "personal-ipad-main-histogram-only",
+  "build": 43,
+  "driver_build": 12,
+  "prepared_at": "2026-10-24T19:46:01.127014+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed deployment record pushed and merged to main before device installation",
+  "source_commit": "26ac3a5a6e3734c351da32c88c97f21adfc32d55",
+  "purpose": "Remove the scene range bar and its average/delta calculations, retain the live histogram and hottest/coldest measurements, and include latest main adaptive noise reduction and gallery/settings changes.",
+  "validation": [
+    "51 optimized Swift tests passed",
+    "Signed iOS build 43 passed",
+    "codesign --verify --deep --strict passed",
+    "No remaining scene range view or range-only statistics in application source"
+  ],
+  "pending_checks": [
+    "Merge to main and synchronize local main",
+    "Physical iPad installation and launch",
+    "User review of histogram-only measurement panel"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "10a64b7c13de4420c468282c3fa311dbd9491e9cf3e4fec7ae64a5ed8e65cc49",
+    "ThermalProbe.debug.dylib": "865263267120dfbc2a77dd1ab88f1faa4db8ee7292b126ededb890876bbfe733",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "00a0602be24f5332a2775c5735a865aeb4eb562c409cdfa97f31d32e60dbdee0"
+  }
+}
