@@ -4,13 +4,15 @@
   "driver_build": 12,
   "base_main_commit": "8adc2c9",
   "prepared_at": "2026-10-24T04:45:11.007264+00:00",
-  "status": "prepared",
+  "status": "validated-ready-for-ipad",
   "purpose": "Deploy current main combining merged MetalFX temporal preview with fullscreen animations, mirror controls and rich gallery; exclude removed noise-reduction and sharpening filters",
   "validation": [
     "31 Swift tests passed",
     "MetalFX synthetic Mac GPU tests passed with Metal API validation, including fractional motion alignment",
     "Unsigned and signed iPad builds passed",
-    "Simulator UI test build passed"
+    "Simulator UI test build passed",
+    "Three simulator UI workflows passed: fullscreen/mirror/capture, rich gallery/edit/export/share, and enhancement unsupported-state controls",
+    "Simulator does not support MetalFX; real scaler validation was performed on the Mac GPU, not claimed as an iPad quality/performance test"
   ],
   "files_sha256": {
     "ThermalProbe": "b5e2d658b1b89d3f19bb0e1a700911cd2a327ae2bfec6fd44b2fc1169f6ace07",
@@ -18,8 +20,8 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "b54cbf89af029f66031eafb5e5fc8f41117b87181a5cf710cd3271bb8e6ca568"
   },
   "pending_checks": [
-    "Combined fullscreen, mirror, gallery and enhancement UI workflows",
     "Physical iPad installation, launch and camera availability",
     "User assessment of MetalFX preview quality/performance on iPad"
-  ]
+  ],
+  "source_commit": "f8a12cf"
 }
