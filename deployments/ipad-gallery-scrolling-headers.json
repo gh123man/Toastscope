@@ -3,20 +3,23 @@
   "build": 38,
   "driver_build": 12,
   "prepared_at": "2026-10-24T18:10:45.095377+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed deployment record committed and pushed before device installation",
   "purpose": "Make day headers scroll with the gallery images and remove their background to fit the translucent navigation bar.",
   "validation": [
     "Signed iOS build 38 passed",
-    "codesign --verify --deep --strict passed"
+    "codesign --verify --deep --strict passed",
+    "Physical M4 iPad installation and launch succeeded after pushing source and deployment record"
   ],
   "pending_checks": [
-    "Physical iPad installation and launch",
     "User review of gallery scrolling"
   ],
   "files_sha256": {
     "ThermalProbe": "fdc4826ca0b4099f1b21fccc2294136f0a85e5cceafd875b57bf0464fca46eac",
     "ThermalProbe.debug.dylib": "1ec4dac84f61632a7be12d0870a3d6ab528d869aabf98ffadddb0332bc751a23",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "84dcdee7cf686c7c1c43a5ec554fb75dcee5ed32d34bb75598092a05cf1a7139"
-  }
+  },
+  "source_commit": "da3d2f1e6a0bc919639d180efb74243ee971ae14",
+  "deployment_commit": "da3d2f1e6a0bc919639d180efb74243ee971ae14",
+  "deployed_at": "2026-10-24T18:11:14.931579+00:00"
 }
