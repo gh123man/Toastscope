@@ -3,14 +3,16 @@
   "build": 27,
   "driver_build": 12,
   "prepared_at": "2026-10-24T04:28:25.084129+00:00",
-  "status": "validated-ready-for-ipad",
+  "status": "installed-and-launched",
   "purpose": "Fullscreen thermal view with capture and gallery plus compact overlay controls; preserve full sensor aspect ratio, measurement mapping, capture feedback and gallery return state",
   "validation": [
     "Unsigned and signed iPad builds passed",
     "Simulator UI test build passed",
     "Standard camera workflow and fullscreen workflow passed in isolated iPad simulator",
     "Fullscreen test covered panel/palette hiding, enlarged image, point measurement, freeze, scale lock, rotation, portrait capture, gallery return and restoring controls",
-    "Landscape and portrait fullscreen screenshots reviewed"
+    "Landscape and portrait fullscreen screenshots reviewed",
+    "Build 27 installed and launched on physical iPad after retrying one transient wireless connection reset",
+    "Fresh build-27 report confirms receipt of a complete 196608-byte direct USB frame"
   ],
   "files_sha256": {
     "ThermalProbe": "8d4b7ec55682e29fc7216de8f50fa0400730520dc4277181e040743d266c98b5",
@@ -18,8 +20,9 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "3ea2e55ece1099b2a75be556eeaf3251bd92646d30c84e83c18c34d25c1278e5"
   },
   "pending_checks": [
-    "Physical iPad installation and launch",
-    "User confirmation on the physical camera"
+    "User confirmation of fullscreen controls on the physical iPad"
   ],
-  "source_commit": "918ce19"
+  "source_commit": "918ce19",
+  "deployment_commit": "f743f08",
+  "deployed_at": "2026-10-24T04:32:03.743552+00:00"
 }
