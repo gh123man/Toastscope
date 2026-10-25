@@ -103,6 +103,9 @@ import P2CameraKit
     private var previewAgeSeconds = 0.0
     private var previewStageSeconds = [Double](repeating:0,count:7)
     private var displayRevision = 0
+    private var scalePreviewEpoch = 0
+    private var scalePreviewSequence = 0
+    private var displayedScaleSequence = 0
     private var connectionRevision = 0
     private var lastAttempt = Date.distantPast
     private var lastFrame = Date.distantPast
@@ -262,14 +265,34 @@ import P2CameraKit
     func toggleScale() {
         setScale(lockedScale == nil ? picture?.scale : nil)
     }
-    func setScale(_ scale: ThermalScale?) {
+    func setScale(_ scale: ThermalScale?, interactive: Bool = false) {
         if let scale {
             guard scale.lower.isFinite, scale.upper.isFinite, scale.lower >= -1000, scale.upper <= 2000 else { return }
         }
+        if interactive && lockedScale == scale { return }
         lockedScale = scale
+        if interactive, let scale, let source = picture {
+            displayRevision += 1
+            pipeline.configure(palette: palette, scale: scale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing,
+                               temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
+            scalePreviewSequence += 1
+            let sequence = scalePreviewSequence, epoch = scalePreviewEpoch, palette = palette
+            pipeline.recolor(source, palette: palette, scale: scale) { [weak self] result in
+                Task { @MainActor in
+                    guard let self, let result, self.active, self.scalePreviewEpoch == epoch,
+                          sequence > self.displayedScaleSequence, self.lockedScale != nil, self.palette == palette,
+                          self.picture?.capturedAt == source.capturedAt else { return }
+                    guard self.picture?.scale != self.lockedScale || result.scale == self.lockedScale else { return }
+                    self.displayedScaleSequence = sequence
+                    self.picture = result
+                }
+            }
+            return
+        }
         updateDisplay(recalculateScale: scale == nil)
     }
     private func updateDisplay(recalculateScale: Bool = false) {
+        scalePreviewEpoch += 1
         pipeline.configure(palette: palette, scale: lockedScale, minimumSpan: minimumColorSpan, smoothing: scaleSmoothing, temporalUpscaling: temporalUpscaling && !burstSuperResolution, burstSuperResolution: burstSuperResolution)
         displayRevision += 1
         if frozen || demo || !live, let frame = picture?.frame {

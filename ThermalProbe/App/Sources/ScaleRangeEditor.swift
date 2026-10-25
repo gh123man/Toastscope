@@ -8,6 +8,8 @@ struct ScaleRangeEditor: View {
     @Binding var typing: Bool
     @State private var domain: ThermalScale?
     @State private var dragStart: ThermalScale?
+    @State private var dragTravel: Double?
+    @Namespace private var sliderCoordinates
     @State private var activeField: ThermalScale.Handle?
     @State private var entryScale: ThermalScale?
     @State private var text = ""
@@ -56,7 +58,7 @@ struct ScaleRangeEditor: View {
                 }.accessibilityIdentifier("editScaleRange")
                     .accessibilityLabel(editing ? "Finish editing scale" : "Edit scale range")
                     .accessibilityValue(editing ? "Editing" : "Closed")
-            }.font(.body.weight(.medium)).buttonStyle(.plain)
+            }.font(.body.weight(.medium)).foregroundStyle(.tint).buttonStyle(.plain)
             if editing {
                 slider
                 if let error {
@@ -90,10 +92,12 @@ struct ScaleRangeEditor: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("colorScale")
         .accessibilityLabel("Color scale")
         .accessibilityValue("\(model.temperature(scale.lower)) to \(model.temperature(scale.upper)). Span " + String(format: "%.1f %@", span * (model.fahrenheit ? 1.8 : 1), model.unit))
+        .onAppear { if domain == nil { reframe() } }
         .onChange(of: editing) { _, open in if open { reframe() } else { cancelEntry() } }
         .onChange(of: model.fahrenheit) { _, _ in cancelEntry() }
         .onChange(of: model.picture?.scale) { _, _ in
-            if model.lockedScale == nil, activeField == nil, dragStart == nil { reframe() }
+            if model.lockedScale == nil, activeField == nil, dragStart == nil,
+               !editing || domain == nil || scale.lower < domain!.lower || scale.upper > domain!.upper { reframe() }
         }
         .onDisappear { cancelEntry() }
     }
@@ -111,11 +115,15 @@ struct ScaleRangeEditor: View {
             let high = min(middle - 48, position(scale.upper))
             let low = max(middle + 48, position(scale.lower))
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.08))
-                    .frame(width: 12, height: travel).offset(x: 8, y: 22)
-                RoundedRectangle(cornerRadius: 3).fill(gradient)
-                    .frame(width: 12, height: max(1, position(scale.lower) - position(scale.upper)))
-                    .offset(x: 8, y: position(scale.upper))
+                VStack(spacing: 0) {
+                    Color(rgb: model.palette.stops.last ?? 0xffffff)
+                        .frame(height: max(0, position(scale.upper) - 22))
+                    Rectangle().fill(gradient)
+                        .frame(height: max(0, position(scale.lower) - position(scale.upper)))
+                    Color(rgb: model.palette.stops.first ?? 0)
+                        .frame(height: max(0, height - 22 - position(scale.lower)))
+                }.frame(width: 12, height: travel).clipShape(RoundedRectangle(cornerRadius: 4))
+                    .offset(x: 8, y: 22)
                 ForEach(ThermalScale.Handle.allCases, id: \.self) { field in
                     let y = field == .high ? high : field == .low ? low : middle
                     Path { path in
@@ -125,8 +133,8 @@ struct ScaleRangeEditor: View {
                     handle(field, travel: travel).frame(width: max(1, geometry.size.width - 28), height: 44)
                         .offset(x: 28, y: y - 22)
                 }
-            }
-        }.frame(minHeight: 144)
+            }.coordinateSpace(name: sliderCoordinates)
+        }.frame(minHeight: 144).accessibilityElement(children: .contain).accessibilityIdentifier("scaleTrack")
     }
 
     private func handle(_ field: ThermalScale.Handle, travel: Double) -> some View {
@@ -137,14 +145,21 @@ struct ScaleRangeEditor: View {
                 Image(systemName: "arrow.up.and.down").font(.system(size: 9))
             }.foregroundStyle(.secondary)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 3).onChanged { gesture in
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(sliderCoordinates)).onChanged { gesture in
                     guard activeField == nil else { return }
-                    if dragStart == nil { reframe(); dragStart = scale }
+                    if dragStart == nil {
+                        if domain == nil || scale.lower < domain!.lower || scale.upper > domain!.upper { reframe() }
+                        dragStart = scale; dragTravel = travel
+                    }
                     guard let initial = dragStart, let domain else { return }
-                    let delta = -Double(gesture.translation.height) / max(1, travel) * (domain.upper - domain.lower)
-                    let target = (displayed(value(field, in: initial) + delta) * 10).rounded() / 10
-                    if let updated = initial.setting(field, celsius: celsius(target), clamped: true) { model.setScale(updated) }
-                }.onEnded { _ in dragStart = nil; reframe() })
+                    let delta = -Double(gesture.translation.height) / max(1, dragTravel ?? travel) * (domain.upper - domain.lower)
+                    if let updated = initial.setting(field, celsius: value(field, in: initial) + delta, clamped: true, within: domain) {
+                        model.setScale(updated, interactive: true)
+                    }
+                }.onEnded { _ in
+                    dragStart = nil; dragTravel = nil
+                    model.setScale(scale)
+                })
                 .accessibilityElement(children: .ignore)
                 .accessibilityIdentifier("scale\(identifier(field))Drag")
                 .accessibilityLabel("Drag \(title(field).lowercased()) temperature")

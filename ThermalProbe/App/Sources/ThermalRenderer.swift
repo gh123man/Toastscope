@@ -3,12 +3,12 @@ import ThermalProbeCore
 import ThermalBurst
 
 struct ThermalPicture: @unchecked Sendable {
-    let image: UIImage
+    var image: UIImage
     let capturedAt: Date
-    let palette: ThermalPalette
+    var palette: ThermalPalette
     let frame: ThermalFrame
     let histogram: ThermalHistogram
-    let scale: ThermalScale
+    var scale: ThermalScale
     let cold: ThermalPixel
     let hot: ThermalPixel
     var upscalingStatus = "Native · 256 × 192"
@@ -26,6 +26,23 @@ struct ThermalPicture: @unchecked Sendable {
 }
 
 enum ThermalRenderer {
+    /// Scale gestures only remap the already displayed temperature plane. They do
+    /// not need another burst reconstruction, denoise pass or histogram scan.
+    static func recolor(_ source: ThermalPicture, palette: ThermalPalette, scale: ThermalScale) -> ThermalPicture? {
+        let enhanced = source.reconstructedTemperatures?.count == 512 * 384
+        let bytes = enhanced ? ThermalColorizer.rgba(source.reconstructedTemperatures!, palette: palette, scale: scale)
+            : ThermalColorizer.rgba(source.frame.celsius, palette: palette, scale: scale)
+        let width = enhanced ? 512 : 256, height = enhanced ? 384 : 192
+        guard let provider = CGDataProvider(data: bytes as CFData),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: enhanced || source.upscalingRequested, intent: .defaultIntent) else { return nil }
+        var result = source
+        result.image = UIImage(cgImage: image); result.palette = palette; result.scale = scale
+        // Optional MetalFX is restored by the full render at the end of the gesture.
+        if !enhanced && source.upscalingRequested { result.upscalingStatus = "Adjusting scale · native preview" }
+        return result
+    }
     /// Prepare once per acquired frame, before palette mapping. Retain this display
     /// plane for freeze, recoloring and capture so those paths never filter twice.
     static func denoisedPreview(_ frame: ThermalFrame, reconstruction: [Float]?) -> [Float] {
@@ -82,6 +99,9 @@ enum ThermalRenderer {
 /// A serial, bounded renderer: keeps only the newest waiting frame when busy.
 final class DisplayPipeline: @unchecked Sendable {
     private let queue = DispatchQueue(label: "thermal.display", qos: .userInitiated)
+    private let colorQueue = DispatchQueue(label: "thermal.scale-preview", qos: .userInteractive)
+    private var pendingColor: (() -> Void)?
+    private var coloring = false
     private let lock = NSLock()
     private var pending: ThermalFrame?
     private var running = false
@@ -103,6 +123,23 @@ final class DisplayPipeline: @unchecked Sendable {
     // Created lazily on the processing queue, never the UI/capture queues.
     private let burstReconstructor = AcceleratedBurstReconstructor()
     var output: ((ThermalPicture) -> Void)?
+    /// One running recolor and at most one replacement, independent of expensive
+    /// camera reconstruction. Intermediate completed previews may be displayed.
+    func recolor(_ source: ThermalPicture, palette: ThermalPalette, scale: ThermalScale,
+                 completion: @escaping (ThermalPicture?) -> Void) {
+        lock.lock()
+        pendingColor = { completion(ThermalRenderer.recolor(source, palette: palette, scale: scale)) }
+        let start = !coloring; coloring = true
+        lock.unlock()
+        if start { colorQueue.async { self.drainColors() } }
+    }
+    private func drainColors() {
+        lock.lock()
+        guard let work = pendingColor else { coloring = false; lock.unlock(); return }
+        pendingColor = nil; lock.unlock()
+        autoreleasepool { work() }
+        colorQueue.async { self.drainColors() }
+    }
     func configure(palette: ThermalPalette, scale: ThermalScale?, minimumSpan: Double, smoothing: Double, temporalUpscaling: Bool, burstSuperResolution: Bool = false) {
         lock.lock()
         // Custom palettes retain their identity when edited; reset color history

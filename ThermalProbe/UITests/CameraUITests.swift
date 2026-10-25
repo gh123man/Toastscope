@@ -1,7 +1,85 @@
 import XCTest
 import Metal
+import UIKit
 
 final class CameraUITests: XCTestCase {
+    private func amberPixelCount(_ element: XCUIElement) -> Int {
+        guard let image = element.screenshot().image.cgImage else { return 0 }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let width = image.width, height = image.height
+        pixels.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return stride(from: 0, to: pixels.count, by: 4).filter {
+            Double(pixels[$0]) > 180 && Double(pixels[$0+1]) > 90 &&
+                Double(pixels[$0+1]) < Double(pixels[$0]) * 0.9 && Double(pixels[$0+2]) < Double(pixels[$0+1]) * 0.8
+        }.count
+    }
+    func testCameraIconsKeepAmberTintWhenSelected() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-cameraMirrored", "NO", "-burstSuperResolution", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["mirrorImage"].waitForExistence(timeout: 10))
+        for id in ["rotateImage", "mirrorImage", "toggleFullscreen", "Camera controls and settings", "toggleScaleLock", "editScaleRange"] {
+            XCTAssertGreaterThan(amberPixelCount(app.buttons[id]), 8, id)
+        }
+        app.buttons["mirrorImage"].tap()
+        XCTAssertGreaterThan(amberPixelCount(app.buttons["mirrorImage"]), 8)
+        save("mirror-selected-amber")
+        app.buttons["toggleScaleLock"].tap()
+        XCTAssertGreaterThan(amberPixelCount(app.buttons["toggleScaleLock"]), 8)
+        app.buttons["editScaleRange"].tap()
+        XCTAssertGreaterThan(amberPixelCount(app.buttons["editScaleRange"]), 8)
+        app.buttons["toggleFullscreen"].tap()
+        XCTAssertTrue(app.buttons["Exit fullscreen"].waitForExistence(timeout: 3))
+        XCTAssertGreaterThan(amberPixelCount(app.buttons["mirrorImage"]), 8)
+        app.buttons["mirrorImage"].tap()
+        XCTAssertGreaterThan(amberPixelCount(app.buttons["mirrorImage"]), 8)
+    }
+    func testScaleDragTracksFingerAndRecolorsImage() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-reset-palettes", "-burstSuperResolution", "YES", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["editScaleRange"].waitForExistence(timeout: 10))
+        cameraAction("freeze", in: app)
+        app.buttons["editScaleRange"].tap()
+        enterScale("Low", "10", in: app)
+        enterScale("High", "50", in: app)
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch
+        let grip = app.descendants(matching: .any).matching(identifier: "scaleMidpointDrag").firstMatch
+        let rendered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS 'Color range 10.0 °C to 50.0 °C'"), object: image)
+        XCTAssertEqual(XCTWaiter.wait(for: [rendered], timeout: 5), .completed)
+        let pixelsBefore = image.screenshot().pngRepresentation
+        let measurement = image.label
+        let originalY = grip.frame.midY
+        // AX bounds exclude the rail's transparent padding. Use the visible
+        // endpoint separation to measure temperature units per screen point.
+        let highY = app.descendants(matching: .any).matching(identifier: "scaleHighDrag").firstMatch.frame.midY
+        let lowY = app.descendants(matching: .any).matching(identifier: "scaleLowDrag").firstMatch.frame.midY
+        let expectedShift = 20 / Double(lowY - highY) * 40
+        for step in 1...2 {
+            let from = grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -20)), withVelocity: XCUIGestureVelocity(rawValue: 60), thenHoldForDuration: 0.4)
+            let midText = app.buttons["scaleMidpointValue"].value as? String ?? ""
+            let actual = try XCTUnwrap(Double(midText.components(separatedBy: " ")[0]))
+            XCTAssertEqual(actual, 30 + Double(step) * expectedShift, accuracy: 0.35)
+            XCTAssertEqual(grip.frame.midY, originalY - CGFloat(step) * 20, accuracy: 4, "Handle must stay at the released position")
+        }
+        let rangeText = try XCTUnwrap(scale.value as? String).components(separatedBy: ". Span ")[0]
+        let recolored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "Color range " + rangeText), object: image)
+        XCTAssertEqual(XCTWaiter.wait(for: [recolored], timeout: 5), .completed)
+        XCTAssertNotEqual(image.screenshot().pngRepresentation, pixelsBefore)
+        XCTAssertEqual(image.label, measurement)
+        save("stable-slider-recolored-preview")
+    }
     private func cameraAction(_ identifier: String, in app: XCUIApplication) {
         app.buttons["cameraMenu"].tap()
         let action = app.buttons[identifier]

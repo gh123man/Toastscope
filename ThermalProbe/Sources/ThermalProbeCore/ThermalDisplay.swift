@@ -131,15 +131,18 @@ public struct ThermalScale: Equatable, Sendable {
     public enum Handle: String, CaseIterable, Sendable { case low, midpoint, high }
     /// Numeric entry rejects invalid limits; dragging clamps at the same boundaries.
     /// Moving the midpoint translates both ends without changing their separation.
-    public func setting(_ handle: Handle, celsius value: Double, clamped: Bool = false) -> Self? {
+    public func setting(_ handle: Handle, celsius value: Double, clamped: Bool = false, within domain: Self? = nil) -> Self? {
         guard value.isFinite, lower.isFinite, upper.isFinite,
               lower >= -1000, upper <= 2000, upper - lower >= 0.499999 else { return nil }
+        let lowerLimit = max(-1000, domain?.lower ?? -1000)
+        let upperLimit = min(2000, domain?.upper ?? 2000)
+        guard lowerLimit.isFinite, upperLimit.isFinite, lowerLimit <= lower, upperLimit >= upper else { return nil }
         let halfSpan = (upper - lower) / 2
         let bounds: ClosedRange<Double>
         switch handle {
-        case .low: bounds = -1000...(upper - 0.5)
-        case .high: bounds = (lower + 0.5)...2000
-        case .midpoint: bounds = (-1000 + halfSpan)...(2000 - halfSpan)
+        case .low: bounds = lowerLimit...(upper - 0.5)
+        case .high: bounds = (lower + 0.5)...upperLimit
+        case .midpoint: bounds = (lowerLimit + halfSpan)...(upperLimit - halfSpan)
         }
         // Unit conversion can put an otherwise exact 0.9°F gap just below 0.5°C.
         guard clamped || (value >= bounds.lowerBound - 1e-9 && value <= bounds.upperBound + 1e-9) else { return nil }

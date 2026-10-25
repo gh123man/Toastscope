@@ -220,7 +220,7 @@ struct CameraScreen: View {
                         }.onEnded { _ in model.drawingArea = false })
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
-                        .accessibilityValue("\(model.measurementRegion == nil ? "Entire image" : "Selected area"). Low \(model.temperature(model.minimumTemperature)); high \(model.temperature(model.maximumTemperature))")
+                        .accessibilityValue("\(model.measurementRegion == nil ? "Entire image" : "Selected area"). Low \(model.temperature(model.minimumTemperature)); high \(model.temperature(model.maximumTemperature)). Color range \(model.temperature(model.picture?.scale.lower)) to \(model.temperature(model.picture?.scale.upper))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if !fullscreen, model.picture != nil {
                             inlineScale.frame(width: editingScale ? 168 : 88, height: max(editingScale ? 268 : 140, height))
@@ -401,9 +401,8 @@ struct CameraScreen: View {
     private var mirrorButton: some View {
         Button(action: model.toggleMirror) {
             Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right").font(.title3)
-                .foregroundStyle(model.mirrored ? accent : .primary)
                 .frame(width: 44, height: 44)
-                .background(fullscreen ? .black.opacity(0.55) : panel, in: Circle())
+                .background(model.mirrored ? accent.opacity(0.3) : .black.opacity(0.55), in: Circle())
         }.disabled(model.image == nil).accessibilityIdentifier("mirrorImage")
             .accessibilityLabel(model.mirrored ? "Turn off mirroring" : "Mirror image horizontally")
             .accessibilityAddTraits(model.mirrored ? .isSelected : [])
