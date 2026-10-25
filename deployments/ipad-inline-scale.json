@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-inline-scale",
+  "build": 47,
+  "driver_build": 12,
+  "prepared_at": "2026-10-25T14:47:20.469908+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "99ed8adf0c3a1f64c7f4c6c5df0fcbcada571891",
+  "purpose": "Restore visible rotation and mirror icons; replace the scale sheet with inline range handles, direct number editing, and adjacent lock and pencil buttons.",
+  "validation": [
+    "66 core tests passed, including endpoint validation, midpoint translation, drag limits and Fahrenheit conversion precision",
+    "Targeted iPad simulator checks passed for Celsius and Fahrenheit input, midpoint and endpoint dragging, invalid input cancellation, portrait and fullscreen layouts, rotation, mirroring and gallery capture",
+    "Unsigned iOS build passed",
+    "Signed iOS build 47 passed; deep strict codesign verification passed"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "User review of inline scale controls on the physical iPad"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "c8e7375125a5fde7c187a2681bb282b57724f2c318d4bf7a71d00906cdcd44e7",
+    "ThermalProbe.debug.dylib": "3dc6e6194eaf02b9207016b7c74403e8508e3af2f78496899d5dcadcab70170a",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "a639c9a38c11dff917629016bb10bfb150b310f4b81b7c8820f2c595784fd607"
+  }
+}
