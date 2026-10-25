@@ -15,6 +15,7 @@ struct CameraScreen: View {
     @State private var addingPalette = false
     @State private var managingPalettes = false
     @State private var editingScale = false
+    @State private var typingScaleValue = false
     @State private var cloningPalette: ThermalPalette?
     @State private var editingPalette: ThermalPalette?
     @Namespace private var fullscreenTransition
@@ -25,7 +26,7 @@ struct CameraScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width > 950 && geometry.size.height > 520
+            let wide = geometry.size.width > 950 && (geometry.size.height > 520 || typingScaleValue)
             let useModalSettings = geometry.size.width > geometry.size.height || geometry.size.width < 800 || geometry.size.height < 700
             ZStack {
             if fullscreen {
@@ -55,27 +56,31 @@ struct CameraScreen: View {
                     }
                 } else {
                     viewfinder
-                    HStack {
-                        measurement(model.measurementRegion == nil ? "COLDEST" : "AREA LOW", value: model.minimumTemperature, color: .cyan)
-                        Spacer()
-                        measurement("SPOT", value: model.spotTemperature, color: accent)
-                        Spacer()
-                        measurement(model.measurementRegion == nil ? "HOTTEST" : "AREA HIGH", value: model.maximumTemperature, color: .orange)
-                    }.padding(.horizontal, 20)
-                    if !controls {
-                        TemperatureHistogram(picture: model.live ? model.picture : nil,
-                            fahrenheit: model.fahrenheit, frozen: model.frozen, compact: true)
-                            .padding(.horizontal, 20)
+                    if !typingScaleValue {
+                        HStack {
+                            measurement(model.measurementRegion == nil ? "COLDEST" : "AREA LOW", value: model.minimumTemperature, color: .cyan)
+                            Spacer()
+                            measurement("SPOT", value: model.spotTemperature, color: accent)
+                            Spacer()
+                            measurement(model.measurementRegion == nil ? "HOTTEST" : "AREA HIGH", value: model.maximumTemperature, color: .orange)
+                        }.padding(.horizontal, 20)
+                        if !controls {
+                            TemperatureHistogram(picture: model.live ? model.picture : nil,
+                                fahrenheit: model.fahrenheit, frozen: model.frozen, compact: true)
+                                .padding(.horizontal, 20)
+                        }
                     }
                 }
-                paletteBar
-                actionBar
-                HStack(spacing: 8) {
-                    Image(systemName: "cable.connector")
-                    Text((model.frozen ? "Frozen frame · " : "") + (model.demo ? "Demo · simulated temperatures" : (!model.live && model.image != nil ? "Last frame · " : "") + model.status)).lineLimit(2)
-                    Spacer()
-                    if model.picture != nil { Text("256 × 192").monospacedDigit().fixedSize() }
-                }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                if !typingScaleValue {
+                    paletteBar
+                    actionBar
+                    HStack(spacing: 8) {
+                        Image(systemName: "cable.connector")
+                        Text((model.frozen ? "Frozen frame · " : "") + (model.demo ? "Demo · simulated temperatures" : (!model.live && model.image != nil ? "Last frame · " : "") + model.status)).lineLimit(2)
+                        Spacer()
+                        if model.picture != nil { Text("256 × 192").monospacedDigit().fixedSize() }
+                    }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                }
             }.padding(geometry.size.width > 700 ? 24 : 14)
             }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -99,7 +104,6 @@ struct CameraScreen: View {
                     Button("OK", role: .cancel) { model.error = nil }
                 } message: { Text(model.error ?? "") }
         }
-        .sheet(isPresented: $editingScale) { ScaleRangeEditor(model: model) }
         .sheet(isPresented: $addingPalette) { PaletteCreator(store: palettes) }
         .sheet(item: $cloningPalette) { PaletteCreator(store: palettes, source: $0) }
         .sheet(item: $editingPalette) { PaletteCreator(store: palettes, editing: $0) }
@@ -138,6 +142,8 @@ struct CameraScreen: View {
             }.ignoresSafeArea().allowsHitTesting(false)
             VStack {
                 HStack(spacing: 12) {
+                    rotateButton
+                    mirrorButton
                     Spacer()
                     fullscreenButton
                 }
@@ -174,6 +180,8 @@ struct CameraScreen: View {
                 Text(model.live && !model.demo ? "P2 PRO · " + model.frameRate.components(separatedBy: " • ")[0] : "P2 PRO").font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
             }
             Spacer()
+            rotateButton
+            mirrorButton
             fullscreenButton
             Button {
                 if useModalSettings { modalControls = true }
@@ -188,7 +196,8 @@ struct CameraScreen: View {
                 RoundedRectangle(cornerRadius: fullscreen ? 0 : 24).fill(.black)
                 if let image = model.image {
                     let orientation = model.displayOrientation
-                    let width = min(max(1, geo.size.width - (fullscreen ? 0 : 60)), geo.size.height * orientation.aspectRatio)
+                    let scaleSpace: CGFloat = model.picture == nil || (fullscreen && !editingScale) ? 0 : (editingScale ? 180 : 100)
+                    let width = min(max(1, geo.size.width - scaleSpace), geo.size.height * orientation.aspectRatio)
                     let height = width / orientation.aspectRatio
                     HStack(spacing: 12) {
                         ZStack(alignment: .topLeading) {
@@ -213,7 +222,11 @@ struct CameraScreen: View {
                         .accessibilityIdentifier("thermalImage").accessibilityLabel("Thermal image. Spot temperature \(model.temperature(model.spotTemperature))")
                         .accessibilityValue("\(model.measurementRegion == nil ? "Entire image" : "Selected area"). Low \(model.temperature(model.minimumTemperature)); high \(model.temperature(model.maximumTemperature))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
-                        if !fullscreen, let picture = model.picture { colorScale(picture).frame(width: 36, height: height) }
+                        if !fullscreen, model.picture != nil {
+                            inlineScale.frame(width: editingScale ? 168 : 88, height: max(editingScale ? 268 : 140, height))
+                        } else if fullscreen && editingScale {
+                            Color.clear.frame(width: 168)
+                        }
                     }.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.imageRotationSteps)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .blur(radius: model.live ? 0 : 18)
@@ -234,10 +247,10 @@ struct CameraScreen: View {
                     }.font(.subheadline).foregroundStyle(.secondary)
                         .padding(24).accessibilityIdentifier("cameraConnectionStatus")
                 }
-                if fullscreen, model.live, let picture = model.picture {
+                if fullscreen, model.live, model.picture != nil {
                     HStack {
                         Spacer()
-                        colorScale(picture).frame(width: 36, height: min(260, geo.size.height * 0.38))
+                        inlineScale.frame(width: editingScale ? 168 : 88, height: min(editingScale ? 400 : 280, max(editingScale ? 268 : 180, geo.size.height - 180)))
                             .padding(6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
                     }.padding(.trailing, 12)
                 }
@@ -250,22 +263,11 @@ struct CameraScreen: View {
                     }
                     .allowsHitTesting(false).accessibilityHidden(true)
             }.clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 24))
-        }.frame(minHeight: 160)
+        }.frame(minHeight: editingScale ? 268 : 160)
             .matchedGeometryEffect(id: transitionID("viewfinder"), in: fullscreenTransition)
     }
-    private func colorScale(_ picture: ThermalPicture) -> some View {
-        VStack(spacing: 8) {
-            Text(model.temperature(picture.scale.upper, unit: false))
-            RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: picture.palette.stops.map(Color.init(rgb:)).reversed(), startPoint: .top, endPoint: .bottom)).frame(width: 8)
-            Text(model.temperature(picture.scale.lower, unit: false))
-            Text(model.unit).foregroundStyle(.secondary)
-        }.font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.8)).padding(.vertical, 8)
-            .accessibilityElement(children: .ignore).accessibilityIdentifier("colorScale")
-            .accessibilityLabel("Color scale")
-            .contentShape(Rectangle()).onTapGesture { editingScale = true }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Opens scale range controls")
-            .accessibilityValue("\(model.temperature(picture.scale.lower)) to \(model.temperature(picture.scale.upper)). Span " + String(format: "%.1f %@", (picture.scale.upper - picture.scale.lower) * (model.fahrenheit ? 1.8 : 1), model.unit))
+    private var inlineScale: some View {
+        ScaleRangeEditor(model: model, editing: $editingScale, typing: $typingScaleValue)
     }
     private func measurement(_ title: String, value: Double?, color: Color, large: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -316,11 +318,6 @@ struct CameraScreen: View {
                 Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
             }.buttonStyle(.plain).accessibilityLabel("Manage palettes").accessibilityIdentifier("managePalettes")
         }
-    }
-    private var scaleButton: some View {
-        Button(action: model.toggleScale) {
-            Label(model.lockedScale == nil ? "Lock scale" : "Use automatic scale", systemImage: model.lockedScale == nil ? "lock.open" : "lock.fill")
-        }.disabled(model.picture == nil).accessibilityIdentifier("toggleScaleLock")
     }
     private var freezeButton: some View {
         Button(action: model.toggleFreeze) {
@@ -393,25 +390,32 @@ struct CameraScreen: View {
             .accessibilityLabel(model.showOverlays ? "Hide measurement overlays" : "Show measurement overlays")
             .accessibilityValue(model.showOverlays ? "Shown" : "Hidden")
     }
+    private var rotateButton: some View {
+        Button(action: model.rotateImage) {
+            Image(systemName: "rotate.right").font(.title3)
+                .frame(width: 44, height: 44)
+                .background(fullscreen ? .black.opacity(0.55) : panel, in: Circle())
+        }.disabled(model.image == nil).accessibilityIdentifier("rotateImage")
+            .accessibilityLabel("Rotate clockwise. Current rotation \(model.imageRotation.rawValue * 90) degrees")
+    }
+    private var mirrorButton: some View {
+        Button(action: model.toggleMirror) {
+            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right").font(.title3)
+                .foregroundStyle(model.mirrored ? accent : .primary)
+                .frame(width: 44, height: 44)
+                .background(fullscreen ? .black.opacity(0.55) : panel, in: Circle())
+        }.disabled(model.image == nil).accessibilityIdentifier("mirrorImage")
+            .accessibilityLabel(model.mirrored ? "Turn off mirroring" : "Mirror image horizontally")
+            .accessibilityAddTraits(model.mirrored ? .isSelected : [])
+    }
     private var cameraMenu: some View {
         Menu {
             Section {
                 freezeButton
-                scaleButton
-                Button("Scale range…", systemImage: "slider.horizontal.3") { editingScale = true }
-                    .disabled(model.picture == nil).accessibilityIdentifier("editScaleRange")
             }
             Section("Measurements") {
                 areaButton
                 overlayVisibilityButton
-            }
-            Section("Image") {
-                Button("Rotate clockwise", systemImage: "rotate.right", action: model.rotateImage)
-                    .disabled(model.image == nil).accessibilityIdentifier("rotateImage")
-                    .accessibilityLabel("Rotate clockwise. Current rotation \(model.imageRotation.rawValue * 90) degrees")
-                Button("Mirror image horizontally", systemImage: model.mirrored ? "checkmark" : "arrow.left.and.right", action: model.toggleMirror)
-                    .disabled(model.image == nil).accessibilityIdentifier("mirrorImage")
-                    .accessibilityLabel(model.mirrored ? "Turn off mirroring" : "Mirror image horizontally")
             }
         } label: {
             VStack(alignment: .leading, spacing: 4) {

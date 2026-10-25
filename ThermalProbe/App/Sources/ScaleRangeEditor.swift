@@ -1,159 +1,226 @@
 import SwiftUI
 import ThermalProbeCore
 
-/// Draft edits stay local until Apply, including switching between automatic and locked.
+/// An inline legend that expands into a range slider; values edit in their handles.
 struct ScaleRangeEditor: View {
     @ObservedObject var model: CameraModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var automatic: Bool
-    @State private var low: String
-    @State private var midpoint: String
-    @State private var high: String
-    private let fahrenheit: Bool
-    private let locale = Locale.current
-    private enum Field: String { case low = "Low", midpoint = "Midpoint", high = "High" }
-    @FocusState private var focused: Field?
+    @Binding var editing: Bool
+    @Binding var typing: Bool
+    @State private var domain: ThermalScale?
+    @State private var dragStart: ThermalScale?
+    @State private var activeField: ThermalScale.Handle?
+    @State private var entryScale: ThermalScale?
+    @State private var text = ""
+    @State private var error: String?
 
-    init(model: CameraModel) {
-        self.model = model
-        fahrenheit = model.fahrenheit
-        let scale = model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30)
-        let lower = model.fahrenheit ? scale.lower * 1.8 + 32 : scale.lower
-        let upper = model.fahrenheit ? scale.upper * 1.8 + 32 : scale.upper
-        _automatic = State(initialValue: model.lockedScale == nil)
-        _low = State(initialValue: Self.format(lower))
-        _midpoint = State(initialValue: Self.format((lower + upper) / 2))
-        _high = State(initialValue: Self.format(upper))
+    private var scale: ThermalScale { entryScale ?? model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30) }
+    private var span: Double { scale.upper - scale.lower }
+    private var gradient: LinearGradient {
+        LinearGradient(colors: model.palette.stops.reversed().map(Color.init(rgb:)), startPoint: .top, endPoint: .bottom)
     }
-
-    private static func format(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...3)))
+    private func displayed(_ value: Double) -> Double { model.fahrenheit ? value * 1.8 + 32 : value }
+    private func celsius(_ value: Double) -> Double { model.fahrenheit ? (value - 32) / 1.8 : value }
+    private func value(_ field: ThermalScale.Handle, in scale: ThermalScale) -> Double {
+        switch field { case .low: scale.lower; case .high: scale.upper; case .midpoint: (scale.lower + scale.upper) / 2 }
     }
-    private var unit: String { fahrenheit ? "°F" : "°C" }
-    private func number(_ text: String) -> Double? {
-        guard let value = try? Double(text, format: .number.locale(locale), lenient: false), value.isFinite else { return nil }
-        return value
+    private func title(_ field: ThermalScale.Handle) -> String {
+        switch field { case .low: "Low"; case .high: "High"; case .midpoint: "Mid" }
     }
-    private func celsius(_ value: Double) -> Double { fahrenheit ? (value - 32) / 1.8 : value }
-    private var range: ThermalScale? {
-        guard let lower = number(low), let upper = number(high), number(midpoint) != nil,
-              celsius(lower) >= -1000, celsius(upper) <= 2000,
-              celsius(upper) - celsius(lower) >= 0.499999 else { return nil }
-        return ThermalScale(minimum: celsius(lower), maximum: celsius(upper))
+    private func identifier(_ field: ThermalScale.Handle) -> String {
+        switch field { case .low: "Low"; case .high: "High"; case .midpoint: "Midpoint" }
     }
-    private func value(_ field: Field) -> String {
-        switch field { case .low: low; case .midpoint: midpoint; case .high: high }
-    }
-    private func binding(_ field: Field) -> Binding<String> {
-        switch field { case .low: $low; case .midpoint: $midpoint; case .high: $high }
-    }
-    private func synchronize(_ field: Field) {
-        if field == .midpoint {
-            if let center = number(midpoint), let lower = number(low), let upper = number(high) {
-                let halfSpan = (upper - lower) / 2
-                low = Self.format(center - halfSpan)
-                high = Self.format(center + halfSpan)
-            }
-        } else if let lower = number(low), let upper = number(high) {
-            midpoint = Self.format((lower + upper) / 2)
-        }
-    }
-    private func fitFrame() {
-        guard let frame = model.picture?.frame else { return }
-        let scale = ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: model.minimumColorSpan)
-        let lower = fahrenheit ? scale.lower * 1.8 + 32 : scale.lower
-        let upper = fahrenheit ? scale.upper * 1.8 + 32 : scale.upper
-        low = Self.format(lower); high = Self.format(upper); midpoint = Self.format((lower + upper) / 2)
-        automatic = false
-        focused = nil
+    private func reframe() {
+        let padding = max(1, span * 0.25)
+        domain = ThermalScale(minimum: scale.lower - padding, maximum: scale.upper + padding)
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Scale mode", selection: $automatic) {
-                        Text("Automatic").tag(true)
-                        Text("Locked").tag(false)
-                    }.pickerStyle(.segmented).accessibilityIdentifier("scaleMode")
-                } footer: {
-                    Text(automatic ? "The color range follows the scene. Lock it to use your own temperatures." : "The color range stays fixed as the scene changes. Temperature readings are unchanged.")
+        VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                Button {
+                    cancelEntry()
+                    model.toggleScale()
+                    reframe()
+                } label: {
+                    Image(systemName: model.lockedScale == nil ? "lock.open" : "lock.fill")
+                        .frame(width: 44, height: 44)
+                }.accessibilityIdentifier("toggleScaleLock")
+                    .accessibilityLabel(model.lockedScale == nil ? "Lock scale" : "Use automatic scale")
+                    .accessibilityValue(model.lockedScale == nil ? "Automatic" : "Locked")
+                Button {
+                    guard commitEntry() else { return }
+                    editing.toggle()
+                    reframe()
+                } label: {
+                    Image(systemName: editing ? "checkmark" : "pencil").frame(width: 44, height: 44)
+                }.accessibilityIdentifier("editScaleRange")
+                    .accessibilityLabel(editing ? "Finish editing scale" : "Edit scale range")
+                    .accessibilityValue(editing ? "Editing" : "Closed")
+            }.font(.body.weight(.medium)).buttonStyle(.plain)
+            if editing {
+                slider
+                if let error {
+                    Text(error).font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("scaleRangeError")
+                } else {
+                    Text("\(model.lockedScale == nil ? "Auto" : "Locked") · \(model.unit)")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
-                Section {
-                    VStack(spacing: 8) {
-                        LinearGradient(colors: model.palette.stops.map(Color.init(rgb:)), startPoint: .leading, endPoint: .trailing)
-                            .frame(height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
-                        HStack {
-                            Text(low); Spacer(); Text(midpoint); Spacer(); Text(high + " " + unit)
-                        }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }.accessibilityHidden(true)
-                    rangeField(.low)
-                    rangeField(.midpoint)
-                    rangeField(.high)
-                } header: { Text("Temperature range · \(unit)") }
-                footer: {
-                    if !automatic, range == nil {
-                        Text("Enter valid temperatures with High at least \(fahrenheit ? "0.9°F" : "0.5°C") above Low, between \(fahrenheit ? "−1768°F and 3632°F" : "−1000°C and 2000°C").")
-                            .foregroundStyle(.orange).accessibilityIdentifier("scaleRangeError")
-                    } else {
-                        Text("Move Midpoint to shift the entire range without changing its width. Change Low or High to widen or narrow it.")
-                    }
-                }.disabled(automatic)
-                Section {
-                    Button("Fit current frame", systemImage: "arrow.up.left.and.arrow.down.right", action: fitFrame)
-                        .disabled(model.picture == nil)
-                } footer: {
-                    Text("Choose a starting range from the current image, then adjust it. Changes take effect when you tap Apply.")
+                if typing {
+                    Button("Cancel entry", action: cancelEntry).font(.caption).frame(minHeight: 44)
+                        .accessibilityIdentifier("cancelScaleEntry")
+                } else {
+                    Button("Fit scene") {
+                        cancelEntry()
+                        if let frame = model.picture?.frame {
+                            model.setScale(ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: model.minimumColorSpan))
+                            reframe()
+                        }
+                    }.font(.caption).frame(minHeight: 44).accessibilityIdentifier("fitScaleRange")
                 }
+            } else {
+                VStack(spacing: 6) {
+                    Text(model.temperature(scale.upper, unit: false))
+                    RoundedRectangle(cornerRadius: 4).fill(gradient).frame(width: 8)
+                    Text(model.temperature(scale.lower, unit: false))
+                    Text("\(model.lockedScale == nil ? "Auto" : "Locked") · \(model.unit)").foregroundStyle(.secondary)
+                }.font(.caption2.monospacedDigit()).padding(.bottom, 8)
             }
-            .navigationTitle("Scale range")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        model.setScale(automatic ? nil : range)
-                        dismiss()
-                    }.disabled(!automatic && range == nil).accessibilityIdentifier("applyScaleRange")
-                }
-            }
-        }.presentationDetents([.large])
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("colorScale")
+        .accessibilityLabel("Color scale")
+        .accessibilityValue("\(model.temperature(scale.lower)) to \(model.temperature(scale.upper)). Span " + String(format: "%.1f %@", span * (model.fahrenheit ? 1.8 : 1), model.unit))
+        .onChange(of: editing) { _, open in if open { reframe() } else { cancelEntry() } }
+        .onChange(of: model.fahrenheit) { _, _ in cancelEntry() }
+        .onChange(of: model.picture?.scale) { _, _ in
+            if model.lockedScale == nil, activeField == nil, dragStart == nil { reframe() }
+        }
+        .onDisappear { cancelEntry() }
     }
 
-    private func rangeField(_ field: Field) -> some View {
-        HStack(spacing: 12) {
-            Text(field.rawValue).frame(width: 76, alignment: .leading)
-            TextField(field.rawValue, text: binding(field))
-                .keyboardType(.numbersAndPunctuation).submitLabel(.done).multilineTextAlignment(.trailing)
-                .monospacedDigit().focused($focused, equals: field)
-                .accessibilityIdentifier("scale\(field.rawValue)")
-                .accessibilityLabel("\(field.rawValue) temperature in \(unit)")
-                .onChange(of: value(field)) { _, _ in
-                    if focused == field { synchronize(field) }
-                }
-                .onSubmit { synchronize(field); focused = nil }
-            if focused == field, !value(field).isEmpty {
-                Button { binding(field).wrappedValue = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 32, height: 44)
-                }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Clear \(field.rawValue.lowercased()) temperature")
-                    .accessibilityIdentifier("scale\(field.rawValue)Clear")
+    private var slider: some View {
+        GeometryReader { geometry in
+            let height = max(144, Double(geometry.size.height))
+            let limits = domain ?? scale
+            let travel = height - 44
+            let position: (Double) -> Double = { v in
+                22 + min(1, max(0, (limits.upper - v) / (limits.upper - limits.lower))) * travel
             }
-            Text(unit).foregroundStyle(.secondary)
-            HStack(spacing: 0) {
-                Button { step(field, by: -0.5) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Decrease \(field.rawValue.lowercased())")
-                Divider().frame(height: 20)
-                Button { step(field, by: 0.5) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Increase \(field.rawValue.lowercased())")
-            }.buttonStyle(.borderless).background(.quaternary, in: Capsule())
-        }
+            // Keep all three hit targets separate even for a very narrow temperature range.
+            let middle = min(height - 70, max(70, position(value(.midpoint, in: scale))))
+            let high = min(middle - 48, position(scale.upper))
+            let low = max(middle + 48, position(scale.lower))
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.08))
+                    .frame(width: 12, height: travel).offset(x: 8, y: 22)
+                RoundedRectangle(cornerRadius: 3).fill(gradient)
+                    .frame(width: 12, height: max(1, position(scale.lower) - position(scale.upper)))
+                    .offset(x: 8, y: position(scale.upper))
+                ForEach(ThermalScale.Handle.allCases, id: \.self) { field in
+                    let y = field == .high ? high : field == .low ? low : middle
+                    Path { path in
+                        path.move(to: CGPoint(x: 14, y: position(value(field, in: scale))))
+                        path.addLine(to: CGPoint(x: 28, y: y))
+                    }.stroke(.white.opacity(0.55), lineWidth: 1).allowsHitTesting(false)
+                    handle(field, travel: travel).frame(width: max(1, geometry.size.width - 28), height: 44)
+                        .offset(x: 28, y: y - 22)
+                }
+            }
+        }.frame(minHeight: 144)
     }
-    private func step(_ field: Field, by amount: Double) {
-        guard let current = number(value(field)) else { return }
-        focused = nil
-        binding(field).wrappedValue = Self.format(current + amount)
-        synchronize(field)
+
+    private func handle(_ field: ThermalScale.Handle, travel: Double) -> some View {
+        HStack(spacing: 0) {
+            // The grip owns dragging; the number owns tapping, so editing never moves the range.
+            HStack(spacing: 2) {
+                Text(title(field)).font(.caption2).lineLimit(1)
+                Image(systemName: "arrow.up.and.down").font(.system(size: 9))
+            }.foregroundStyle(.secondary)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 3).onChanged { gesture in
+                    guard activeField == nil else { return }
+                    if dragStart == nil { reframe(); dragStart = scale }
+                    guard let initial = dragStart, let domain else { return }
+                    let delta = -Double(gesture.translation.height) / max(1, travel) * (domain.upper - domain.lower)
+                    let target = (displayed(value(field, in: initial) + delta) * 10).rounded() / 10
+                    if let updated = initial.setting(field, celsius: celsius(target), clamped: true) { model.setScale(updated) }
+                }.onEnded { _ in dragStart = nil; reframe() })
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("scale\(identifier(field))Drag")
+                .accessibilityLabel("Drag \(title(field).lowercased()) temperature")
+                .accessibilityValue(model.temperature(value(field, in: scale)))
+                .accessibilityAdjustableAction { direction in
+                    let step = model.fahrenheit ? 0.5 / 1.8 : 0.5
+                    let target = value(field, in: scale) + (direction == .increment ? step : -step)
+                    if let updated = scale.setting(field, celsius: target, clamped: true) { model.setScale(updated); reframe() }
+                }
+            if activeField == field {
+                InlineScaleNumber(text: $text, identifier: "scale\(identifier(field))", label: "\(title(field)) temperature in \(model.unit)", commit: commitEntry)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                Button {
+                    guard commitEntry() else { return }
+                    entryScale = scale
+                    text = displayed(value(field, in: scale)).formatted(.number.precision(.fractionLength(0...3)))
+                    activeField = field; typing = true; error = nil
+                } label: {
+                    Text(model.temperature(value(field, in: scale), unit: false))
+                        .font(.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.plain).accessibilityIdentifier("scale\(identifier(field))Value")
+                    .accessibilityLabel("Edit \(title(field).lowercased()) temperature")
+                    .accessibilityValue(model.temperature(value(field, in: scale)))
+            }
+        }.background(.white.opacity(activeField == field ? 0.15 : 0.08), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    @discardableResult private func commitEntry() -> Bool {
+        guard let field = activeField else { return true }
+        guard let number = try? Double(text, format: .number.locale(.current), lenient: false),
+              let updated = scale.setting(field, celsius: celsius(number)) else {
+            error = "Use a valid range (at least \(model.fahrenheit ? "0.9°F" : "0.5°C"))."
+            return false
+        }
+        model.setScale(updated)
+        cancelEntry(); reframe()
+        return true
+    }
+    private func cancelEntry() { activeField = nil; entryScale = nil; typing = false; error = nil }
+}
+
+/// Select the existing number on entry, allowing replacement with one tap and typing.
+private struct InlineScaleNumber: UIViewRepresentable {
+    @Binding var text: String
+    let identifier: String
+    let label: String
+    let commit: () -> Bool
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.keyboardType = .numbersAndPunctuation
+        field.returnKeyType = .done
+        field.textAlignment = .center
+        field.font = .monospacedDigitSystemFont(ofSize: 16, weight: .regular)
+        field.textColor = .white
+        field.adjustsFontSizeToFitWidth = true
+        field.minimumFontSize = 12
+        field.accessibilityIdentifier = identifier; field.accessibilityLabel = label
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        field.text = text
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        DispatchQueue.main.async { field.becomeFirstResponder(); field.selectAll(nil) }
+        return field
+    }
+    func updateUIView(_ uiView: UITextField, context: Context) { context.coordinator.parent = self }
+    static func dismantleUIView(_ uiView: UITextField, coordinator: Coordinator) { uiView.resignFirstResponder() }
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: InlineScaleNumber
+        init(_ parent: InlineScaleNumber) { self.parent = parent }
+        @objc func changed(_ field: UITextField) { parent.text = field.text ?? "" }
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            if parent.commit() { textField.resignFirstResponder(); return true }
+            return false
+        }
     }
 }

@@ -128,6 +128,28 @@ public struct ThermalScale: Equatable, Sendable {
     public func index(for celsius: Double) -> Int {
         max(0, min(255, Int((celsius - lower) / (upper - lower) * 255)))
     }
+    public enum Handle: String, CaseIterable, Sendable { case low, midpoint, high }
+    /// Numeric entry rejects invalid limits; dragging clamps at the same boundaries.
+    /// Moving the midpoint translates both ends without changing their separation.
+    public func setting(_ handle: Handle, celsius value: Double, clamped: Bool = false) -> Self? {
+        guard value.isFinite, lower.isFinite, upper.isFinite,
+              lower >= -1000, upper <= 2000, upper - lower >= 0.499999 else { return nil }
+        let halfSpan = (upper - lower) / 2
+        let bounds: ClosedRange<Double>
+        switch handle {
+        case .low: bounds = -1000...(upper - 0.5)
+        case .high: bounds = (lower + 0.5)...2000
+        case .midpoint: bounds = (-1000 + halfSpan)...(2000 - halfSpan)
+        }
+        // Unit conversion can put an otherwise exact 0.9°F gap just below 0.5°C.
+        guard clamped || (value >= bounds.lowerBound - 1e-9 && value <= bounds.upperBound + 1e-9) else { return nil }
+        let result = min(bounds.upperBound, max(bounds.lowerBound, value))
+        switch handle {
+        case .low: return Self(minimum: result, maximum: upper)
+        case .high: return Self(minimum: lower, maximum: result)
+        case .midpoint: return Self(minimum: result - halfSpan, maximum: result + halfSpan)
+        }
+    }
 }
 public struct ThermalPixel: Equatable, Sendable {
     public let x: Int, y: Int
