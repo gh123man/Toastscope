@@ -3,7 +3,7 @@
   "build": 47,
   "driver_build": 12,
   "prepared_at": "2026-10-25T14:47:20.469908+00:00",
-  "status": "waiting-for-device-unlock",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "99ed8adf0c3a1f64c7f4c6c5df0fcbcada571891",
   "purpose": "Restore visible rotation and mirror icons; replace the scale sheet with inline range handles, direct number editing, and adjacent lock and pencil buttons.",
@@ -11,11 +11,11 @@
     "66 core tests passed, including endpoint validation, midpoint translation, drag limits and Fahrenheit conversion precision",
     "Targeted iPad simulator checks passed for Celsius and Fahrenheit input, midpoint and endpoint dragging, invalid input cancellation, portrait and fullscreen layouts, rotation, mirroring and gallery capture",
     "Unsigned iOS build passed",
-    "Signed iOS build 47 passed; deep strict codesign verification passed"
+    "Signed iOS build 47 passed; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded after device unlock; device app inventory confirms build 47"
   ],
   "pending_checks": [
-    "Physical iPad installation and launch",
-    "User review of inline scale controls on the physical iPad"
+    "User review of inline scale controls on the physical iPad; installation alone does not verify live camera behavior"
   ],
   "files_sha256": {
     "ThermalProbe": "c8e7375125a5fde7c187a2681bb282b57724f2c318d4bf7a71d00906cdcd44e7",
@@ -24,8 +24,9 @@
   },
   "last_attempt_at": "2026-10-25T14:49:08.842529+00:00",
   "installation_notes": [
-    "Initial deployment connection reset; reconnect succeeded over the local network",
-    "Installation service failed with IXRemoteErrorDomain code 5; device lock-state query reports passcode required",
-    "User asked to unlock the iPad before retrying; installation and launch are not yet verified"
-  ]
+    "Initial connection reset and installation-service failure occurred while device reported passcode required",
+    "After the user unlocked the iPad, installation, launch and build inventory verification succeeded"
+  ],
+  "deployment_commit": "d9a105c48f723abf13f6825f4981e83557854e5a",
+  "deployed_at": "2026-10-25T14:50:05.947966+00:00"
 }
