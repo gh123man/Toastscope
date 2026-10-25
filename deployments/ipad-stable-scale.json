@@ -3,7 +3,7 @@
   "build": 48,
   "driver_build": 12,
   "prepared_at": "2026-10-25T15:07:41.003024+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "061be291b5d86c9b1ade3f74678247fce4ac1512",
   "purpose": "Restore original amber icon behavior and make inline range dragging stable with immediate palette recoloring.",
@@ -11,15 +11,17 @@
     "68 core tests passed, including bounded scale edits and recoloring without changing measured temperatures",
     "Targeted iPad simulator checks passed for original amber icon states, numeric range editing, automatic mode, repeated drag positions and rendered color changes",
     "Unsigned iOS build passed",
-    "Signed iOS build 48 passed; deep strict codesign verification passed"
+    "Signed iOS build 48 passed; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded after device unlock; device app inventory confirms build 48"
   ],
   "pending_checks": [
-    "Installation and launch on the physical iPad",
-    "User review of live camera and scale interactions on the physical iPad"
+    "User review of live camera and scale interactions on the physical iPad; installation alone does not verify camera behavior"
   ],
   "files_sha256": {
     "ThermalProbe": "bb685bf8b5fbbd4e7b7aaefd26747c30b6bcb617d9b39b8c6a88e28c94a31116",
     "ThermalProbe.debug.dylib": "e468d5e890d80a4508b8d04ff9082cb46d16145e5c7730483450888e3920dfb5",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "3847d6c055b2ed7dafef853f6036fe38a84dcbb529aa39477a1f81896957a237"
-  }
+  },
+  "deployment_commit": "46f65d4a57118536f79966e2652f6e9d0cb383d1",
+  "deployed_at": "2026-10-25T15:09:43.848616+00:00"
 }
