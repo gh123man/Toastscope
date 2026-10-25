@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-compact-scale",
+  "build": 49,
+  "driver_build": 12,
+  "prepared_at": "2026-10-25T15:21:10.343140+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "38f8d30435654f01221be6cc9ae4e21d8efd945b",
+  "purpose": "Keep the live gradient and high/mid/low labels visible outside edit mode, and animate a viewport zoom after compressed ranges stabilize without changing the selected temperatures.",
+  "validation": [
+    "71 core tests passed, including zoom delay, interaction deferral, drift and sensor-noise handling",
+    "Targeted iPad simulator checks passed for compact live labels, delayed zoom without changing temperature limits, portrait fullscreen, stable dragging and Fahrenheit editing",
+    "Unsigned iOS build passed",
+    "Signed iOS build 49 passed; deep strict codesign verification passed"
+  ],
+  "pending_checks": [
+    "Installation and launch on the physical iPad",
+    "User review of live scale and zoom behavior on the physical iPad"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "a8687d86d8d1275a6c1f3fbb05f8e72aeb3753ea4eee83ab86e397803c06cf07",
+    "ThermalProbe.debug.dylib": "666199349fd2b68211d703ffa939eccaa16b6a06591cc33ddee2905cabce6232",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "d4ce5f10d105fe057fd5bee619954ea687bee7acfbf60b4fbd238f0cfd68573e"
+  }
+}
