@@ -223,7 +223,7 @@ struct CameraScreen: View {
                         .accessibilityValue("\(model.measurementRegion == nil ? "Entire image" : "Selected area"). Low \(model.temperature(model.minimumTemperature)); high \(model.temperature(model.maximumTemperature)). Color range \(model.temperature(model.picture?.scale.lower)) to \(model.temperature(model.picture?.scale.upper))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if !fullscreen, model.picture != nil {
-                            inlineScale.frame(width: editingScale ? 168 : 88, height: max(editingScale ? 268 : 140, height))
+                            inlineScale.frame(width: editingScale ? 168 : 88, height: max(editingScale ? 268 : 224, height))
                         } else if fullscreen && editingScale {
                             Color.clear.frame(width: 168)
                         }
@@ -250,7 +250,7 @@ struct CameraScreen: View {
                 if fullscreen, model.live, model.picture != nil {
                     HStack {
                         Spacer()
-                        inlineScale.frame(width: editingScale ? 168 : 88, height: min(editingScale ? 400 : 280, max(editingScale ? 268 : 180, geo.size.height - 180)))
+                        inlineScale.frame(width: editingScale ? 168 : 88, height: min(editingScale ? 400 : 280, max(editingScale ? 268 : 224, geo.size.height - 180)))
                             .padding(6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
                     }.padding(.trailing, 12)
                 }
@@ -263,7 +263,7 @@ struct CameraScreen: View {
                     }
                     .allowsHitTesting(false).accessibilityHidden(true)
             }.clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 24))
-        }.frame(minHeight: editingScale ? 268 : 160)
+        }.frame(minHeight: editingScale ? 268 : 224)
             .matchedGeometryEffect(id: transitionID("viewfinder"), in: fullscreenTransition)
     }
     private var inlineScale: some View {

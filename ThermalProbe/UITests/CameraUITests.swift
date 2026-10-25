@@ -80,6 +80,62 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(image.label, measurement)
         save("stable-slider-recolored-preview")
     }
+    func testCompactScaleRetainsLiveRailAndSettlesCompressedRange() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["editScaleRange"].waitForExistence(timeout: 10))
+        let track = app.descendants(matching: .any).matching(identifier: "scaleTrack").firstMatch
+        let scale = app.descendants(matching: .any).matching(identifier: "colorScale").firstMatch
+        let highLabel = app.staticTexts["scaleHighLabel"]
+        XCTAssertTrue(highLabel.exists)
+        XCTAssertTrue(app.staticTexts["scaleMidpointLabel"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "scaleHighDrag").firstMatch.exists)
+        app.buttons["editScaleRange"].tap()
+        enterScale("Low", "10", in: app)
+        enterScale("High", "50", in: app)
+        let axis = track.value as? String
+        let editingWidth = scale.frame.width
+        app.buttons["editScaleRange"].tap()
+        XCTAssertEqual(track.value as? String, axis, "Closing the editor preserves the live rail's axis")
+        XCTAssertEqual(highLabel.value as? String, "50.0 °C")
+        XCTAssertEqual(app.staticTexts["scaleMidpointLabel"].value as? String, "30.0 °C")
+        XCTAssertLessThan(scale.frame.width, editingWidth)
+        save("compact-scale-locked")
+        app.buttons["toggleScaleLock"].tap()
+        let liveLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != '50.0 °C'"), object: highLabel)
+        XCTAssertEqual(XCTWaiter.wait(for: [liveLabel], timeout: 5), .completed)
+        XCTAssertEqual(app.buttons["toggleScaleLock"].value as? String, "Automatic")
+        save("compact-scale-automatic")
+        app.buttons["editScaleRange"].tap()
+        enterScale("Low", "10", in: app)
+        enterScale("High", "50", in: app)
+        let wideAxis = track.value as? String ?? ""
+        let high = app.descendants(matching: .any).matching(identifier: "scaleHighDrag").firstMatch
+        let low = app.descendants(matching: .any).matching(identifier: "scaleLowDrag").firstMatch
+        let distance = (low.frame.midY - high.frame.midY) * 0.85
+        let from = high.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: XCUIGestureVelocity(rawValue: 160), thenHoldForDuration: 0.3)
+        let selectedRange = scale.value as? String
+        let zoomed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", wideAxis), object: track)
+        XCTAssertEqual(XCTWaiter.wait(for: [zoomed], timeout: 5), .completed)
+        XCTAssertEqual(scale.value as? String, selectedRange, "Zooming the axis must not change the selected range")
+        save("settled-scale-zoom")
+        let fittedAxis = track.value as? String
+        app.buttons["editScaleRange"].tap()
+        XCTAssertEqual(track.value as? String, fittedAxis)
+        XCTAssertEqual(scale.value as? String, selectedRange)
+        save("compact-scale-after-zoom")
+        app.buttons["toggleFullscreen"].tap()
+        XCTAssertTrue(highLabel.isHittable)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(highLabel.isHittable)
+        XCTAssertTrue(app.staticTexts["scaleLowLabel"].isHittable)
+        save("compact-scale-portrait-fullscreen")
+    }
+
     private func cameraAction(_ identifier: String, in app: XCUIApplication) {
         app.buttons["cameraMenu"].tap()
         let action = app.buttons[identifier]

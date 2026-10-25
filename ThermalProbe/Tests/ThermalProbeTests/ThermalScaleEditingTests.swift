@@ -2,6 +2,55 @@ import XCTest
 @testable import ThermalProbeCore
 
 final class ThermalScaleEditingTests: XCTestCase {
+    func testCompressedViewportWaitsForStableRangeAndNeverChangesScale() {
+        var viewport = ThermalScaleViewport()
+        viewport.fit(ThermalScale(minimum: 0, maximum: 100))
+        let original = viewport.domain
+        let narrow = ThermalScale(minimum: 20, maximum: 30)
+        viewport.update(narrow, interacting: false, now: 0)
+        viewport.update(narrow, interacting: false, now: 1.49)
+        XCTAssertEqual(viewport.domain, original)
+        viewport.update(narrow, interacting: false, now: 1.5)
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 17.5, maximum: 32.5))
+        XCTAssertEqual(narrow, ThermalScale(minimum: 20, maximum: 30))
+        let zoomed = viewport.domain
+        viewport.update(narrow, interacting: false, now: 100)
+        XCTAssertEqual(viewport.domain, zoomed, "Do not repeatedly zoom an already readable range")
+    }
+    func testViewportDefersZoomDuringInteractionAndContinuingDrift() {
+        var viewport = ThermalScaleViewport()
+        viewport.fit(ThermalScale(minimum: 0, maximum: 100))
+        let original = viewport.domain
+        let narrow = ThermalScale(minimum: 20, maximum: 30)
+        viewport.update(narrow, interacting: false, now: 0)
+        viewport.update(narrow, interacting: true, now: 2)
+        XCTAssertEqual(viewport.domain, original)
+        viewport.update(narrow, interacting: false, now: 3)
+        viewport.update(narrow, interacting: false, now: 4)
+        XCTAssertEqual(viewport.domain, original, "Release starts a fresh settling interval")
+        viewport.update(narrow, interacting: true, now: 4)
+        for step in 0...20 {
+            viewport.update(ThermalScale(minimum: 20 + Double(step) * 0.2, maximum: 30 + Double(step) * 0.2),
+                            interacting: false, now: 4 + Double(step) * 0.25)
+        }
+        XCTAssertEqual(viewport.domain, original, "Cumulative drift must reset settling")
+        viewport.update(ThermalScale(minimum: 24, maximum: 34), interacting: false, now: 11)
+        XCTAssertNotEqual(viewport.domain, original)
+    }
+    func testViewportToleratesNoiseAndFollowsEscapingAutomaticRange() {
+        var viewport = ThermalScaleViewport()
+        viewport.fit(ThermalScale(minimum: 0, maximum: 100))
+        viewport.update(ThermalScale(minimum: 20, maximum: 30), interacting: false, now: 0)
+        viewport.update(ThermalScale(minimum: 20.1, maximum: 30.1), interacting: false, now: 1.5)
+        XCTAssertEqual(viewport.domain?.lower ?? .nan, 17.6, accuracy: 0.001)
+        let original = viewport.domain
+        let escaped = ThermalScale(minimum: 40, maximum: 50)
+        viewport.update(escaped, interacting: true, now: 2)
+        XCTAssertEqual(viewport.domain, original)
+        viewport.update(escaped, interacting: false, now: 3)
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 37.5, maximum: 52.5))
+    }
+
     func testSliderKeepsItsDomainAndClampsAtVisibleEnds() throws {
         let scale = ThermalScale(minimum: 20, maximum: 40)
         let domain = ThermalScale(minimum: 10, maximum: 50)
