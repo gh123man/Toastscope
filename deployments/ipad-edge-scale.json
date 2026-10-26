@@ -3,7 +3,7 @@
   "build": 52,
   "driver_build": 12,
   "prepared_at": "2026-10-26T13:59:03.665995+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "61200e21bf6acc1226ccf190a417896f4dc3b9c8",
   "purpose": "Reserve signed three-digit label width and expand the axis at manual drag boundaries while preserving selected temperatures and continuous gesture motion.",
@@ -11,15 +11,17 @@
     "75 core tests passed, including expansion at both ends, midpoint behavior, hard limits and automatic cooldown after expansion",
     "Targeted iPad simulator checks passed for unchanged preview/control positions across 99.9 to 100, continuous drags beyond both former axis limits, compact layout and existing drag/color behavior",
     "Unsigned iOS build passed",
-    "Signed iOS build 52 passed; deep strict codesign verification passed"
+    "Signed iOS build 52 passed; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded; device app inventory confirms build 52"
   ],
   "pending_checks": [
-    "Installation and launch on the physical iPad",
-    "User review of label stability and manual edge expansion on the physical iPad"
+    "User review of label stability and manual edge expansion on the physical iPad; installation alone does not verify camera behavior"
   ],
   "files_sha256": {
     "ThermalProbe": "db5fa40c82e6ea2a3bea1f91dcacbcd5e22ac699a432a337d08e3551993eca21",
     "ThermalProbe.debug.dylib": "99f85ad30dfa4f969cca6373ff1d7e5dba61b387db7d42ccf8dc26af68f11906",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "ceb72072bc680ce45026ae6c6511030206c9951bec55c0146be6162780217e01"
-  }
+  },
+  "deployment_commit": "8ae507e17151a05bfdca3220b2a1ca4f75c34880",
+  "deployed_at": "2026-10-26T13:59:49.072655+00:00"
 }
