@@ -3,7 +3,7 @@
   "build": 57,
   "driver_build": 12,
   "prepared_at": "2026-10-26T15:32:26.274123+00:00",
-  "status": "installed-awaiting-device-connection",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "5dada66f570476298875c50eed9a8f1e9e737f01",
   "purpose": "Live filmstrip scrubbing with bounded fast previews and full super-sampling after release, immediate measurement overlays without reconstruction, and recordings mixed with photos by capture date.",
@@ -14,10 +14,10 @@
     "Raw recording, restart, playback, super-sampled preview, and rendered MP4 sharing regression passed",
     "Visually inspected filmstrip playback and mixed gallery screenshots",
     "iOS build passed; signed build 57 and driver 12 verified with deep strict codesign verification",
-    "Physical iPad installation succeeded; launch and inventory verification interrupted by a disconnected development tunnel"
+    "Physical iPad installation succeeded; launch and inventory verification interrupted by a disconnected development tunnel",
+    "After reconnecting, physical iPad inventory confirms build 57 and app launch succeeded"
   ],
   "pending_checks": [
-    "Reconnect the physical iPad development tunnel, verify installed build 57 in device inventory, and launch the app",
     "User evaluation of scrub and crosshair responsiveness with real-camera recordings"
   ],
   "files_sha256": {
@@ -26,5 +26,6 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "3a7ab3d2843fe1818caaf7f8fcd67bd49cade68233ede8366ea071559cb6068b"
   },
   "deployment_commit": "0873c8d53aadb39153f4d17b5cf85148417eab6d",
-  "installed_at": "2026-10-26T15:34:56.994430+00:00"
+  "installed_at": "2026-10-26T15:34:56.994430+00:00",
+  "deployed_at": "2026-10-26T15:36:48.721818+00:00"
 }
