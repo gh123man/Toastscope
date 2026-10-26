@@ -330,12 +330,6 @@ struct CameraScreen: View {
             }.buttonStyle(.plain).accessibilityLabel("Manage palettes").accessibilityIdentifier("managePalettes")
         }
     }
-    private var freezeButton: some View {
-        Button(action: model.toggleFreeze) {
-            Label(model.frozen ? "Resume" : "Freeze", systemImage: model.frozen ? "play.fill" : "pause.fill")
-                .frame(minWidth: 44, minHeight: 36)
-        }.accessibilityIdentifier("freeze").disabled(model.image == nil).font(.subheadline.weight(.medium))
-    }
     private var galleryButton: some View {
         Button { gallery.path = []; model.showGallery = true } label: {
             VStack(spacing: 4) {
@@ -377,30 +371,6 @@ struct CameraScreen: View {
                     .accessibilityValue("\(model.savedCaptureCount) captures saved")
                     .matchedGeometryEffect(id: transitionID("capture"), in: fullscreenTransition)
     }
-    private var areaButton: some View {
-        Group {
-            if model.drawingArea {
-                Button { model.drawingArea = false } label: { Label("Cancel area", systemImage: "xmark.rectangle") }
-            } else if model.measurementRegion != nil {
-                Menu {
-                    Button("Draw new area", systemImage: "rectangle.dashed") { model.beginDrawingArea() }
-                    Button("Clear area", systemImage: "xmark") { model.clearMeasurementArea() }
-                } label: { Label("Area", systemImage: "rectangle.inset.filled") }
-            } else {
-                Button { model.beginDrawingArea() } label: { Label("Draw area", systemImage: "rectangle.dashed") }
-            }
-        }.frame(minWidth: 44, minHeight: 36).disabled(model.picture == nil)
-            .accessibilityIdentifier("measurementArea")
-            .accessibilityLabel(model.drawingArea ? "Cancel drawing area" : model.measurementRegion == nil ? "Draw measurement area" : "Measurement area options")
-            .accessibilityValue(model.measurementRegion == nil ? "Entire image" : "Selected area")
-    }
-    private var overlayVisibilityButton: some View {
-        Button { model.showOverlays.toggle() } label: {
-            Label(model.showOverlays ? "Hide overlays" : "Show overlays", systemImage: model.showOverlays ? "eye" : "eye.slash")
-        }.frame(minWidth: 44, minHeight: 36).accessibilityIdentifier("measurementOverlays")
-            .accessibilityLabel(model.showOverlays ? "Hide measurement overlays" : "Show measurement overlays")
-            .accessibilityValue(model.showOverlays ? "Shown" : "Hidden")
-    }
     private var rotateButton: some View {
         Button(action: model.rotateImage) {
             Image(systemName: "rotate.right").font(.title3)
@@ -419,36 +389,7 @@ struct CameraScreen: View {
             .accessibilityAddTraits(model.mirrored ? .isSelected : [])
     }
     private var cameraMenu: some View {
-        Menu {
-            Section {
-                freezeButton
-                Toggle(isOn: $model.burstSuperResolution) {
-                    Label("Super sampling", systemImage: "square.stack.3d.up")
-                }.accessibilityIdentifier("quickSuperSampling")
-                Toggle(isOn: Binding(get: { (model.shutter[.enabled] ?? 0) != 0 },
-                                     set: { model.setShutter(.enabled, value: $0 ? 1 : 0) })) {
-                    Label("Auto-calibration", systemImage: "camera.aperture")
-                }.disabled(!model.canControl || model.shutter[.enabled] == nil)
-                    .accessibilityIdentifier("quickAutoCalibration")
-                    .accessibilityValue(model.shutter[.enabled].map { $0 == 0 ? "Off" : "On" } ?? "Unavailable")
-            }
-            Section("Measurements") {
-                Button("Re-center crosshair", systemImage: "scope") {
-                    model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
-                }.disabled(model.picture == nil)
-                    .accessibilityIdentifier("recenterCrosshair")
-                areaButton
-                overlayVisibilityButton
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Controls", systemImage: "ellipsis.circle").font(.subheadline.weight(.medium))
-                Text("\(model.frozen ? "Frozen" : "Live") · \(model.lockedScale == nil ? "Auto" : "Locked")")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }.padding(12).background(fullscreen ? .black.opacity(0.55) : panel, in: RoundedRectangle(cornerRadius: 14))
-        }.accessibilityIdentifier("cameraMenu")
-            .accessibilityLabel("Camera actions")
-            .accessibilityValue("\(model.frozen ? "Frozen" : "Live"). \(model.lockedScale == nil ? "Automatic scale" : "Scale locked")")
+        CameraQuickControls(model: model, fullscreen: fullscreen).fixedSize()
     }
     private var actionBar: some View {
         ZStack {
@@ -461,6 +402,114 @@ struct CameraScreen: View {
         }.frame(height: 76).padding(.horizontal, 12)
     }
 
+}
+
+// Keep a persistent native menu and update its actions only when control state
+// changes. Replacing a presented SwiftUI Menu during live frames interrupts taps.
+private struct CameraQuickControls: UIViewRepresentable {
+    let model: CameraModel
+    let fullscreen: Bool
+    private let state: ControlState
+
+    struct ControlState: Equatable {
+        let frozen: Bool
+        let hasImage: Bool
+        let hasTemperatures: Bool
+        let superSampling: Bool
+        let automaticCalibration: UInt16?
+        let canControl: Bool
+        let drawingArea: Bool
+        let hasArea: Bool
+        let showOverlays: Bool
+        let scaleLocked: Bool
+    }
+
+    init(model: CameraModel, fullscreen: Bool) {
+        self.model = model
+        self.fullscreen = fullscreen
+        state = ControlState(frozen: model.frozen, hasImage: model.image != nil,
+            hasTemperatures: model.picture != nil, superSampling: model.burstSuperResolution,
+            automaticCalibration: model.shutter[.enabled], canControl: model.canControl,
+            drawingArea: model.drawingArea, hasArea: model.measurementRegion != nil,
+            showOverlays: model.showOverlays, scaleLocked: model.lockedScale != nil)
+    }
+
+    final class Coordinator {
+        var state: ControlState?
+        var fullscreen: Bool?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityIdentifier = "cameraMenu"
+        button.accessibilityLabel = "Camera actions"
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        guard context.coordinator.state != state || context.coordinator.fullscreen != fullscreen else { return }
+        context.coordinator.state = state
+        context.coordinator.fullscreen = fullscreen
+        var configuration = UIButton.Configuration.plain()
+        configuration.attributedTitle = AttributedString("Controls", attributes: AttributeContainer([
+            .font: UIFont.preferredFont(forTextStyle: .subheadline)]))
+        configuration.attributedSubtitle = AttributedString("\(state.frozen ? "Frozen" : "Live") · \(state.scaleLocked ? "Locked" : "Auto")",
+            attributes: AttributeContainer([.font: UIFont.preferredFont(forTextStyle: .caption2), .foregroundColor: UIColor.secondaryLabel]))
+        configuration.image = UIImage(systemName: "ellipsis.circle")
+        configuration.imagePadding = 6
+        configuration.titleAlignment = .leading
+        configuration.titlePadding = 4
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+        configuration.baseForegroundColor = UIColor(accent)
+        configuration.background.backgroundColor = fullscreen ? UIColor.black.withAlphaComponent(0.55) : UIColor(panel)
+        configuration.background.cornerRadius = 14
+        button.configuration = configuration
+        button.accessibilityValue = "\(state.frozen ? "Frozen" : "Live"). \(state.scaleLocked ? "Scale locked" : "Automatic scale")"
+
+        func action(_ title: String, _ symbol: String, _ id: String,
+                    enabled: Bool = true, checked: Bool? = nil, perform: @escaping () -> Void) -> UIAction {
+            let item = UIAction(title: title, image: UIImage(systemName: symbol),
+                attributes: enabled ? [] : .disabled, state: checked == true ? .on : .off) { _ in perform() }
+            item.accessibilityIdentifier = id
+            return item
+        }
+        let freeze = action(state.frozen ? "Resume" : "Freeze", state.frozen ? "play.fill" : "pause.fill", "freeze",
+                            enabled: state.hasImage, perform: model.toggleFreeze)
+        let sampling = action("Super sampling", "square.stack.3d.up", "quickSuperSampling", checked: state.superSampling) {
+            model.burstSuperResolution.toggle()
+        }
+        let calibration = action("Auto-calibration", "camera.aperture", "quickAutoCalibration",
+            enabled: state.canControl && state.automaticCalibration != nil, checked: state.automaticCalibration.map { $0 != 0 }) {
+            model.setShutter(.enabled, value: (model.shutter[.enabled] ?? 0) == 0 ? 1 : 0)
+        }
+        let recenter = action("Re-center crosshair", "scope", "recenterCrosshair", enabled: state.hasTemperatures) {
+            model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
+        }
+        let area: UIMenuElement
+        if state.drawingArea {
+            area = action("Cancel area", "xmark.rectangle", "measurementArea", enabled: state.hasTemperatures) {
+                model.drawingArea = false
+            }
+        } else if state.hasArea {
+            area = UIMenu(title: "Area", image: UIImage(systemName: "rectangle.inset.filled"), children: [
+                action("Draw new area", "rectangle.dashed", "drawNewArea", enabled: state.hasTemperatures, perform: model.beginDrawingArea),
+                action("Clear area", "xmark", "clearArea", enabled: state.hasTemperatures, perform: model.clearMeasurementArea)
+            ])
+            area.accessibilityIdentifier = "measurementArea"
+        } else {
+            area = action("Draw area", "rectangle.dashed", "measurementArea", enabled: state.hasTemperatures, perform: model.beginDrawingArea)
+        }
+        let overlays = action(state.showOverlays ? "Hide overlays" : "Show overlays", state.showOverlays ? "eye" : "eye.slash", "measurementOverlays") {
+            model.showOverlays.toggle()
+        }
+        button.menu = UIMenu(children: [
+            UIMenu(options: .displayInline, children: [freeze, sampling, calibration]),
+            UIMenu(title: "Measurements", options: .displayInline, children: [recenter, area, overlays])
+        ])
+    }
 }
 
 struct SnapshotCard: View {

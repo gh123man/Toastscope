@@ -3,6 +3,35 @@ import Metal
 import UIKit
 
 final class CameraUITests: XCTestCase {
+    func testQuickControlsWhileFramesUpdate() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-live", "-burstSuperResolution", "NO", "-showMeasurementOverlays", "YES"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let spot = app.staticTexts["spotMarkerTemperature"]
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        for fullscreen in [false, true] {
+            if fullscreen { app.buttons["toggleFullscreen"].tap() }
+            let center = spot.label
+            image.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+            XCTAssertNotEqual(spot.label, center)
+            app.buttons["cameraMenu"].tap()
+            let recenter = app.buttons["recenterCrosshair"]
+            XCTAssertTrue(recenter.waitForExistence(timeout: 3))
+            recenter.press(forDuration: 0.3)
+            XCTAssertEqual(spot.label, center)
+            cameraAction("measurementOverlays", in: app)
+            XCTAssertFalse(spot.exists)
+            cameraAction("measurementOverlays", in: app)
+            XCTAssertTrue(spot.waitForExistence(timeout: 3))
+            cameraAction("freeze", in: app)
+            XCTAssertTrue((app.buttons["cameraMenu"].value as? String ?? "").contains("Frozen"))
+            cameraAction("freeze", in: app)
+            XCTAssertTrue((app.buttons["cameraMenu"].value as? String ?? "").contains("Live"))
+        }
+    }
     func testQuickControlsEnhancementAndCrosshair() {
         continueAfterFailure = false
         let app = XCUIApplication()

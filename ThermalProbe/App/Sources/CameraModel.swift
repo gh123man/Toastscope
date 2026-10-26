@@ -195,7 +195,7 @@ import P2CameraKit
     }
     func stop() {
         active = false; live = false; connecting = false; connectionRevision += 1
-        watchdog?.cancel(); watchdog = nil; capture.stop()
+        watchdog?.cancel(); watchdog = nil; demoStream?.cancel(); demoStream = nil; capture.stop()
     }
     func scan() { connect(automatic: false) }
     private func connect(automatic: Bool) {
@@ -432,6 +432,7 @@ import P2CameraKit
             }
         } catch { self.error = "Could not prepare capture: \(error.localizedDescription)" }
     }
+    private var demoStream: Task<Void, Never>?
     private func loadDemo() {
         var data = Data(repeating: 0, count: 196608)
         for y in 0..<192 { for x in 0..<256 {
@@ -461,5 +462,17 @@ import P2CameraKit
             }
         } else if let frame = try? ThermalFrame(yuyv: data) { pipeline.submit(frame) }
         status = "Demo · simulated data"; frameRate = "DEMO · 256 × 192"; live = true
+        if ProcessInfo.processInfo.arguments.contains("--demo-live") {
+            demoStream?.cancel()
+            demoStream = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(40))
+                    guard let self, self.active, !Task.isCancelled else { return }
+                    if !self.frozen, let frame = try? ThermalFrame(yuyv: data) {
+                        self.pipeline.submit(frame)
+                    }
+                }
+            }
+        }
     }
 }
