@@ -3,22 +3,25 @@
   "build": 54,
   "driver_build": 12,
   "prepared_at": "2026-10-26T14:17:31.841630+00:00",
-  "status": "prepared",
+  "status": "installed-awaiting-unlock",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "8c828691f51ab32babb5712c782b565afe9bb407",
   "purpose": "Add quick Controls menu toggles for super sampling and readback-checked automatic shutter calibration, plus a crosshair recenter action in normal and fullscreen views.",
   "validation": [
     "Unsigned iOS build passed",
     "Targeted iPad simulator UI test passed: shared enhancement state with Settings, unavailable calibration in demo, crosshair recentering in normal and rotated/mirrored fullscreen views",
-    "Signed iOS build 54 passed; app and driver versions checked; deep strict codesign verification passed"
+    "Signed iOS build 54 passed; app and driver versions checked; deep strict codesign verification passed",
+    "Physical M4 iPad installation succeeded; device app inventory confirms build 54"
   ],
   "pending_checks": [
-    "Install and launch on physical iPad",
+    "Launch after the iPad is unlocked; iPadOS denied launch while locked",
     "User review of quick controls with the physical camera; simulator checks do not verify camera commands"
   ],
   "files_sha256": {
     "ThermalProbe": "9e2a9b9a6b511de5ec4b42ad0563ac9c8c6d42884282e1cc64a28e082a5ff423",
     "ThermalProbe.debug.dylib": "6a7d515231522d0ed08a61d81faa6f23b2cc651be15e8c63debd8c64ba54bc66",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "1b26294247009cde1cb5641676d4e61c13a2009b1ade48b8999cbe20f8f39f26"
-  }
+  },
+  "deployment_commit": "e897dce5b91d46058cb252ae3bf67e3e1dbbb4b8",
+  "deployed_at": "2026-10-26T14:18:27.652453+00:00"
 }
