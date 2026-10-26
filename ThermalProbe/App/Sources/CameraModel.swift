@@ -91,6 +91,42 @@ import P2CameraKit
     let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
     private let capture = Capture()
     private let pipeline = DisplayPipeline()
+    let videoRecorder = ThermalVideoRecorder()
+    @Published var videoMode = false
+    @Published private(set) var recording = false
+    @Published private(set) var finishingRecording = false
+    @Published private(set) var recordingElapsed = 0.0
+    @Published private(set) var recordingFrames = 0
+    private var recordingBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    var canStartRecording: Bool { live && picture != nil && !frozen && !finishingRecording }
+    func recordingPresentation() -> CapturePresentation? {
+        guard let picture else { return nil }
+        var state = CapturePresentation(palette: palette, scale: lockedScale ?? picture.scale,
+            orientation: displayOrientation, point: point, fahrenheit: fahrenheit, showExtrema: showExtrema,
+            mirrored: mirrored, usesSuperSampling: burstSuperResolution)
+        state.region = measurementRegion; state.showOverlays = showOverlays
+        return state
+    }
+    func toggleRecording() {
+        if recording { stopRecording(); return }
+        guard canStartRecording, let picture, let state = recordingPresentation() else { return }
+        do {
+            let preview = try CaptureImageExporter.png(picture: picture, presentation: state, demo: demo, annotated: false, width: 256)
+            let header = ThermalVideoHeader(demo: demo, metadata: cameraMetadata(), presentation: state, previewPNG: preview)
+            try videoRecorder.start(directory: CaptureGalleryStore.videoDirectory, header: header)
+            recordingElapsed = 0; recordingFrames = 0; recording = true
+            UIApplication.shared.isIdleTimerDisabled = true
+        } catch { self.error = "Could not start recording: \(error.localizedDescription)" }
+    }
+    func stopRecording(reason: Error? = nil) {
+        guard recording else { return }
+        recording = false; finishingRecording = true
+        recordingBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Finish thermal recording") { [weak self] in
+            guard let self else { return }
+            UIApplication.shared.endBackgroundTask(self.recordingBackgroundTask); self.recordingBackgroundTask = .invalid
+        }
+        videoRecorder.stop(reason: reason)
+    }
     private var active = false
     private var observers: [NSObjectProtocol] = []
     private var previewWindowStart = 0.0
@@ -155,11 +191,28 @@ import P2CameraKit
             if text.contains("permission denied") || text.contains("configuration failed") { self.connecting = false }
             if text.contains("disconnected") || text.contains("No accessible") || text.contains("Waiting") { self.live = false }
         } }
-        capture.onThermal = { [weak pipeline] in pipeline?.submit($0) }
+        videoRecorder.onProgress = { [weak self] elapsed, count in Task { @MainActor in
+            guard let self, self.recording else { return }
+            self.recordingElapsed = elapsed; self.recordingFrames = count
+        } }
+        videoRecorder.onFinish = { [weak self] url, failure in Task { @MainActor in
+            guard let self else { return }
+            self.recording = false; self.finishingRecording = false
+            UIApplication.shared.isIdleTimerDisabled = self.settingsAuditRunning
+            if self.recordingBackgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(self.recordingBackgroundTask); self.recordingBackgroundTask = .invalid
+            }
+            if let failure { self.error = failure }
+            if url != nil { self.notice = "Thermal recording saved"; await self.gallery.refresh() }
+        } }
+        capture.onThermal = { [weak pipeline, weak videoRecorder] frame in
+            videoRecorder?.submit(frame); pipeline?.submit(frame)
+        }
         pipeline.output = { [weak self] picture in Task { @MainActor in
             guard let self, self.active, self.pipeline.isCurrent(picture) else { return }
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "P2 Pro connected"
             if !self.frozen && picture.upscalingRequested == (self.temporalUpscaling && !self.burstSuperResolution) && picture.burstRequested == self.burstSuperResolution { self.heldOrientation = self.orientation; self.picture = picture; self.pictureCameraMetadata = self.cameraMetadata(); self.fallbackImage = nil; self.recordBurstPreview(picture) }
+            if self.recording, let state = self.recordingPresentation() { self.videoRecorder.configure(state) }
         } }
         capture.onFrame = { [weak self] image, _ in Task { @MainActor in
             guard let self, self.active else { return }
@@ -189,15 +242,17 @@ import P2CameraKit
         }
     }
     private func reconnectIfNeeded() {
+        if recording && !live { stopRecording() }
         guard active, !demo, !live, !busy, !settingsAuditRunning,
               Date().timeIntervalSince(lastAttempt) >= 3 else { return }
         connect(automatic: true)
     }
     func stop() {
+        stopRecording()
         active = false; live = false; connecting = false; connectionRevision += 1
         watchdog?.cancel(); watchdog = nil; demoStream?.cancel(); demoStream = nil; capture.stop()
     }
-    func scan() { connect(automatic: false) }
+    func scan() { stopRecording(); connect(automatic: false) }
     private func connect(automatic: Bool) {
         guard !demo else { loadDemo(); return }
         lastAttempt = Date(); connectionRevision += 1; live = false; connecting = false
@@ -261,7 +316,7 @@ import P2CameraKit
             defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: Data(line.utf8))
         }
     }
-    func toggleFreeze() { if !frozen { heldOrientation = orientation }; frozen.toggle(); pipeline.setBurstPaused(frozen); displayRevision += 1 }
+    func toggleFreeze() { if recording || finishingRecording { return }; if !frozen { heldOrientation = orientation }; frozen.toggle(); pipeline.setBurstPaused(frozen); displayRevision += 1 }
     func toggleScale() {
         setScale(lockedScale == nil ? picture?.scale : nil)
     }
@@ -469,7 +524,7 @@ import P2CameraKit
                     try? await Task.sleep(for: .milliseconds(40))
                     guard let self, self.active, !Task.isCancelled else { return }
                     if !self.frozen, let frame = try? ThermalFrame(yuyv: data) {
-                        self.pipeline.submit(frame)
+                        self.videoRecorder.submit(frame); self.pipeline.submit(frame)
                     }
                 }
             }

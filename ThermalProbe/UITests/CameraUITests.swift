@@ -3,6 +3,75 @@ import Metal
 import UIKit
 
 final class CameraUITests: XCTestCase {
+    func testRecordingFinishesWhenAppBackgrounds() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-live", "-burstSuperResolution", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.segmentedControls["captureMode"].waitForExistence(timeout: 10))
+        let mode = app.segmentedControls["captureMode"]
+        XCTAssertLessThanOrEqual(mode.frame.maxY, app.buttons["saveCapture"].frame.minY)
+        mode.buttons["Video"].tap(); app.buttons["recordVideo"].tap()
+        XCTAssertTrue(app.staticTexts["recordingStatus"].waitForExistence(timeout: 3))
+        app.buttons["cameraMenu"].tap()
+        XCTAssertTrue(app.buttons["freeze"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["freeze"].isEnabled)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.segmentedControls["captureMode"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["openGallery"].isEnabled)
+        app.buttons["openGallery"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "galleryVideo").firstMatch.waitForExistence(timeout: 10))
+    }
+    func testRawVideoRecordingPlaybackAndSuperSampledExport() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-live", "-burstSuperResolution", "NO", "-showMeasurementOverlays", "YES"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["saveCapture"].waitForExistence(timeout: 10))
+        app.segmentedControls["captureMode"].buttons["Video"].tap()
+        let record = app.buttons["recordVideo"]
+        XCTAssertTrue(record.isEnabled); record.tap()
+        XCTAssertTrue(app.staticTexts["recordingStatus"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["openGallery"].isEnabled)
+        let frames = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let count = Int((record.value as? String ?? "").split(separator: " ").first ?? "0") ?? 0
+            return count >= 15
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [frames], timeout: 10), .completed)
+        record.tap()
+        XCTAssertTrue(app.segmentedControls["captureMode"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openGallery"].waitForExistence(timeout: 10))
+        app.buttons["openGallery"].tap()
+        let video = app.buttons.matching(identifier: "galleryVideo").firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 10)); video.tap()
+        let resolution = app.staticTexts["videoResolution"]
+        XCTAssertTrue(resolution.waitForExistence(timeout: 10))
+        XCTAssertEqual(resolution.label, "256 × 192")
+        app.buttons["videoPlayPause"].tap()
+        XCTAssertTrue(app.buttons["Pause recording"].waitForExistence(timeout: 3))
+        app.buttons["videoPlayPause"].tap()
+        app.sliders["videoTimeline"].adjust(toNormalizedSliderPosition: 0.8)
+        let sampling = app.switches["videoSuperSampling"]
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let enhanced = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '512 × 384'"), object: resolution)
+        XCTAssertEqual(XCTWaiter.wait(for: [enhanced], timeout: 30), .completed)
+        XCTAssertTrue(app.staticTexts["videoSpot"].exists)
+        save("thermal-video-super-sampled-preview")
+        app.sliders["videoTimeline"].adjust(toNormalizedSliderPosition: 0.25)
+        app.buttons["videoPlayPause"].tap()
+        app.buttons["exportVideo"].tap()
+        app.buttons.matching(identifier: "renderVideoShare").firstMatch.tap()
+        let shared = app.descendants(matching: .any).matching(identifier: "captureShareSheet").firstMatch
+        XCTAssertTrue(shared.waitForExistence(timeout: 180))
+        save("thermal-video-rendered-share")
+    }
     func testQuickControlsWhileFramesUpdate() {
         continueAfterFailure = false
         let app = XCUIApplication()

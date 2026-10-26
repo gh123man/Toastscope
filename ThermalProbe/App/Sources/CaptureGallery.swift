@@ -5,11 +5,15 @@ import ImageIO
 import ThermalProbeCore
 
 extension UTType {
+    static let thermalVideo = UTType(exportedAs: "io.opensnek.thermalvideo", conformingTo: .data)
     static let thermalCapture = UTType(exportedAs: "io.opensnek.thermalcapture", conformingTo: .data)
 }
 
 @MainActor final class CaptureGalleryStore: ObservableObject {
     let repository = CaptureRepository(directory: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalCaptures", isDirectory: true))
+    static let videoDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalRecordings", isDirectory: true)
+    let videoRepository = ThermalVideoRepository(directory: videoDirectory)
+    @Published var videos: [ThermalVideoSummary] = []
     @Published var items: [CaptureSummary] = []
     @Published private(set) var latestThumbnail: UIImage?
     @Published var path: [UUID] = []
@@ -19,7 +23,10 @@ extension UTType {
         loading = true; defer { loading = false }
         do {
             let result = try await repository.list(); items = result.items
-            latestThumbnail = result.items.first.flatMap { CaptureImageExporter.thumbnail($0.previewPNG) }
+            videos = try await videoRepository.list()
+            if let video = videos.first, video.header.createdAt > (items.first?.savedAt ?? .distantPast) {
+                latestThumbnail = CaptureImageExporter.thumbnail(video.header.previewPNG)
+            } else { latestThumbnail = result.items.first.flatMap { CaptureImageExporter.thumbnail($0.previewPNG) } }
             message = nil
         } catch { message = "Could not load the gallery: \(error.localizedDescription)" }
     }
@@ -29,6 +36,9 @@ extension UTType {
     func importFile(_ url: URL) async {
         path = []
         do {
+            if url.pathExtension.lowercased() == "thermalvideo" {
+                try await videoRepository.importVideo(url); await refresh(); return
+            }
             let data = try await Task.detached {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -79,12 +89,28 @@ struct CaptureGalleryScreen: View {
     var body: some View {
         NavigationStack(path: $store.path) {
             Group {
-                if store.loading && store.items.isEmpty { ProgressView("Loading captures…") }
-                else if store.items.isEmpty {
+                if store.loading && store.items.isEmpty && store.videos.isEmpty { ProgressView("Loading captures…") }
+                else if store.items.isEmpty && store.videos.isEmpty {
                     ContentUnavailableView("Your thermal gallery", systemImage: "square.stack.3d.up", description: Text("Captures keep their temperature data, so you can measure and recolor them later. Use the camera button to save your first capture."))
                 } else {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) {
+                            if !store.videos.isEmpty {
+                                Section {
+                                    ForEach(store.videos) { item in
+                                        NavigationLink(value: item.id) {
+                                            Color.black.aspectRatio(4.0 / 3.0, contentMode: .fit)
+                                                .overlay {
+                                                    if let image = CaptureImageExporter.thumbnail(item.header.previewPNG) { Image(uiImage: image).resizable().scaledToFit() }
+                                                }
+                                                .overlay(alignment: .bottomLeading) {
+                                                    Label(videoTime(item.duration), systemImage: "play.fill").font(.caption.monospacedDigit()).padding(8).background(.black.opacity(0.65), in: Capsule()).padding(8)
+                                                }.clipShape(RoundedRectangle(cornerRadius: 12))
+                                        }.buttonStyle(.plain).accessibilityIdentifier("galleryVideo")
+                                            .accessibilityLabel("Thermal recording, \(item.header.createdAt.formatted()), \(videoTime(item.duration))")
+                                    }
+                                } header: { Text("Recordings").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12) }
+                            }
                             ForEach(days, id: \.date) { day in
                                 Section {
                                     ForEach(day.captures) { item in
@@ -114,9 +140,12 @@ struct CaptureGalleryScreen: View {
                 ToolbarItem(placement: .topBarLeading) { Button("Camera") { dismiss() }.accessibilityIdentifier("closeGallery") }
                 ToolbarItem(placement: .topBarTrailing) { Button { importing = true } label: { Label("Import", systemImage: "square.and.arrow.down") } }
             }
-            .navigationDestination(for: UUID.self) { id in CaptureDetailLoader(store: store, id: id) }
+            .navigationDestination(for: UUID.self) { id in
+                if let video = store.videos.first(where: { $0.id == id }) { ThermalVideoPlayer(item: video, store: store) }
+                else { CaptureDetailLoader(store: store, id: id) }
+            }
             .task { await store.refresh() }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.thermalCapture]) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.thermalCapture, .thermalVideo]) { result in
                 switch result {
                 case .success(let url): Task { await store.importFile(url) }
                 case .failure(let error): store.message = error.localizedDescription
@@ -258,8 +287,8 @@ private struct CaptureDetailLoader: View {
         }
     }
 }
-private struct SharedCaptureFile: Identifiable { let id = UUID(); let url: URL }
-private struct CaptureShareSheet: UIViewControllerRepresentable {
+struct SharedCaptureFile: Identifiable { let id = UUID(); let url: URL }
+struct CaptureShareSheet: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)

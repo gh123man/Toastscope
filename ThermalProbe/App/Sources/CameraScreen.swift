@@ -164,14 +164,17 @@ struct CameraScreen: View {
                     Spacer()
                 }.allowsHitTesting(false)
                 Spacer()
-                ZStack {
+                VStack(spacing: 8) {
+                    captureModeControl
+                    ZStack {
                     HStack {
                         cameraMenu
                         Spacer()
                         galleryButton.padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
                     }
                     captureButton.background(.black.opacity(0.45), in: Circle())
-                }.frame(height: 84)
+                    }.frame(height: 76)
+                }.frame(height: 116)
             }.padding(20)
         }.background(.black)
     }
@@ -344,7 +347,7 @@ struct CameraScreen: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
                 Text("Gallery").font(.caption2.weight(.medium))
             }
-        }.buttonStyle(.plain)
+        }.disabled(model.recording || model.finishingRecording).buttonStyle(.plain)
             .keyframeAnimator(initialValue: 1.0, trigger: model.savedCaptureCount) { content, scale in
                 content.scaleEffect(reduceMotion ? 1 : scale)
             } keyframes: { _ in
@@ -353,23 +356,37 @@ struct CameraScreen: View {
             }
             .matchedGeometryEffect(id: transitionID("gallery"), in: fullscreenTransition)
             .accessibilityIdentifier("openGallery")
-            .accessibilityLabel(gallery.items.isEmpty ? "Gallery. No captures yet" : "Gallery. Most recent capture")
+            .accessibilityLabel(gallery.items.isEmpty && gallery.videos.isEmpty ? "Gallery. No captures yet" : "Gallery. Most recent capture")
+    }
+    private var captureModeControl: some View {
+        Group {
+            if model.recording || model.finishingRecording {
+                Text(model.finishingRecording ? "Saving…" : "● " + videoTime(model.recordingElapsed))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.red).accessibilityIdentifier("recordingStatus")
+            } else {
+                CaptureModePicker(video: $model.videoMode).frame(width: 146, height: 32)
+            }
+        }.frame(height: 32)
     }
     private var captureButton: some View {
-                Button {
-                    guard model.picture != nil, !model.savingCapture else { return }
-                    shutterCount += 1
-                    model.saveSnapshot()
-                } label: {
-                    ZStack {
-                        Circle().stroke(.white.opacity(0.8), lineWidth: 2).frame(width: 64, height: 64)
-                        Circle().fill(accent).frame(width: 52, height: 52)
-                        Image(systemName: "camera.fill").font(.title3).foregroundStyle(.black)
+            Button {
+                if model.videoMode { model.toggleRecording() }
+                else { shutterCount += 1; model.saveSnapshot() }
+            } label: {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.8), lineWidth: 2).frame(width: 64, height: 64)
+                    if model.recording {
+                        RoundedRectangle(cornerRadius: 6).fill(.red).frame(width: 28, height: 28)
+                    } else {
+                        Circle().fill(model.videoMode ? .red : accent).frame(width: 52, height: 52)
+                        Image(systemName: model.videoMode ? "video.fill" : "camera.fill").font(.title3).foregroundStyle(model.videoMode ? .white : .black)
                     }
-                }.disabled(model.picture == nil || model.savingCapture).opacity(model.picture == nil ? 0.35 : 1)
-                    .accessibilityLabel("Save thermal capture to gallery").accessibilityIdentifier("saveCapture")
-                    .accessibilityValue("\(model.savedCaptureCount) captures saved")
-                    .matchedGeometryEffect(id: transitionID("capture"), in: fullscreenTransition)
+                }
+            }.disabled(model.finishingRecording || (model.videoMode ? (!model.recording && !model.canStartRecording) : (model.picture == nil || model.savingCapture)))
+                .accessibilityLabel(model.videoMode ? (model.recording ? "Stop recording" : "Start thermal recording") : "Save thermal capture to gallery")
+                .accessibilityIdentifier(model.videoMode ? "recordVideo" : "saveCapture")
+                .accessibilityValue(model.videoMode ? "\(model.recordingFrames) frames" : "\(model.savedCaptureCount) captures saved")
+            .matchedGeometryEffect(id: transitionID("capture"), in: fullscreenTransition)
     }
     private var rotateButton: some View {
         Button(action: model.rotateImage) {
@@ -392,16 +409,43 @@ struct CameraScreen: View {
         CameraQuickControls(model: model, fullscreen: fullscreen).fixedSize()
     }
     private var actionBar: some View {
-        ZStack {
+        VStack(spacing: 8) {
+            captureModeControl
+            ZStack {
             HStack {
                 cameraMenu
                 Spacer()
                 galleryButton
             }
             captureButton
-        }.frame(height: 76).padding(.horizontal, 12)
+            }.frame(height: 76)
+        }.frame(height: 116).padding(.horizontal, 12)
     }
 
+}
+
+// Do not reapply selection on every preview frame while a finger is tracking.
+private struct CaptureModePicker: UIViewRepresentable {
+    @Binding var video: Bool
+    final class Coordinator: NSObject {
+        var selection: Binding<Bool>
+        var lastValue: Bool?
+        init(_ selection: Binding<Bool>) { self.selection = selection }
+        @objc func changed(_ sender: UISegmentedControl) { selection.wrappedValue = sender.selectedSegmentIndex == 1 }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator($video) }
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let view = UISegmentedControl(items: ["Photo", "Video"])
+        view.accessibilityIdentifier = "captureMode"
+        view.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return view
+    }
+    func updateUIView(_ view: UISegmentedControl, context: Context) {
+        context.coordinator.selection = $video
+        guard context.coordinator.lastValue != video else { return }
+        context.coordinator.lastValue = video
+        view.selectedSegmentIndex = video ? 1 : 0
+    }
 }
 
 // Keep a persistent native menu and update its actions only when control state
@@ -413,6 +457,7 @@ private struct CameraQuickControls: UIViewRepresentable {
 
     struct ControlState: Equatable {
         let frozen: Bool
+        let recording: Bool
         let hasImage: Bool
         let hasTemperatures: Bool
         let superSampling: Bool
@@ -427,7 +472,7 @@ private struct CameraQuickControls: UIViewRepresentable {
     init(model: CameraModel, fullscreen: Bool) {
         self.model = model
         self.fullscreen = fullscreen
-        state = ControlState(frozen: model.frozen, hasImage: model.image != nil,
+        state = ControlState(frozen: model.frozen, recording: model.recording || model.finishingRecording, hasImage: model.image != nil,
             hasTemperatures: model.picture != nil, superSampling: model.burstSuperResolution,
             automaticCalibration: model.shutter[.enabled], canControl: model.canControl,
             drawingArea: model.drawingArea, hasArea: model.measurementRegion != nil,
@@ -477,7 +522,7 @@ private struct CameraQuickControls: UIViewRepresentable {
             return item
         }
         let freeze = action(state.frozen ? "Resume" : "Freeze", state.frozen ? "play.fill" : "pause.fill", "freeze",
-                            enabled: state.hasImage, perform: model.toggleFreeze)
+                            enabled: state.hasImage && !state.recording, perform: model.toggleFreeze)
         let sampling = action("Super sampling", "square.stack.3d.up", "quickSuperSampling", checked: state.superSampling) {
             model.burstSuperResolution.toggle()
         }
