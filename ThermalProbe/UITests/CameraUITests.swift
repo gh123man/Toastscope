@@ -147,7 +147,7 @@ final class CameraUITests: XCTestCase {
         save("compact-scale-portrait-fullscreen")
     }
 
-    func testScaleMinimumWidthAndContinuousEdgeExpansion() throws {
+    func testScaleMinimumWidthAndExpansionAfterRelease() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
@@ -181,20 +181,28 @@ final class CameraUITests: XCTestCase {
         let low = app.descendants(matching: .any).matching(identifier: "scaleLowDrag").firstMatch
         let start = high.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -rail.frame.height / 3)),
-                    withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.1)
+                    withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.5)
         let highValue = try XCTUnwrap(Double((app.buttons["scaleHighValue"].value as? String ?? "").components(separatedBy: " ")[0]))
-        XCTAssertGreaterThan(highValue, 60, "The same gesture must continue beyond the former upper axis limit")
+        XCTAssertEqual(highValue, 60, accuracy: 0.1, "The axis must stay fixed throughout the first drag and hold")
         XCTAssertEqual(app.buttons["scaleLowValue"].value as? String, "10.0 °C")
-        save("scale-expanded-top")
+        save("scale-expanded-top-after-release")
+        let nextHigh = high.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        nextHigh.press(forDuration: 0.1, thenDragTo: nextHigh.withOffset(CGVector(dx: 0, dy: -10)))
+        let expandedHigh = try XCTUnwrap(Double((app.buttons["scaleHighValue"].value as? String ?? "").components(separatedBy: " ")[0]))
+        XCTAssertGreaterThan(expandedHigh, 60, "The next drag can use the expanded axis")
         // Expansion changes the domain to 0...90; continue below its lower edge.
         let bottom = low.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         bottom.press(forDuration: 0.1, thenDragTo: bottom.withOffset(CGVector(dx: 0, dy: rail.frame.height * 20 / 90)),
-                     withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.1)
+                     withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.5)
         let lowValue = try XCTUnwrap(Double((app.buttons["scaleLowValue"].value as? String ?? "").components(separatedBy: " ")[0]))
-        XCTAssertLessThan(lowValue, 0, "The same gesture must continue beyond the former lower axis limit")
+        XCTAssertEqual(lowValue, 0, accuracy: 0.1, "The lower axis also stays fixed until release")
         let retainedHigh = try XCTUnwrap(Double((app.buttons["scaleHighValue"].value as? String ?? "").components(separatedBy: " ")[0]))
-        XCTAssertEqual(retainedHigh, highValue, accuracy: 0.01)
-        save("scale-expanded-bottom")
+        XCTAssertEqual(retainedHigh, expandedHigh, accuracy: 0.01)
+        let nextLow = low.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        nextLow.press(forDuration: 0.1, thenDragTo: nextLow.withOffset(CGVector(dx: 0, dy: 10)))
+        let expandedLow = try XCTUnwrap(Double((app.buttons["scaleLowValue"].value as? String ?? "").components(separatedBy: " ")[0]))
+        XCTAssertLessThan(expandedLow, 0, "The next drag can use the expanded lower axis")
+        save("scale-expanded-bottom-after-release")
     }
 
     private func waitForStableFrame(_ element: XCUIElement) {

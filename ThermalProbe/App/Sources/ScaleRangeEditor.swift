@@ -11,7 +11,6 @@ struct ScaleRangeEditor: View {
     private var domain: ThermalScale? { viewport.domain }
     @State private var dragStart: ThermalScale?
     @State private var dragTravel: Double?
-    @State private var dragTranslation = 0.0
     @Namespace private var sliderCoordinates
     @State private var activeField: ThermalScale.Handle?
     @State private var entryScale: ThermalScale?
@@ -173,23 +172,24 @@ struct ScaleRangeEditor: View {
                     if dragStart == nil {
                         if domain == nil || scale.lower < domain!.lower || scale.upper > domain!.upper { reframe() }
                         viewport.update(scale, interacting: true, now: ProcessInfo.processInfo.systemUptime)
-                        dragStart = scale; dragTravel = travel; dragTranslation = 0
+                        dragStart = scale; dragTravel = travel
                     }
                     guard let initial = dragStart, let domain else { return }
                     let translation = Double(gesture.translation.height)
-                    let delta = -(translation - dragTranslation) / max(1, dragTravel ?? travel) * (domain.upper - domain.lower)
+                    let delta = -translation / max(1, dragTravel ?? travel) * (domain.upper - domain.lower)
                     if let updated = initial.setting(field, celsius: value(field, in: initial) + delta, clamped: true, within: domain) {
                         model.setScale(updated, interactive: true)
-                        if viewport.expandForDrag(updated, handle: field, direction: delta,
-                                                  now: ProcessInfo.processInfo.systemUptime) {
-                            // Rebase at the current finger position. Applying the old
-                            // translation to a larger domain would jump temperatures.
-                            dragStart = updated; dragTranslation = translation; dragTravel = travel
-                        }
                     }
-                }.onEnded { _ in
-                    dragStart = nil; dragTravel = nil; dragTranslation = 0
-                    model.setScale(scale)
+                }.onEnded { gesture in
+                    guard dragStart != nil else { return }
+                    let finishedScale = scale
+                    dragStart = nil; dragTravel = nil
+                    model.setScale(finishedScale)
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                        viewport.expandAfterDrag(finishedScale, handle: field,
+                                                 direction: -Double(gesture.translation.height),
+                                                 now: ProcessInfo.processInfo.systemUptime)
+                    }
                 })
                 .accessibilityElement(children: .ignore)
                 .accessibilityIdentifier("scale\(identifier(field))Drag")
