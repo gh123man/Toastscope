@@ -12,6 +12,10 @@ struct VideoRenderOptions: Sendable, Equatable {
     var palette: ThermalPalette
     var scale: ThermalScale
     var point: ThermalPixel?
+    func hasSamePixels(as other: Self) -> Bool {
+        superSampling == other.superSampling && recordedAppearance == other.recordedAppearance &&
+            (recordedAppearance || (palette == other.palette && scale == other.scale))
+    }
 }
 struct RenderedVideoFrame: @unchecked Sendable {
     let picture: ThermalPicture
@@ -19,30 +23,45 @@ struct RenderedVideoFrame: @unchecked Sendable {
     let time: Double
 }
 
-/// Playback, scrubbing, and export share this exact reconstruction path. Seeking
+/// Playback, settled seeks, and export share this reconstruction path. Seeking
 /// rebuilds the preceding eight-frame history instead of treating a frame as an
 /// isolated still. Gaps reset history just as they do in the live pipeline.
 actor ThermalVideoRenderWorker {
     let reader: ThermalVideoReader
     private var history = BurstHistory()
     private var lastIndex = -2
+    private var cached: (index: Int, sampling: Bool, interactive: Bool, frame: RenderedVideoFrame)?
     private let reconstructor = AcceleratedBurstReconstructor()
     init(url: URL) throws { reader = try ThermalVideoReader(url: url) }
     func timing() -> [Double] { reader.times }
     func duration() -> Double { reader.duration }
-    func render(index: Int, options: VideoRenderOptions) throws -> RenderedVideoFrame {
+    func render(index: Int, options: VideoRenderOptions, interactive: Bool = false) throws -> RenderedVideoFrame {
         try Task.checkCancellation()
+        let cachedFrame = cached.flatMap { $0.index == index && $0.sampling == options.superSampling && $0.interactive == interactive ? $0.frame : nil }
         let sample = try reader.sample(at: index)
         var state = sample.presentation
         state.usesSuperSampling = options.superSampling; state.showOverlays = options.overlays
         if let point = options.point { state.spotIndex = point.index }
         if !options.recordedAppearance { state.setPalette(options.palette); state.lower = options.scale.lower; state.upper = options.scale.upper }
+        if let cachedFrame {
+            let palette = state.resolvedPalette ?? .iron
+            let picture = cachedFrame.picture.palette == palette && cachedFrame.picture.scale == state.scale
+                ? cachedFrame.picture : ThermalRenderer.recolor(cachedFrame.picture, palette: palette, scale: state.scale)
+            guard let picture else { throw ThermalVideoError.invalid }
+            return RenderedVideoFrame(picture: picture, presentation: state, time: sample.time)
+        }
         var enhanced: [Float]?, status: String?
-        if options.superSampling {
+        if options.superSampling && interactive {
+            // Keep pointer-driven seeks independent of the eight-frame reconstruction queue.
+            // Full reconstruction replaces this immediate 2× preview after release.
+            enhanced = BurstPlane(width: 256, height: 192, values: sample.frame.celsius.map(Float.init), time: sample.time, sequence: index).doubled()
+            status = "Super sampling · refining after scrub"
+        } else if options.superSampling {
             let start: Int
             if lastIndex == index - 1 { start = index }
             else { history.reset(); start = max(0, index - 7) }
             for position in start...index {
+                try Task.checkCancellation()
                 let source = position == index ? sample : try reader.sample(at: position)
                 history.append(BurstPlane(width: 256, height: 192, values: source.frame.celsius.map(Float.init), time: source.time, sequence: position))
             }
@@ -51,13 +70,16 @@ actor ThermalVideoRenderWorker {
                 let result = try reconstructor.reconstruct(history.frames)
                 reconstruction = result.values; status = "Super sampling · \(result.backend)"
             } else { status = "Super sampling · collecting \(history.frames.count)/8 frames" }
+            try Task.checkCancellation()
             enhanced = ThermalRenderer.denoisedPreview(sample.frame, reconstruction: reconstruction)
             lastIndex = index
         } else { history.reset(); lastIndex = -2 }
         guard let picture = ThermalRenderer.render(sample.frame, palette: state.resolvedPalette ?? .iron,
             scale: state.scale, capturedAt: sample.frame.receivedAt, burstRequested: options.superSampling,
             reconstructedTemperatures: enhanced, burstStatus: status) else { throw ThermalVideoError.invalid }
-        return RenderedVideoFrame(picture: picture, presentation: state, time: sample.time)
+        let result = RenderedVideoFrame(picture: picture, presentation: state, time: sample.time)
+        cached = (index, options.superSampling, interactive, result)
+        return result
     }
 }
 

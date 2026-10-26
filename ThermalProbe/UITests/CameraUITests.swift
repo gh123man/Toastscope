@@ -3,6 +3,68 @@ import Metal
 import UIKit
 
 final class CameraUITests: XCTestCase {
+    func testLiveScrubbingCrosshairAndMixedGallery() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-live", "-burstSuperResolution", "NO", "--video-interaction-diagnostics"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let savePhoto = app.buttons["saveCapture"]
+        XCTAssertTrue(savePhoto.waitForExistence(timeout: 10))
+        savePhoto.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: savePhoto)], timeout: 10), .completed)
+        app.segmentedControls["captureMode"].buttons["Video"].tap()
+        let record = app.buttons["recordVideo"]
+        record.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (Int((record.value as? String ?? "").split(separator: " ").first ?? "0") ?? 0) >= 50
+        }, object: nil)], timeout: 15), .completed)
+        record.tap()
+        XCTAssertTrue(app.segmentedControls["captureMode"].waitForExistence(timeout: 10))
+        app.segmentedControls["captureMode"].buttons["Photo"].tap()
+        savePhoto.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2 captures saved'"), object: savePhoto)], timeout: 10), .completed)
+        app.buttons["openGallery"].tap()
+        let video = app.buttons.matching(identifier: "galleryVideo").firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 10))
+        let photos = app.buttons.matching(identifier: "galleryCapture")
+        func precedes(_ left: XCUIElement, _ right: XCUIElement) -> Bool {
+            abs(left.frame.minY - right.frame.minY) < 5 ? left.frame.minX < right.frame.minX : left.frame.minY < right.frame.minY
+        }
+        XCTAssertTrue(precedes(photos.element(boundBy: 0), video), "New photo belongs before the video")
+        XCTAssertTrue(precedes(video, photos.element(boundBy: 1)), "Video belongs between the two photos")
+        XCTAssertFalse(app.staticTexts["Recordings"].exists)
+        save("mixed-photo-video-gallery")
+        video.tap()
+        XCTAssertTrue(app.sliders["videoTimeline"].waitForExistence(timeout: 10))
+        let sampling = app.switches["videoSuperSampling"]
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let timeline = app.sliders["videoTimeline"]
+        let start = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        let end = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        let diagnostics = app.staticTexts["videoInteractionDiagnostics"]
+        func metrics() -> [Double] { diagnostics.label.split(separator: ",").compactMap { Double($0) } }
+        XCTAssertGreaterThanOrEqual(metrics().first ?? 0, 3, "Several actual image frames must publish before finger-up")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let values = metrics()
+            return values.count == 4 && abs(values[2] - values[3]) < 0.001 &&
+                !app.staticTexts["videoProcessingStatus"].label.contains("refining")
+        }, object: nil)], timeout: 30), .completed)
+        XCTAssertEqual(app.staticTexts["videoResolution"].label, "512 × 384")
+        let renders = metrics()[1]
+        let spot = app.staticTexts["videoSpot"], originalSpot = spot.label
+        let image = app.descendants(matching: .any).matching(identifier: "videoImage").firstMatch
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
+        XCTAssertNotEqual(spot.label, originalSpot)
+        XCTAssertEqual(metrics()[1], renders, "Moving the point must not reconstruct or republish the image")
+        save("live-filmstrip-super-sampled-preview")
+        end.press(forDuration: 0.1, thenDragTo: start, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertGreaterThanOrEqual(metrics()[0], 3, "Reverse scrubbing must also preview before finger-up")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let values = metrics(); return values.count == 4 && abs(values[2] - values[3]) < 0.001
+        }, object: nil)], timeout: 10), .completed)
+    }
     func testRecordingFinishesWhenAppBackgrounds() {
         continueAfterFailure = false
         let app = XCUIApplication()

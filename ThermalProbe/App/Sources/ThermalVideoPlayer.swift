@@ -13,12 +13,28 @@ import ThermalProbeCore
     @Published var progress = 0.0
     @Published var message: String?
     @Published var share: SharedCaptureFile?
+    @Published var thumbnails: [RenderedVideoFrame] = []
+    @Published private(set) var scrubbing = false
+    private(set) var scrubPreviewUpdates = 0
+    private(set) var previewUpdates = 0
+    private var previewWorker: ThermalVideoRenderWorker?
+    private var seekTask: Task<Void, Never>?
+    private var enhancementTask: Task<Void, Never>?
+    private var thumbnailTask: Task<Void, Never>?
+    private var pendingSeek: Int?
+    private var seekRevision = 0
     private var worker: ThermalVideoRenderWorker?
     private var times: [Double] = []
     private var renderTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var revision = 0
     var time: Double { times.indices.contains(index) ? times[index] : 0 }
+    var presentation: CapturePresentation {
+        var state = rendered?.presentation ?? item.header.initialPresentation
+        state.showOverlays = options.overlays
+        if let point = options.point { state.spotIndex = point.index }
+        return state
+    }
     init(item: ThermalVideoSummary) {
         self.item = item
         let state = item.header.initialPresentation
@@ -29,26 +45,87 @@ import ThermalProbeCore
         do {
             let url = item.url
             let worker = try await Task.detached(priority: .userInitiated) { try ThermalVideoRenderWorker(url: url) }.value
-            self.worker = worker; times = await worker.timing(); loading = false
+            self.worker = worker
+            previewWorker = try await Task.detached(priority: .userInitiated) { try ThermalVideoRenderWorker(url: url) }.value
+            times = await worker.timing(); try Task.checkCancellation(); loading = false
+            loadThumbnails()
             if item.recovered { message = "Recovered complete frames from an interrupted recording." }
             seek(index: 0)
         } catch { loading = false; message = error.localizedDescription }
     }
-    func pause() { playing = false; renderTask?.cancel(); revision += 1 }
+    func pause() {
+        playing = false; scrubbing = false; renderTask?.cancel(); enhancementTask?.cancel(); seekTask?.cancel()
+        pendingSeek = nil; seekTask = nil; revision += 1; seekRevision += 1
+    }
+    func beginScrubbing() { pause(); scrubbing = true; scrubPreviewUpdates = 0 }
+    func endScrubbing() { guard scrubbing else { return }; scrubbing = false; seek(index: index) }
+    func optionsChanged(from old: VideoRenderOptions) {
+        // Measurement overlays never invalidate pixels or wait for reconstruction.
+        if !options.hasSamePixels(as: old) { seek(index: index) }
+    }
     func seek(time: Double) {
         var low = 0, high = times.count
         while low < high { let mid = (low + high) / 2; if times[mid] <= time { low = mid + 1 } else { high = mid } }
         seek(index: max(0, low - 1))
     }
     func seek(index: Int) {
-        pause(); guard let worker, times.indices.contains(index) else { return }
-        self.index = index; let options = options, revision = revision
-        renderTask = Task {
+        if playing { pause() }
+        guard let previewWorker, times.indices.contains(index) else { return }
+        self.index = index; pendingSeek = index; seekRevision += 1
+        enhancementTask?.cancel()
+        guard seekTask == nil else { return }
+        let revision = revision
+        // One active preview and one replaceable request. Completed previews remain
+        // visible during the gesture, instead of being cancelled by every movement.
+        seekTask = Task {
+            defer { if self.revision == revision { seekTask = nil } }
+            while let target = pendingSeek, !Task.isCancelled {
+                pendingSeek = nil
+                let options = options
+                do {
+                    let frame = try await previewWorker.render(index: target, options: options, interactive: true)
+                    try Task.checkCancellation()
+                    guard revision == self.revision else { return }
+                    if options.hasSamePixels(as: self.options), scrubbing || target == self.index {
+                        publish(frame)
+                    }
+                    if pendingSeek == nil, !scrubbing, target == self.index, options.hasSamePixels(as: self.options) {
+                        refine(index: target)
+                    }
+                } catch is CancellationError { return }
+                catch { if !Task.isCancelled { message = error.localizedDescription } }
+            }
+        }
+    }
+    private func publish(_ frame: RenderedVideoFrame) {
+        previewUpdates += 1
+        if scrubbing, rendered?.time != frame.time { scrubPreviewUpdates += 1 }
+        rendered = frame
+    }
+    private func refine(index: Int) {
+        guard options.superSampling, let worker else { return }
+        let options = options, seekRevision = seekRevision
+        enhancementTask = Task {
             do {
                 let frame = try await worker.render(index: index, options: options)
-                guard !Task.isCancelled, revision == self.revision else { return }
-                rendered = frame
+                guard !Task.isCancelled, self.seekRevision == seekRevision, !scrubbing else { return }
+                publish(frame)
             } catch is CancellationError {} catch { if !Task.isCancelled { message = error.localizedDescription } }
+        }
+    }
+    private func loadThumbnails() {
+        let url = item.url, count = times.count
+        var options = options; options.superSampling = false
+        thumbnailTask = Task {
+            do {
+                let worker = try await Task.detached(priority: .utility) { try ThermalVideoRenderWorker(url: url) }.value
+                for slot in 0..<12 {
+                    try Task.checkCancellation()
+                    let frame = try await worker.render(index: min(count - 1, Int(Double(count - 1) * Double(slot) / 11)), options: options)
+                    try Task.checkCancellation()
+                    thumbnails.append(frame)
+                }
+            } catch { /* The timeline remains usable if thumbnail generation fails. */ }
         }
     }
     func togglePlayback() {
@@ -65,7 +142,7 @@ import ThermalProbeCore
                     while next + 1 < times.count && times[next + 1] <= target { next += 1 }
                     let frame = try await worker.render(index: next, options: options)
                     try Task.checkCancellation()
-                    index = next; rendered = frame
+                    index = next; publish(frame)
                     if next == times.count - 1 { break }
                     next += 1
                     let wait = times[next] - origin - (ProcessInfo.processInfo.systemUptime - start)
@@ -113,7 +190,7 @@ import ThermalProbeCore
     }
     private func updateExportProgress(_ value: Double) { progress = value }
     func cancelExport() { exportTask?.cancel() }
-    func close() { pause(); cancelExport() }
+    func close() { pause(); thumbnailTask?.cancel(); cancelExport() }
 }
 
 struct ThermalVideoPlayer: View {
@@ -158,7 +235,7 @@ struct ThermalVideoPlayer: View {
         }
         .sheet(item: $player.share) { file in CaptureShareSheet(url: file.url) }
         .task { await player.open() }
-        .onChange(of: player.options) { _, _ in player.seek(index: player.index) }
+        .onChange(of: player.options) { old, _ in player.optionsChanged(from: old) }
         .onDisappear { player.close() }
         .onChange(of: scenePhase) { _, phase in if phase == .background { player.close() } }
         .confirmationDialog("Delete this recording and its temperature data?", isPresented: $deleting, titleVisibility: .visible) {
@@ -174,7 +251,7 @@ struct ThermalVideoPlayer: View {
                 ZStack {
                     Color.black
                     if let rendered = player.rendered {
-                        let state = rendered.presentation, picture = rendered.picture
+                        let state = player.presentation, picture = rendered.picture
                         let width = min(geo.size.width, geo.size.height * state.orientation.aspectRatio)
                         let height = width / state.orientation.aspectRatio
                         ThermalCanvas(image: picture.image, picture: picture, orientation: state.orientation,
@@ -194,10 +271,24 @@ struct ThermalVideoPlayer: View {
             HStack {
                 Button(action: player.togglePlayback) { Image(systemName: player.playing ? "pause.fill" : "play.fill").frame(width: 44, height: 44) }
                     .accessibilityIdentifier("videoPlayPause").accessibilityLabel(player.playing ? "Pause recording" : "Play recording")
-                Slider(value: Binding(get: { player.time }, set: { player.seek(time: $0) }), in: 0...max(0.04, player.item.duration))
-                    .accessibilityIdentifier("videoTimeline")
-                Text("\(videoTime(player.time)) / \(videoTime(player.item.duration))").font(.caption.monospacedDigit())
+                VStack(spacing: 4) {
+                    ThermalVideoTimeline(time: player.time, duration: player.item.duration, thumbnails: player.thumbnails,
+                        onBegin: player.beginScrubbing, onSeek: { player.seek(time: $0) }, onEnd: player.endScrubbing)
+                        .frame(height: 60)
+                    HStack {
+                        Text(videoPreciseTime(player.time))
+                        Spacer()
+                        Text(videoPreciseTime(player.item.duration)).foregroundStyle(.secondary)
+                    }.font(.caption.monospacedDigit())
+                }
+
             }.disabled(player.loading || player.exporting)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--video-interaction-diagnostics") {
+                Text("\(player.scrubPreviewUpdates),\(player.previewUpdates),\(player.rendered?.time ?? -1),\(player.time)")
+                    .font(.caption2).accessibilityIdentifier("videoInteractionDiagnostics")
+            }
+            #endif
         }
     }
     private var settings: some View {
@@ -206,10 +297,10 @@ struct ThermalVideoPlayer: View {
             Section("Playback & export") {
                 Toggle("Super sampling", isOn: $player.options.superSampling).accessibilityIdentifier("videoSuperSampling")
                 if let frame = player.rendered {
-                    Text(frame.picture.upscalingStatus).font(.caption).foregroundStyle(.secondary)
+                    Text(frame.picture.upscalingStatus).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("videoProcessingStatus")
                     Text("\(frame.picture.image.cgImage?.width ?? 0) × \(frame.picture.image.cgImage?.height ?? 0)")
                         .accessibilityIdentifier("videoResolution")
-                    let celsius = frame.picture.frame.celsius[frame.presentation.spotIndex]
+                    let celsius = frame.picture.frame.celsius[player.presentation.spotIndex]
                     Text(String(format: "Spot  %.1f %@", frame.presentation.fahrenheit ? celsius * 1.8 + 32 : celsius, frame.presentation.fahrenheit ? "°F" : "°C"))
                         .monospacedDigit().accessibilityIdentifier("videoSpot")
                 }
@@ -257,4 +348,9 @@ struct ThermalVideoPlayer: View {
 
 func videoTime(_ seconds: Double) -> String {
     let value = max(0, Int(seconds)); return String(format: "%02d:%02d", value / 60, value % 60)
+}
+
+func videoPreciseTime(_ seconds: Double) -> String {
+    let tenths = max(0, Int(seconds * 10))
+    return String(format: "%02d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10)
 }

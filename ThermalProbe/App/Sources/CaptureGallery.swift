@@ -24,9 +24,10 @@ extension UTType {
         do {
             let result = try await repository.list(); items = result.items
             videos = try await videoRepository.list()
-            if let video = videos.first, video.header.createdAt > (items.first?.savedAt ?? .distantPast) {
+            let latestPhoto = items.max { $0.capturedAt < $1.capturedAt }
+            if let video = videos.first, video.header.createdAt > (latestPhoto?.capturedAt ?? .distantPast) {
                 latestThumbnail = CaptureImageExporter.thumbnail(video.header.previewPNG)
-            } else { latestThumbnail = result.items.first.flatMap { CaptureImageExporter.thumbnail($0.previewPNG) } }
+            } else { latestThumbnail = latestPhoto.flatMap { CaptureImageExporter.thumbnail($0.previewPNG) } }
             message = nil
         } catch { message = "Could not load the gallery: \(error.localizedDescription)" }
     }
@@ -76,14 +77,22 @@ extension UTType {
     }
 }
 
+private enum GalleryItem: Identifiable {
+    case photo(CaptureSummary)
+    case video(ThermalVideoSummary)
+    var id: UUID { switch self { case .photo(let item): item.id; case .video(let item): item.id } }
+    var date: Date { switch self { case .photo(let item): item.capturedAt; case .video(let item): item.header.createdAt } }
+}
+
 struct CaptureGalleryScreen: View {
     @ObservedObject var store: CaptureGalleryStore
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
     @Environment(\.calendar) private var calendar
-    private var days: [(date: Date, captures: [CaptureSummary])] {
-        Dictionary(grouping: store.items) { calendar.startOfDay(for: $0.capturedAt) }
-            .map { (date: $0.key, captures: $0.value.sorted { $0.capturedAt > $1.capturedAt }) }
+    private var days: [(date: Date, captures: [GalleryItem])] {
+        let items = store.items.map(GalleryItem.photo) + store.videos.map(GalleryItem.video)
+        return Dictionary(grouping: items) { calendar.startOfDay(for: $0.date) }
+            .map { (date: $0.key, captures: $0.value.sorted { $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date }) }
             .sorted { $0.date > $1.date }
     }
     var body: some View {
@@ -95,31 +104,20 @@ struct CaptureGalleryScreen: View {
                 } else {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) {
-                            if !store.videos.isEmpty {
-                                Section {
-                                    ForEach(store.videos) { item in
-                                        NavigationLink(value: item.id) {
-                                            Color.black.aspectRatio(4.0 / 3.0, contentMode: .fit)
-                                                .overlay {
-                                                    if let image = CaptureImageExporter.thumbnail(item.header.previewPNG) { Image(uiImage: image).resizable().scaledToFit() }
-                                                }
-                                                .overlay(alignment: .bottomLeading) {
-                                                    Label(videoTime(item.duration), systemImage: "play.fill").font(.caption.monospacedDigit()).padding(8).background(.black.opacity(0.65), in: Capsule()).padding(8)
-                                                }.clipShape(RoundedRectangle(cornerRadius: 12))
-                                        }.buttonStyle(.plain).accessibilityIdentifier("galleryVideo")
-                                            .accessibilityLabel("Thermal recording, \(item.header.createdAt.formatted()), \(videoTime(item.duration))")
-                                    }
-                                } header: { Text("Recordings").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12) }
-                            }
                             ForEach(days, id: \.date) { day in
                                 Section {
                                     ForEach(day.captures) { item in
-                                        NavigationLink(value: item.id) {
-                                            CaptureThumbnail(item: item)
+                                        switch item {
+                                        case .photo(let photo):
+                                            NavigationLink(value: photo.id) { CaptureThumbnail(item: photo) }
+                                                .buttonStyle(.plain)
+                                                .accessibilityIdentifier("galleryCapture")
+                                                .accessibilityLabel("\(photo.demo ? "Demo capture" : "Thermal capture"), \(photo.capturedAt.formatted(date: .complete, time: .shortened)), \(photo.palette)")
+                                        case .video(let video):
+                                            NavigationLink(value: video.id) { VideoThumbnail(item: video) }
+                                                .buttonStyle(.plain).accessibilityIdentifier("galleryVideo")
+                                                .accessibilityLabel("Thermal recording, \(video.header.createdAt.formatted()), \(videoTime(video.duration))")
                                         }
-                                        .buttonStyle(.plain)
-                                        .accessibilityIdentifier("galleryCapture")
-                                        .accessibilityLabel("\(item.demo ? "Demo capture" : "Thermal capture"), \(item.capturedAt.formatted(date: .complete, time: .shortened)), \(item.palette)")
                                     }
                                 } header: {
                                     Text(day.date, format: .dateTime.weekday(.wide).month(.wide).day().year())
@@ -152,6 +150,23 @@ struct CaptureGalleryScreen: View {
                 }
             }
         }.preferredColorScheme(.dark)
+    }
+}
+
+private struct VideoThumbnail: View {
+    let item: ThermalVideoSummary
+    var body: some View {
+        Color.black.aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .overlay {
+                if let image = CaptureImageExporter.thumbnail(item.header.previewPNG) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                Label(videoTime(item.duration), systemImage: "play.fill")
+                    .font(.caption.monospacedDigit()).padding(8)
+                    .background(.black.opacity(0.65), in: Capsule()).padding(8)
+            }.clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
     }
 }
 
