@@ -9,10 +9,6 @@ struct CameraControls: View {
     var body: some View {
         NavigationStack {
             Form {
-                if model.settingsAuditRunning {
-                    Text("Camera settings audit is running. Settings will be restored when it finishes.")
-                        .foregroundStyle(.orange)
-                }
                 Section {
                     NavigationLink { cameraControls } label: {
                         settingsRow("Camera Controls", symbol: "camera", detail: "Measurement and shutter correction")

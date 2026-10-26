@@ -51,8 +51,14 @@ ExportOptions.generated.plist
 node_modules/
 
 # Local investigation downloads and private camera captures
-research/P2Pro-Viewer/
-research/tools/usb_probe
-research/evidence/
+research/
 __pycache__/
 *.pyc
+
+# Camera data and exported media belong outside source control
+*.yuyv
+*.thermalcapture
+*.thermalvideo
+*.f32le
+*.ipa
+*.dmg

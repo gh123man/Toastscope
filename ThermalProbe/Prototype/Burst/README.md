@@ -36,7 +36,7 @@ Connect the P2 Pro directly to the Mac and run:
 ./run.sh --capture-burst research/evidence/burst-real-01
 ```
 
-The existing AVFoundation probe warms up for 24 frames, then saves 12 original packed frames and a manifest. It requests the verified 256×384 YUYV format and refuses converted video. Presentation timestamps detect gaps at the requested 25 fps. Incomplete bursts lack a completed manifest; retry into a new directory. This path was compiled/typechecked but has not been physically exercised for burst recording. Mac capture does not prove iPad or iPhone operation. No camera controls or calibration parameters are changed.
+The Mac AVFoundation capture tool (`ThermalProbe/Tools/Capture`) warms up for 24 frames, then saves 12 original packed frames and a manifest. It requests the verified 256×384 YUYV format and refuses converted video. Presentation timestamps detect gaps at the requested 25 fps. Incomplete bursts lack a completed manifest; retry into a new directory. This path was compiled/typechecked but has not been physically exercised for burst recording. Mac capture does not prove iPad or iPhone operation. No camera controls or calibration parameters are changed.
 
 Manifest schema:
 

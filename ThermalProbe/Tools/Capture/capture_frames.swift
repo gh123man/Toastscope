@@ -9,7 +9,6 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let destination: URL
     var count = 0
     var began: Date?
-    let streaming = CommandLine.arguments.contains("--stream")
     let burstDirectory: URL?
     var burstFrames: [[String: Any]] = []
     var firstBurstTime: Double?
@@ -19,7 +18,7 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func start() throws {
         let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
         for d in discovery.devices {
-            print("DEVICE \(d.localizedName) id=\(d.uniqueID) model=\(d.modelID)")
+            print("DEVICE \(d.localizedName) model=\(d.modelID)")
         }
         guard let d = discovery.devices.first(where: { $0.modelID.contains("22576") || $0.uniqueID.lowercased().contains("0bda5830") || $0.formats.contains(where: { isP2Format($0) }) }) else {
             throw NSError(domain: "P2ProNotFound", code: 1)
@@ -47,7 +46,7 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         count += 1
         if began == nil { began = Date() }
-        if count == 75 || (streaming && count >= 25) || (burstDirectory != nil && count >= 25) {
+        if count == 75 || (burstDirectory != nil && count >= 25) {
             CVPixelBufferLockBaseAddress(buffer, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
             let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
@@ -79,7 +78,7 @@ final class Probe: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 } else {
                     try bytes.write(to: destination, options: .atomic)
                 }
-                if burstDirectory == nil && !streaming { print("SAVED \(bytes.count) bytes \(destination.path)"); exit(0) }
+                if burstDirectory == nil { print("SAVED \(bytes.count) bytes \(destination.path)"); exit(0) }
             }
             catch { print(error); exit(4) }
         }
@@ -102,6 +101,6 @@ AVCaptureDevice.requestAccess(for: .video) { allowed in
     probe.queue.async { do { try probe.start() } catch { print("ERROR \(error)"); exit(6) } }
 }
 DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
-    if !probe.streaming || probe.count == 0 { print("TIMEOUT frames=\(probe.count)"); exit(7) }
+    print("TIMEOUT frames=\(probe.count)"); exit(7)
 }
 RunLoop.main.run()

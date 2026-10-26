@@ -8,7 +8,7 @@ Reusable Swift library and USBDriverKit backend for the USB-C InfiRay P2 Pro (`0
 - `Sources/P2DriverTransport`: public-IOKit adapter with version/length checks.
 - `Shared/P2CommandPlan.hpp`: bounded, allowlisted command packet codec shared with native tests.
 - `Driver`: continuous asynchronous USB capture plus a polled command transaction state machine. Each call performs at most one control transfer; busy waits yield so USB completions keep running.
-- `ThermalProbe` is the iPad camera UI and diagnostic host. Other apps can use the same library without its UI or experimental USB probes.
+- `ThermalProbe` is the iPad camera UI. Other apps can use the same library without its UI. The unused private USB probes and historical hardware-audit runners have been removed; the sanitized validation results below remain as protocol provenance.
 
 ```swift
 import P2CameraKit

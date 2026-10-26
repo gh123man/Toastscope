@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 57
+    CURRENT_PROJECT_VERSION: 58
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -85,7 +85,6 @@ targets:
             LSHandlerRank: Owner
             LSItemContentTypes: [io.opensnek.thermalcapture]
         NSCameraUsageDescription: Read thermal frames from your connected P2 Pro.
-        UISupportedExternalAccessoryProtocols: [com.xinfrared.pios1]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UILaunchScreen: {}
@@ -97,7 +96,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: App/ThermalProbe.entitlements
-        SWIFT_OBJC_BRIDGING_HEADER: App/Sources/USBProbe.h
     scheme:
       gatherCoverageData: false
 

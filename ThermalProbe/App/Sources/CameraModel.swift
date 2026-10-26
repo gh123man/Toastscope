@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import AVFoundation
-import ExternalAccessory
 import ThermalProbeCore
 import P2CameraKit
 
@@ -56,7 +55,6 @@ import P2CameraKit
     @Published var error: String?
     @Published var notice: String?
     @Published var busy = false
-    @Published var settingsAuditRunning = ProcessInfo.processInfo.arguments.contains("--settings-audit")
     @Published var measurements: [MeasurementParameter: UInt16] = [:]
     @Published var shutter: [AutoShutterParameter: UInt16] = [:]
     @Published var images: [ImageParameter: UInt16] = [:]
@@ -148,7 +146,7 @@ import P2CameraKit
     private var watchdog: Task<Void, Never>?
     private(set) var demo = ProcessInfo.processInfo.arguments.contains("--demo")
     var image: UIImage? { picture?.image ?? fallbackImage }
-    var canControl: Bool { live && picture != nil && !demo && !busy && !settingsAuditRunning }
+    var canControl: Bool { live && picture != nil && !demo && !busy }
     var unit: String { fahrenheit ? "°F" : "°C" }
     func temperature(_ value: Double?, unit: Bool = true) -> String {
         guard let value else { return "—" }
@@ -198,7 +196,7 @@ import P2CameraKit
         videoRecorder.onFinish = { [weak self] url, failure in Task { @MainActor in
             guard let self else { return }
             self.recording = false; self.finishingRecording = false
-            UIApplication.shared.isIdleTimerDisabled = self.settingsAuditRunning
+            UIApplication.shared.isIdleTimerDisabled = false
             if self.recordingBackgroundTask != .invalid {
                 UIApplication.shared.endBackgroundTask(self.recordingBackgroundTask); self.recordingBackgroundTask = .invalid
             }
@@ -219,16 +217,14 @@ import P2CameraKit
             self.lastFrame = Date(); self.live = true; self.connecting = false; self.status = "Video only · enable the raw driver for measurements"
             if !self.frozen { self.heldOrientation = self.orientation; self.picture = nil; self.fallbackImage = image }
         } }
-        for name in [NSNotification.Name.AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected, .EAAccessoryDidConnect, .EAAccessoryDidDisconnect] {
+        for name in [NSNotification.Name.AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.reconnectIfNeeded() }
             })
         }
-        EAAccessoryManager.shared().registerForLocalNotifications()
     }
     func start() {
         guard !active else { return }; active = true
-        if settingsAuditRunning { UIApplication.shared.isIdleTimerDisabled = true }
         if demo { loadDemo() } else { scan() }
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
@@ -243,7 +239,7 @@ import P2CameraKit
     }
     private func reconnectIfNeeded() {
         if recording && !live { stopRecording() }
-        guard active, !demo, !live, !busy, !settingsAuditRunning,
+        guard active, !demo, !live, !busy,
               Date().timeIntervalSince(lastAttempt) >= 3 else { return }
         connect(automatic: true)
     }
@@ -306,9 +302,6 @@ import P2CameraKit
     }
 
     func append(_ text: String) {
-        if text.hasPrefix("SETTINGS_AUDIT complete") || text.hasPrefix("SETTINGS_AUDIT aborted") {
-            settingsAuditRunning = false; UIApplication.shared.isIdleTimerDisabled = false
-        }
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(text)\n"
         log += line; if log.count > 60000 { log = String(log.suffix(45000)) }
         if !FileManager.default.fileExists(atPath: reportURL.path) { FileManager.default.createFile(atPath: reportURL.path, contents: nil) }

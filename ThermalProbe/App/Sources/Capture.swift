@@ -17,9 +17,6 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     var lastDisplay = Date.distantPast
     let camera = P2Camera()
     var rawConnected = false
-    var auditStarted = false
-    var settingsAuditConsumed = false
-    var nucTestConsumed = false
     var rawGeneration = 0
     var rawReads = 0
     var rateTime = 0.0
@@ -47,7 +44,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
     func configure() {
         onLoading?(false)
         rawGeneration += 1
-        camera.disconnect(); rawConnected = false; auditStarted = false
+        camera.disconnect(); rawConnected = false
         session.stopRunning()
         do { try camera.connect(); rawConnected = true }
         catch { onLog?("Camera library discovery: \(error)") }
@@ -145,24 +142,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
             lastRawSequence = sequence
             lastRawFrameTime = now
             frames += 1
-            if !settingsAuditConsumed && sample?.hasValidRadiometry == true && ProcessInfo.processInfo.arguments.contains("--settings-audit") {
-                settingsAuditConsumed = true
-                Task { await CameraSettingsAudit.run(camera: camera, log: { [weak self] in self?.onLog?($0) }) }
-            }
-            if !auditStarted && ProcessInfo.processInfo.arguments.contains("--camera-command-audit") {
-                auditStarted = true
-                let testNUC = !nucTestConsumed && ProcessInfo.processInfo.arguments.contains("--camera-nuc-test")
-                nucTestConsumed = nucTestConsumed || testNUC
-                Task { await CameraCommandAudit.run(camera: camera, nuc: testNUC, writes: ProcessInfo.processInfo.arguments.contains("--camera-command-roundtrip"), log: { [weak self] in self?.onLog?($0) }) }
-            }
             if rateTime == 0 { rateTime = now; rateFrames = frames; rateCaptured = captured }
-            if frames == 1 {
-                let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("P2-first-raw-frame.yuyv")
-                do { try bytes.write(to: url); onLog?("Saved first direct USB frame: \(bytes.count) unchanged bytes") }
-                catch { onLog?("Raw frame save failed: \(error)") }
-            }
             if sample?.hasValidRadiometry == true {
-                renderThermal(bytes, stride: 512, evidenceFrame: frames == 1 || frames % 250 == 0,
+                renderThermal(bytes, stride: 512, logStatistics: frames == 1 || frames % 250 == 0,
                     metadata: ["transport": "USBDriverKit", "sequence": String(sequence),
                                "capturedFrames": String(captured), "queueDrops": String(dropped),
                                "packetErrors": String(sample?.statistics.packetErrors ?? 0),
@@ -196,8 +178,8 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         frames += 1
         if frames == 1 || frames % 250 == 0 { onLog?("FRAME \(frames) \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)) pixelFormat=\(String(CVPixelBufferGetPixelFormatType(buffer),radix:16))") }
-        let evidenceFrame = frames == 1 || frames % 250 == 0
-        guard evidenceFrame || Date().timeIntervalSince(lastDisplay) >= 0.1 else { return }
+        let logStatistics = frames == 1 || frames % 250 == 0
+        guard logStatistics || Date().timeIntervalSince(lastDisplay) >= 0.1 else { return }
         lastDisplay = Date()
         guard CVPixelBufferGetWidth(buffer) == 256, CVPixelBufferGetHeight(buffer) == 384 else { return }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -228,7 +210,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
                   let cg = CGImage(width: 256, height: 192, bitsPerComponent: 8, bitsPerPixel: 8,
                       bytesPerRow: 256, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return }
-            if evidenceFrame {
+            if logStatistics {
                 onLog?("PREVIEW frame=\(frames) stride=\(stride) lumaChecksum=\(String(checksum, radix: 16)); no temperature decoding")
             }
             if frames == 1 { onStatus?("Live thermal image") }
@@ -239,11 +221,11 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @un
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         let bytes = Data(bytes: base, count: stride * 384)
-        renderThermal(bytes, stride: stride, evidenceFrame: evidenceFrame)
+        renderThermal(bytes, stride: stride, logStatistics: logStatistics)
     }
-    func renderThermal(_ bytes: Data, stride: Int, evidenceFrame: Bool, metadata: [String: String] = ["transport": "AVFoundation packed YUYV"]) {
+    func renderThermal(_ bytes: Data, stride: Int, logStatistics: Bool, metadata: [String: String] = ["transport": "AVFoundation packed YUYV"]) {
         guard let frame = try? ThermalFrame(yuyv: bytes, bytesPerRow: stride, transportMetadata: metadata) else { return }
-        if evidenceFrame {
+        if logStatistics {
             onLog?(String(format: "THERMAL frame=%d stride=%d min=%.3f center=%.3f max=%.3f Celsius", frames, stride, frame.minimum, frame.center, frame.maximum))
         }
         if frames == 1 { onStatus?("Live thermal camera") }
