@@ -1,0 +1,29 @@
+{
+  "environment": "personal-ipad-gallery-scale-controls",
+  "build": 59,
+  "driver_build": 12,
+  "prepared_at": "2026-10-26T18:03:52.229355+00:00",
+  "status": "prepared-for-installation",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "191ae561b00df9b463857532307055e0810b9900",
+  "purpose": "Shared inline scale lock and adjustment controls for photos and recordings; video palette and range changes refresh the filmstrip without moving the playhead; stable native gallery palette menus.",
+  "validation": [
+    "81 core tests passed, including photo lock-state persistence and legacy capture compatibility",
+    "iPad simulator photo scale edits, lock state, measurement invariance and save/reopen test passed",
+    "iPad simulator video low/high/midpoint edits, locked range across seeks, automatic mode, all 12 filmstrip palette/range updates, unchanged playhead and recorded appearance restoration passed",
+    "Existing photo palette, measurement, persistence and export regression passed",
+    "Live scale minimum width, expansion after release, compressed-range settling and manual editing regressions passed",
+    "Live video scrubbing/crosshair/mixed-gallery and super-sampled playback/MP4 sharing regressions passed",
+    "Photo editor and recolored video filmstrip screenshots visually inspected",
+    "iOS build 59 and embedded driver 12 passed deep strict codesign verification"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "User evaluation with real-camera photos and recordings"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "b44a9e98d66e50fcebb9768fd665dd70b6c7c09c845d653d2b71f1bb510245a1",
+    "ThermalProbe.debug.dylib": "451f7714b2d52f902e59a67af8c5f6f288048abd7493a91fdf9e13506e3075fe",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "3ad22578528f56b5cc52981ce53003c656f0b331ab632a6ac353cc9a32fd628d"
+  }
+}
