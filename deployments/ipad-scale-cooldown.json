@@ -3,7 +3,7 @@
   "build": 50,
   "driver_build": 12,
   "prepared_at": "2026-10-26T13:35:53.732377+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "9f33721a74dc359e6d912f15673d58a785848efb",
   "purpose": "Make scale settling more permissive with a 0.25-second window and three-second automatic reframe cooldown; remove compact trailing space and preserve palette mapping while the axis is held.",
@@ -11,15 +11,17 @@
     "73 core tests passed, including aggressive settling, interaction deferral and strict three-second cooldown boundaries",
     "Targeted iPad simulator checks passed for compact right-edge alignment, live scale labels, zoom without changing selected temperatures, portrait fullscreen, and stable drag/color behavior",
     "Unsigned iOS build passed",
-    "Signed iOS build 50 passed; deep strict codesign verification passed"
+    "Signed iOS build 50 passed; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded after device unlock; device app inventory confirms build 50"
   ],
   "pending_checks": [
-    "Installation and launch on the physical iPad",
-    "User review of live scale, cooldown and compact layout on the physical iPad"
+    "User review of live scale, cooldown and compact layout on the physical iPad; installation alone does not verify camera behavior"
   ],
   "files_sha256": {
     "ThermalProbe": "57b0bd5ff1e4fe00dc11d8f47418af16f457261d12b6679d537007538bea2a85",
     "ThermalProbe.debug.dylib": "2e933627aa7d37df92c5554782567894c57e663e917f8e4208342b7db8220cd1",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "9d3796078e42c7b4a7c814ff283c6fe6a3e0462662ba78652ef4cc398054edf4"
-  }
+  },
+  "deployment_commit": "a178d54fba35d70e6f4a1a5fb62349f52c0f2645",
+  "deployed_at": "2026-10-26T13:36:37.351474+00:00"
 }
