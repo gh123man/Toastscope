@@ -1,11 +1,44 @@
 import SwiftUI
 import ThermalProbeCore
 
+/// Shared by the live camera, saved stills, and recording playback.
+@MainActor protocol ScaleRangeControlling: ObservableObject {
+    var scaleValue: ThermalScale { get }
+    var scaleIsLocked: Bool { get }
+    var scaleModeName: String { get }
+    var scalePalette: ThermalPalette { get }
+    var scaleFahrenheit: Bool { get }
+    var scaleFrame: ThermalFrame? { get }
+    var scaleMinimumSpan: Double { get }
+    func applyScale(_ scale: ThermalScale?, interactive: Bool)
+}
+
+extension ScaleRangeControlling {
+    var scaleModeName: String { scaleIsLocked ? "Locked" : "Auto" }
+    var scaleMinimumSpan: Double { 3 }
+    var scaleUnit: String { scaleFahrenheit ? "°F" : "°C" }
+    func scaleTemperature(_ value: Double, unit: Bool = true) -> String {
+        String(format: "%.1f", scaleFahrenheit ? value * 1.8 + 32 : value) + (unit ? " \(scaleUnit)" : "")
+    }
+    func applyScale(_ scale: ThermalScale?) { applyScale(scale, interactive: false) }
+}
+
+extension CameraModel: ScaleRangeControlling {
+    var scaleValue: ThermalScale { lockedScale ?? picture?.scale ?? ThermalScale(minimum: 20, maximum: 30) }
+    var scaleIsLocked: Bool { lockedScale != nil }
+    var scalePalette: ThermalPalette { palette }
+    var scaleFahrenheit: Bool { fahrenheit }
+    var scaleFrame: ThermalFrame? { picture?.frame }
+    var scaleMinimumSpan: Double { minimumColorSpan }
+    func applyScale(_ scale: ThermalScale?, interactive: Bool) { setScale(scale, interactive: interactive) }
+}
+
 /// An inline legend that expands into a range slider; values edit in their handles.
-struct ScaleRangeEditor: View {
-    @ObservedObject var model: CameraModel
+struct ScaleRangeEditor<Model: ScaleRangeControlling>: View {
+    @ObservedObject var model: Model
     @Binding var editing: Bool
     @Binding var typing: Bool
+    var identifierPrefix = ""
     @State private var viewport = ThermalScaleViewport()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var domain: ThermalScale? { viewport.domain }
@@ -17,13 +50,13 @@ struct ScaleRangeEditor: View {
     @State private var text = ""
     @State private var error: String?
 
-    private var scale: ThermalScale { entryScale ?? model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30) }
+    private var scale: ThermalScale { entryScale ?? model.scaleValue }
     private var span: Double { scale.upper - scale.lower }
-    @MainActor static func compactWidth(for model: CameraModel) -> CGFloat {
-        let scale = model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30)
+    @MainActor static func compactWidth(for model: Model) -> CGFloat {
+        let scale = model.scaleValue
         let font = UIFont.monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
         let labels = [scale.lower, (scale.lower + scale.upper) / 2, scale.upper]
-        let width = labels.map { (model.temperature($0, unit: false) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let width = labels.map { (model.scaleTemperature($0, unit: false) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         let minimum = ("-999.9" as NSString).size(withAttributes: [.font: font]).width
         return max(44, 20 + ceil(max(minimum, width)))
     }
@@ -31,12 +64,12 @@ struct ScaleRangeEditor: View {
         let axisSpan = limits.upper - limits.lower
         // Preserve temperature/color positions even when the live range moves
         // outside the held axis during the reframe cooldown.
-        return LinearGradient(colors: model.palette.stops.reversed().map(Color.init(rgb:)),
+        return LinearGradient(colors: model.scalePalette.stops.reversed().map(Color.init(rgb:)),
             startPoint: UnitPoint(x: 0.5, y: (limits.upper - scale.upper) / axisSpan),
             endPoint: UnitPoint(x: 0.5, y: (limits.upper - scale.lower) / axisSpan))
     }
-    private func displayed(_ value: Double) -> Double { model.fahrenheit ? value * 1.8 + 32 : value }
-    private func celsius(_ value: Double) -> Double { model.fahrenheit ? (value - 32) / 1.8 : value }
+    private func displayed(_ value: Double) -> Double { model.scaleFahrenheit ? value * 1.8 + 32 : value }
+    private func celsius(_ value: Double) -> Double { model.scaleFahrenheit ? (value - 32) / 1.8 : value }
     private func value(_ field: ThermalScale.Handle, in scale: ThermalScale) -> Double {
         switch field { case .low: scale.lower; case .high: scale.upper; case .midpoint: (scale.lower + scale.upper) / 2 }
     }
@@ -56,61 +89,65 @@ struct ScaleRangeEditor: View {
             buttonLayout {
                 Button {
                     cancelEntry()
-                    model.toggleScale()
+                    model.applyScale(model.scaleIsLocked ? nil : model.scaleValue)
                     reframe()
                 } label: {
-                    Image(systemName: model.lockedScale == nil ? "lock.open" : "lock.fill")
+                    Image(systemName: !model.scaleIsLocked ? "lock.open" : "lock.fill")
                         .frame(width: 44, height: 44)
-                }.accessibilityIdentifier("toggleScaleLock")
-                    .accessibilityLabel(model.lockedScale == nil ? "Lock scale" : "Use automatic scale")
-                    .accessibilityValue(model.lockedScale == nil ? "Automatic" : "Locked")
+                }.accessibilityIdentifier(identifierPrefix + "toggleScaleLock")
+                    .accessibilityLabel(!model.scaleIsLocked ? "Lock scale" : "Use automatic scale")
+                    .accessibilityValue(model.scaleIsLocked ? "Locked" : model.scaleModeName == "Auto" ? "Automatic" : model.scaleModeName)
                 Button {
                     guard commitEntry() else { return }
                     editing.toggle()
                 } label: {
                     Image(systemName: editing ? "checkmark" : "pencil").frame(width: 44, height: 44)
-                }.accessibilityIdentifier("editScaleRange")
+                }.accessibilityIdentifier(identifierPrefix + "editScaleRange")
                     .accessibilityLabel(editing ? "Finish editing scale" : "Edit scale range")
                     .accessibilityValue(editing ? "Editing" : "Closed")
             }.font(.body.weight(.medium)).foregroundStyle(.tint).buttonStyle(.plain)
             slider
             if let error {
                 Text(error).font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("scaleRangeError")
+                    .accessibilityIdentifier(identifierPrefix + "scaleRangeError")
             } else {
-                Text(editing ? "\(model.lockedScale == nil ? "Auto" : "Locked") · \(model.unit)" : "\(model.lockedScale == nil ? "Auto" : "Locked")\n\(model.unit)")
+                Text(editing ? "\(model.scaleModeName) · \(model.scaleUnit)" : "\(model.scaleModeName)\n\(model.scaleUnit)")
                     .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             if editing {
                 if typing {
                     Button("Cancel entry", action: cancelEntry).font(.caption).frame(minHeight: 44)
-                        .accessibilityIdentifier("cancelScaleEntry")
+                        .accessibilityIdentifier(identifierPrefix + "cancelScaleEntry")
                 } else {
                     Button("Fit scene") {
                         cancelEntry()
-                        if let frame = model.picture?.frame {
-                            model.setScale(ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: model.minimumColorSpan))
+                        if let frame = model.scaleFrame {
+                            model.applyScale(ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum, minimumSpan: model.scaleMinimumSpan))
                             reframe()
                         }
-                    }.font(.caption).frame(minHeight: 44).accessibilityIdentifier("fitScaleRange")
+                    }.font(.caption).frame(minHeight: 44).accessibilityIdentifier(identifierPrefix + "fitScaleRange")
                 }
             }
         }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("colorScale")
+        .accessibilityElement(children: .contain).accessibilityIdentifier(identifierPrefix + "colorScale")
         .accessibilityLabel("Color scale")
-        .accessibilityValue("\(model.temperature(scale.lower)) to \(model.temperature(scale.upper)). Span " + String(format: "%.1f %@", span * (model.fahrenheit ? 1.8 : 1), model.unit))
+        .accessibilityValue("\(model.scaleTemperature(scale.lower)) to \(model.scaleTemperature(scale.upper)). Span " + String(format: "%.1f %@", span * (model.scaleFahrenheit ? 1.8 : 1), model.scaleUnit))
         .onAppear { if domain == nil { reframe() } }
         .onChange(of: editing) { _, open in if !open { cancelEntry() } }
-        .onChange(of: model.fahrenheit) { _, _ in cancelEntry() }
+        .onChange(of: model.scaleFahrenheit) { _, _ in cancelEntry() }
         .task {
             // Sampling tolerates small live-camera fluctuations without continuously
             // restarting a debounce timer. Monotonic time avoids wall-clock changes.
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(125)) } catch { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                    viewport.update(scale, interacting: dragStart != nil || activeField != nil,
-                                    now: ProcessInfo.processInfo.systemUptime)
-                }
+                var updated = viewport
+                updated.update(scale, interacting: dragStart != nil || activeField != nil,
+                               now: ProcessInfo.processInfo.systemUptime)
+                // A stationary rail must not keep menu animations (or UI tracking)
+                // alive by publishing identical state every sampling interval.
+                if updated.domain != viewport.domain {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { viewport = updated }
+                } else if updated != viewport { viewport = updated }
             }
         }
         .onDisappear { cancelEntry() }
@@ -133,7 +170,7 @@ struct ScaleRangeEditor: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 4).fill(gradient(in: limits))
                     .frame(width: 12, height: travel)
-                    .accessibilityIdentifier("scaleColorRail")
+                    .accessibilityIdentifier(identifierPrefix + "scaleColorRail")
                     .offset(x: railInset, y: 22)
                 ForEach(ThermalScale.Handle.allCases, id: \.self) { field in
                     let y = field == .high ? high : field == .low ? low : middle
@@ -145,17 +182,17 @@ struct ScaleRangeEditor: View {
                         if editing {
                             handle(field, travel: travel)
                         } else {
-                            Text(model.temperature(value(field, in: scale), unit: false))
+                            Text(model.scaleTemperature(value(field, in: scale), unit: false))
                                 .font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-                                .accessibilityIdentifier("scale\(identifier(field))Label")
+                                .accessibilityIdentifier(identifierPrefix + "scale\(identifier(field))Label")
                                 .accessibilityLabel("\(title(field)) temperature")
-                                .accessibilityValue(model.temperature(value(field, in: scale)))
+                                .accessibilityValue(model.scaleTemperature(value(field, in: scale)))
                         }
                     }.frame(width: max(1, geometry.size.width - labelInset), height: 44, alignment: editing ? .center : .leading)
                         .offset(x: labelInset, y: y - 22)
                 }
             }.coordinateSpace(name: sliderCoordinates)
-        }.frame(minHeight: 144).accessibilityElement(children: .contain).accessibilityIdentifier("scaleTrack")
+        }.frame(minHeight: 144).accessibilityElement(children: .contain).accessibilityIdentifier(identifierPrefix + "scaleTrack")
             .accessibilityValue(domain.map { String(format: "Axis %.3f to %.3f Celsius", $0.lower, $0.upper) } ?? "")
     }
 
@@ -178,30 +215,30 @@ struct ScaleRangeEditor: View {
                     let translation = Double(gesture.translation.height)
                     let delta = -translation / max(1, dragTravel ?? travel) * (domain.upper - domain.lower)
                     if let updated = initial.setting(field, celsius: value(field, in: initial) + delta, clamped: true, within: domain) {
-                        model.setScale(updated, interactive: true)
+                        model.applyScale(updated, interactive: true)
                     }
                 }.onEnded { gesture in
                     guard dragStart != nil else { return }
                     let finishedScale = scale
                     dragStart = nil; dragTravel = nil
-                    model.setScale(finishedScale)
+                    model.applyScale(finishedScale)
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                        viewport.expandAfterDrag(finishedScale, handle: field,
+                        _ = viewport.expandAfterDrag(finishedScale, handle: field,
                                                  direction: -Double(gesture.translation.height),
                                                  now: ProcessInfo.processInfo.systemUptime)
                     }
                 })
                 .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier("scale\(identifier(field))Drag")
+                .accessibilityIdentifier(identifierPrefix + "scale\(identifier(field))Drag")
                 .accessibilityLabel("Drag \(title(field).lowercased()) temperature")
-                .accessibilityValue(model.temperature(value(field, in: scale)))
+                .accessibilityValue(model.scaleTemperature(value(field, in: scale)))
                 .accessibilityAdjustableAction { direction in
-                    let step = model.fahrenheit ? 0.5 / 1.8 : 0.5
+                    let step = model.scaleFahrenheit ? 0.5 / 1.8 : 0.5
                     let target = value(field, in: scale) + (direction == .increment ? step : -step)
-                    if let updated = scale.setting(field, celsius: target, clamped: true) { model.setScale(updated); reframe() }
+                    if let updated = scale.setting(field, celsius: target, clamped: true) { model.applyScale(updated); reframe() }
                 }
             if activeField == field {
-                InlineScaleNumber(text: $text, identifier: "scale\(identifier(field))", label: "\(title(field)) temperature in \(model.unit)", commit: commitEntry)
+                InlineScaleNumber(text: $text, identifier: identifierPrefix + "scale\(identifier(field))", label: "\(title(field)) temperature in \(model.scaleUnit)", commit: commitEntry)
                     .frame(maxWidth: .infinity, minHeight: 44)
             } else {
                 Button {
@@ -211,12 +248,12 @@ struct ScaleRangeEditor: View {
                     text = displayed(value(field, in: scale)).formatted(.number.precision(.fractionLength(0...3)))
                     activeField = field; typing = true; error = nil
                 } label: {
-                    Text(model.temperature(value(field, in: scale), unit: false))
+                    Text(model.scaleTemperature(value(field, in: scale), unit: false))
                         .font(.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.plain).accessibilityIdentifier("scale\(identifier(field))Value")
+                }.buttonStyle(.plain).accessibilityIdentifier(identifierPrefix + "scale\(identifier(field))Value")
                     .accessibilityLabel("Edit \(title(field).lowercased()) temperature")
-                    .accessibilityValue(model.temperature(value(field, in: scale)))
+                    .accessibilityValue(model.scaleTemperature(value(field, in: scale)))
             }
         }.background(.white.opacity(activeField == field ? 0.15 : 0.08), in: RoundedRectangle(cornerRadius: 9))
     }
@@ -225,10 +262,10 @@ struct ScaleRangeEditor: View {
         guard let field = activeField else { return true }
         guard let number = try? Double(text, format: .number.locale(.current), lenient: false),
               let updated = scale.setting(field, celsius: celsius(number)) else {
-            error = "Use a valid range (at least \(model.fahrenheit ? "0.9°F" : "0.5°C"))."
+            error = "Use a valid range (at least \(model.scaleFahrenheit ? "0.9°F" : "0.5°C"))."
             return false
         }
-        model.setScale(updated)
+        model.applyScale(updated)
         cancelEntry(); reframe()
         return true
     }

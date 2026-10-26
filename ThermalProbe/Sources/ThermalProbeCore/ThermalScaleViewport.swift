@@ -2,7 +2,7 @@ import Foundation
 
 /// Keeps the legend axis steady during interaction and reframes a compressed range
 /// only after its endpoints settle. This never changes the temperature-to-color scale.
-public struct ThermalScaleViewport {
+public struct ThermalScaleViewport: Equatable {
     public private(set) var domain: ThermalScale?
     private var anchor: ThermalScale?
     private var settledSince: TimeInterval?

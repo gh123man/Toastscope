@@ -203,7 +203,7 @@ private struct CaptureDetailLoader: View {
     }
 }
 
-@MainActor private final class CaptureEditorModel: ObservableObject {
+@MainActor private final class CaptureEditorModel: ScaleRangeControlling {
     var capture: ThermalCapture
     let frame: ThermalFrame
     let superSampledTemperatures: [Float]?
@@ -221,6 +221,17 @@ private struct CaptureDetailLoader: View {
         picture = ThermalRenderer.render(frame, palette: presentation.resolvedPalette ?? .iron,
             scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
             reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil)
+    }
+    var scaleValue: ThermalScale { presentation.scale }
+    var scaleIsLocked: Bool { presentation.isScaleLocked }
+    var scalePalette: ThermalPalette { presentation.resolvedPalette ?? .iron }
+    var scaleFahrenheit: Bool { presentation.fahrenheit }
+    var scaleFrame: ThermalFrame? { frame }
+    func applyScale(_ scale: ThermalScale?, interactive: Bool) {
+        let range = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
+        var state = presentation
+        state.lower = range.lower; state.upper = range.upper; state.isScaleLocked = scale != nil
+        presentation = state
     }
     func temperature(_ value: Double) -> String { String(format: "%.1f %@", presentation.fahrenheit ? value * 1.8 + 32 : value, presentation.fahrenheit ? "°F" : "°C") }
     func render() {
@@ -320,6 +331,8 @@ private struct CaptureEditor: View {
     @ObservedObject var store: CaptureGalleryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @State private var editingScale = false
+    @State private var typingScale = false
     @State private var areaMode = false
     @State private var confirmDelete = false
     @State private var deleted = false
@@ -330,7 +343,7 @@ private struct CaptureEditor: View {
         GeometryReader { geo in
             Group {
                 if geo.size.width > 700 { HStack(spacing: 20) { preview; controls.frame(width: min(350, geo.size.width * 0.4)) } }
-                else { VStack { preview.frame(minHeight: 230); controls } }
+                else { VStack { preview.frame(minHeight: 280); controls } }
             }.padding(20)
         }
         .background(Color(red: 0.035, green: 0.043, blue: 0.058))
@@ -381,10 +394,10 @@ private struct CaptureEditor: View {
     private var preview: some View {
         GeometryReader { geo in
             let state = editor.presentation
-            let width = min(geo.size.width, geo.size.height * state.orientation.aspectRatio)
-            let height = width / state.orientation.aspectRatio
-            ZStack {
-                Color.black
+            let scaleWidth = editingScale ? 168 : ScaleRangeEditor.compactWidth(for: editor)
+            let width: CGFloat = min(max(1, geo.size.width - scaleWidth - 12), geo.size.height * CGFloat(state.orientation.aspectRatio))
+            let height = width / CGFloat(state.orientation.aspectRatio)
+            HStack(spacing: 12) {
                 if let picture = editor.picture {
                     ZStack { ThermalCanvas(image: picture.image, picture: picture, orientation: state.orientation,
                         point: state.point, showExtrema: state.showExtrema, fahrenheit: state.fahrenheit,
@@ -402,7 +415,10 @@ private struct CaptureEditor: View {
                     .accessibilityLabel("Saved thermal image. Spot \(editor.temperature(editor.frame.celsius[state.spotIndex]))")
                     .accessibilityValue("Palette \(state.resolvedPalette?.name ?? state.palette)")
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 20))
+                ScaleRangeEditor(model: editor, editing: $editingScale, typing: $typingScale, identifierPrefix: "capture.")
+                    .frame(width: scaleWidth, height: max(editingScale ? 268 : 280, height))
+                    .disabled(editor.busy)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
     private var controls: some View {
@@ -436,15 +452,13 @@ private struct CaptureEditor: View {
                             .foregroundStyle(.secondary).accessibilityIdentifier("captureResolution")
                     }
                 }
-                Picker("Palette", selection: Binding(get: { editor.presentation.resolvedPalette ?? .iron }, set: { palette in
-                    editor.presentation.setPalette(palette)
-                })) {
-                    ForEach(palettes.collection.palettes) { Text($0.name).tag($0) }
-                    if let saved = editor.presentation.resolvedPalette,
-                       !palettes.collection.palettes.contains(saved) {
-                        Text(saved.name + " (saved)").tag(saved)
-                    }
-                }.accessibilityIdentifier("capturePalette")
+                HStack {
+                    Text("Palette")
+                    Spacer()
+                    PaletteSelectionMenu(selection: Binding(get: { editor.scalePalette }, set: { editor.presentation.setPalette($0) }),
+                        palettes: palettes.collection.palettes, identifier: "capturePalette")
+                        .frame(maxWidth: 180, minHeight: 44)
+                }
                 Picker("Temperature unit", selection: $editor.presentation.fahrenheit) { Text("Celsius").tag(false); Text("Fahrenheit").tag(true) }
                 Toggle("Measurement overlays", isOn: $editor.presentation.showOverlays)
                 Toggle("Hot and cold markers", isOn: $editor.presentation.showExtrema).disabled(!editor.presentation.showOverlays)
@@ -460,13 +474,6 @@ private struct CaptureEditor: View {
                     }.accessibilityLabel("Mirror image horizontally").accessibilityIdentifier("captureMirror")
                         .accessibilityValue(editor.presentation.mirrored ? "On" : "Off")
                 }.buttonStyle(.borderless)
-                scaleField("Scale minimum", lower: true)
-                scaleField("Scale maximum", lower: false)
-                if !editor.presentation.valid { Text("Use finite scale limits at least 0.5°C (0.9°F) apart.").font(.caption).foregroundStyle(.orange) }
-                Button("Fit scale to capture") {
-                    let scale = ThermalAutoScale.target(minimum: editor.frame.minimum, maximum: editor.frame.maximum)
-                    editor.presentation.lower = scale.lower; editor.presentation.upper = scale.upper
-                }
                 Text("Colors and scale are editable. The original temperature values are always preserved. PNG exports are pictures; share a thermal capture to retain editable data.").font(.caption).foregroundStyle(.secondary)
                 Button("Reset to original") { editor.presentation = editor.capture.original }
             }
@@ -484,18 +491,5 @@ private struct CaptureEditor: View {
                 Button("Delete capture", role: .destructive) { confirmDelete = true }.disabled(editor.busy)
             }
         }.scrollContentBackground(.hidden).disabled(editor.busy)
-    }
-    private func scaleField(_ title: String, lower: Bool) -> some View {
-        HStack {
-            Text(title)
-            TextField(title, value: Binding(get: {
-                let celsius = lower ? editor.presentation.lower : editor.presentation.upper
-                return editor.presentation.fahrenheit ? celsius * 1.8 + 32 : celsius
-            }, set: { value in
-                let celsius = editor.presentation.fahrenheit ? (value - 32) / 1.8 : value
-                if lower { editor.presentation.lower = celsius } else { editor.presentation.upper = celsius }
-            }), format: .number.precision(.fractionLength(1))).multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
-                .accessibilityIdentifier(lower ? "captureScaleMinimum" : "captureScaleMaximum")
-        }
     }
 }

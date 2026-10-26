@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased — repository cleanup (build 58)
+## Unreleased — gallery scale controls (build 59)
+
+- Reuse the live inline scale editor for photos and recordings, including lock, midpoint and endpoint adjustment, and compact numeric labels.
+- Persist photo scale lock state while keeping older capture files readable.
+- Support recorded, automatic and locked video ranges independently of palette selection.
+- Refresh video filmstrip colors and ranges when appearance changes, preserving the playhead position.
+- Keep gallery palette menus tappable during preview updates.
+
+## Repository cleanup (build 58)
 
 - Remove unused private USB probes, vendor accessory registration and hidden hardware-audit runners.
 - Stop automatic first-frame raw dumps while retaining explicit capture and recording.

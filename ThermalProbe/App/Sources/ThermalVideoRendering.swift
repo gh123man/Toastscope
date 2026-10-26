@@ -5,17 +5,24 @@ import UIKit
 import ThermalProbeCore
 import ThermalBurst
 
+enum VideoScaleMode: Sendable { case recorded, automatic, locked }
+
 struct VideoRenderOptions: Sendable, Equatable {
     var superSampling: Bool
     var overlays: Bool
-    var recordedAppearance = true
+    var recordedPalette = true
+    var scaleMode: VideoScaleMode = .recorded
     var palette: ThermalPalette
     var scale: ThermalScale
     var point: ThermalPixel?
-    func hasSamePixels(as other: Self) -> Bool {
-        superSampling == other.superSampling && recordedAppearance == other.recordedAppearance &&
-            (recordedAppearance || (palette == other.palette && scale == other.scale))
+    func hasSameAppearance(as other: Self) -> Bool {
+        recordedPalette == other.recordedPalette && (recordedPalette || palette == other.palette) &&
+            scaleMode == other.scaleMode && (scaleMode != .locked || scale == other.scale)
     }
+    func hasSamePixels(as other: Self) -> Bool {
+        superSampling == other.superSampling && hasSameAppearance(as: other)
+    }
+
 }
 struct RenderedVideoFrame: @unchecked Sendable {
     let picture: ThermalPicture
@@ -42,7 +49,15 @@ actor ThermalVideoRenderWorker {
         var state = sample.presentation
         state.usesSuperSampling = options.superSampling; state.showOverlays = options.overlays
         if let point = options.point { state.spotIndex = point.index }
-        if !options.recordedAppearance { state.setPalette(options.palette); state.lower = options.scale.lower; state.upper = options.scale.upper }
+        if !options.recordedPalette { state.setPalette(options.palette) }
+        let scale: ThermalScale
+        switch options.scaleMode {
+        case .recorded: scale = state.scale
+        case .automatic: scale = ThermalAutoScale.target(minimum: sample.frame.minimum, maximum: sample.frame.maximum)
+        case .locked: scale = options.scale
+        }
+        state.lower = scale.lower; state.upper = scale.upper
+        state.isScaleLocked = options.scaleMode == .locked
         if let cachedFrame {
             let palette = state.resolvedPalette ?? .iron
             let picture = cachedFrame.picture.palette == palette && cachedFrame.picture.scale == state.scale

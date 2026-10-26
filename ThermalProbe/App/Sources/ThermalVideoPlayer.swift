@@ -2,7 +2,7 @@ import SwiftUI
 import Photos
 import ThermalProbeCore
 
-@MainActor final class ThermalVideoPlayerModel: ObservableObject {
+@MainActor final class ThermalVideoPlayerModel: ScaleRangeControlling {
     let item: ThermalVideoSummary
     @Published var options: VideoRenderOptions
     @Published var rendered: RenderedVideoFrame?
@@ -21,6 +21,7 @@ import ThermalProbeCore
     private var seekTask: Task<Void, Never>?
     private var enhancementTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
+    private var thumbnailRevision = 0
     private var pendingSeek: Int?
     private var seekRevision = 0
     private var worker: ThermalVideoRenderWorker?
@@ -34,6 +35,24 @@ import ThermalProbeCore
         state.showOverlays = options.overlays
         if let point = options.point { state.spotIndex = point.index }
         return state
+    }
+    var scaleValue: ThermalScale { options.scaleMode == .locked ? options.scale : presentation.scale }
+    var scaleIsLocked: Bool { options.scaleMode == .locked }
+    var scaleModeName: String { options.scaleMode == .recorded ? "Recorded" : scaleIsLocked ? "Locked" : "Auto" }
+    var scalePalette: ThermalPalette { options.recordedPalette ? presentation.resolvedPalette ?? .iron : options.palette }
+    var scaleFahrenheit: Bool { presentation.fahrenheit }
+    var scaleFrame: ThermalFrame? { rendered?.picture.frame }
+    func applyScale(_ scale: ThermalScale?, interactive: Bool) {
+        var updated = options
+        if let scale { updated.scale = scale; updated.scaleMode = .locked }
+        else { updated.scaleMode = .automatic }
+        options = updated
+    }
+    func selectPalette(_ palette: ThermalPalette) {
+        var updated = options; updated.palette = palette; updated.recordedPalette = false; options = updated
+    }
+    func restoreRecordedAppearance() {
+        var updated = options; updated.recordedPalette = true; updated.scaleMode = .recorded; options = updated
     }
     init(item: ThermalVideoSummary) {
         self.item = item
@@ -62,6 +81,7 @@ import ThermalProbeCore
     func optionsChanged(from old: VideoRenderOptions) {
         // Measurement overlays never invalidate pixels or wait for reconstruction.
         if !options.hasSamePixels(as: old) { seek(index: index) }
+        if !options.hasSameAppearance(as: old) { loadThumbnails() }
     }
     func seek(time: Double) {
         var low = 0, high = times.count
@@ -114,18 +134,24 @@ import ThermalProbeCore
         }
     }
     private func loadThumbnails() {
-        let url = item.url, count = times.count
+        thumbnailTask?.cancel(); thumbnailRevision += 1
+        let revision = thumbnailRevision, url = item.url, count = times.count
+        guard count > 0 else { return }
         var options = options; options.superSampling = false
         thumbnailTask = Task {
             do {
+                // Coalesce slider edits; publish one consistent strip and reject old palettes.
+                try await Task.sleep(for: .milliseconds(120))
                 let worker = try await Task.detached(priority: .utility) { try ThermalVideoRenderWorker(url: url) }.value
+                var frames: [RenderedVideoFrame] = []
                 for slot in 0..<12 {
                     try Task.checkCancellation()
-                    let frame = try await worker.render(index: min(count - 1, Int(Double(count - 1) * Double(slot) / 11)), options: options)
-                    try Task.checkCancellation()
-                    thumbnails.append(frame)
+                    frames.append(try await worker.render(index: min(count - 1, Int(Double(count - 1) * Double(slot) / 11)), options: options))
                 }
-            } catch { /* The timeline remains usable if thumbnail generation fails. */ }
+                try Task.checkCancellation()
+                guard revision == thumbnailRevision else { return }
+                thumbnails = frames
+            } catch { /* Retain the last complete strip; scrubbing remains available. */ }
         }
     }
     func togglePlayback() {
@@ -199,6 +225,8 @@ struct ThermalVideoPlayer: View {
     @ObservedObject private var palettes = PaletteStore.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @State private var editingScale = false
+    @State private var typingScale = false
     @State private var deleting = false
     @State private var showingExport = false
     init(item: ThermalVideoSummary, store: CaptureGalleryStore) {
@@ -208,7 +236,7 @@ struct ThermalVideoPlayer: View {
         GeometryReader { geo in
             if geo.size.width > 750 {
                 HStack(spacing: 16) { playback; settings.frame(width: 300) }.padding(16)
-            } else { VStack { playback.frame(minHeight: 250); settings }.padding(12) }
+            } else { VStack { playback.frame(minHeight: 380); settings }.padding(12) }
         }
         .navigationTitle("Thermal recording")
         .navigationBarTitleDisplayMode(.inline)
@@ -248,12 +276,12 @@ struct ThermalVideoPlayer: View {
     private var playback: some View {
         VStack(spacing: 12) {
             GeometryReader { geo in
-                ZStack {
-                    Color.black
+                HStack(spacing: 12) {
                     if let rendered = player.rendered {
                         let state = player.presentation, picture = rendered.picture
-                        let width = min(geo.size.width, geo.size.height * state.orientation.aspectRatio)
-                        let height = width / state.orientation.aspectRatio
+                        let scaleWidth = editingScale ? 168 : ScaleRangeEditor.compactWidth(for: player)
+                        let width: CGFloat = min(max(1, geo.size.width - scaleWidth - 12), geo.size.height * CGFloat(state.orientation.aspectRatio))
+                        let height = width / CGFloat(state.orientation.aspectRatio)
                         ThermalCanvas(image: picture.image, picture: picture, orientation: state.orientation,
                             point: state.point, showExtrema: state.showExtrema, fahrenheit: state.fahrenheit,
                             size: CGSize(width: width, height: height), region: state.region, mirrored: state.mirrored,
@@ -265,8 +293,11 @@ struct ThermalVideoPlayer: View {
                             })
                             .accessibilityElement(children: .ignore).accessibilityIdentifier("videoImage")
                             .accessibilityValue("\(picture.image.cgImage?.width ?? 0) × \(picture.image.cgImage?.height ?? 0)")
+                        ScaleRangeEditor(model: player, editing: $editingScale, typing: $typingScale, identifierPrefix: "video.")
+                            .frame(width: scaleWidth, height: max(editingScale ? 268 : 280, height))
+                            .disabled(player.exporting)
                     } else if player.loading { ProgressView("Opening recording…") }
-                }.clipShape(RoundedRectangle(cornerRadius: 16))
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack {
                 Button(action: player.togglePlayback) { Image(systemName: player.playing ? "pause.fill" : "play.fill").frame(width: 44, height: 44) }
@@ -287,6 +318,8 @@ struct ThermalVideoPlayer: View {
             if ProcessInfo.processInfo.arguments.contains("--video-interaction-diagnostics") {
                 Text("\(player.scrubPreviewUpdates),\(player.previewUpdates),\(player.rendered?.time ?? -1),\(player.time)")
                     .font(.caption2).accessibilityIdentifier("videoInteractionDiagnostics")
+                Text(player.thumbnails.map { "\($0.picture.palette.id):\($0.picture.scale.lower):\($0.picture.scale.upper)" }.joined(separator: ";"))
+                    .font(.system(size: 1)).frame(height: 1).clipped().accessibilityIdentifier("videoThumbnailDiagnostics")
             }
             #endif
         }
@@ -305,18 +338,15 @@ struct ThermalVideoPlayer: View {
                         .monospacedDigit().accessibilityIdentifier("videoSpot")
                 }
                 Toggle("Measurement overlays", isOn: $player.options.overlays)
-                Toggle("Recorded palette & scale", isOn: $player.options.recordedAppearance)
-                if !player.options.recordedAppearance {
-                    Picker("Palette", selection: $player.options.palette) {
-                        ForEach(palettes.collection.palettes) { Text($0.name).tag($0) }
-                        if !palettes.collection.palettes.contains(player.options.palette) { Text(player.options.palette.name + " (saved)").tag(player.options.palette) }
-                    }
-                    scaleField("Low", lower: true)
-                    scaleField("High", lower: false)
-                    Button("Fit to this frame") {
-                        if let frame = player.rendered?.picture.frame { player.options.scale = ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum) }
-                    }
+                HStack {
+                    Text("Palette")
+                    Spacer()
+                    PaletteSelectionMenu(selection: Binding(get: { player.scalePalette }, set: { player.selectPalette($0) }),
+                        palettes: palettes.collection.palettes, identifier: "videoPalette")
+                        .frame(maxWidth: 180, minHeight: 44)
                 }
+                Button("Use recorded palette & scale", action: player.restoreRecordedAppearance)
+                    .accessibilityIdentifier("videoRecordedAppearance")
                 Text("Preview and rendered video use these settings. Original temperatures stay unchanged.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Recording") {
@@ -327,22 +357,6 @@ struct ThermalVideoPlayer: View {
                 Button("Delete recording", role: .destructive) { deleting = true }
             }
         }.scrollContentBackground(.hidden).disabled(player.loading || player.exporting)
-    }
-    private func scaleField(_ title: String, lower: Bool) -> some View {
-        let state = player.rendered?.presentation ?? player.item.header.initialPresentation
-        return HStack {
-            Text("\(title) · \(state.fahrenheit ? "°F" : "°C")")
-            TextField(title, value: Binding(get: {
-                let c = lower ? player.options.scale.lower : player.options.scale.upper
-                return state.fahrenheit ? c * 1.8 + 32 : c
-            }, set: { number in
-                let c = state.fahrenheit ? (number - 32) / 1.8 : number
-                guard c.isFinite else { return }
-                let low = lower ? max(-1000, min(player.options.scale.upper - 0.5, c)) : player.options.scale.lower
-                let high = lower ? player.options.scale.upper : min(2000, max(player.options.scale.lower + 0.5, c))
-                player.options.scale = ThermalScale(minimum: low, maximum: high)
-            }), format: .number.precision(.fractionLength(1))).multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
-        }
     }
 }
 

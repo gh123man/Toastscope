@@ -49,6 +49,11 @@ public struct CapturePresentation: Codable, Equatable, Sendable {
     private var mirrorHorizontally: Bool?
     private var superSampled: Bool?
     private var overlaysHidden: Bool?
+    private var scaleLocked: Bool?
+    public var isScaleLocked: Bool {
+        get { scaleLocked ?? true }
+        set { scaleLocked = newValue }
+    }
     public var showOverlays: Bool {
         get { !(overlaysHidden ?? false) }
         set { overlaysHidden = newValue ? nil : true }

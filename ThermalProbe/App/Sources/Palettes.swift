@@ -194,3 +194,47 @@ private struct PaletteColor: Identifiable {
     let id = UUID()
     var rgb: UInt32
 }
+
+/// Keep a presented palette menu stable while the surrounding preview updates.
+struct PaletteSelectionMenu: UIViewRepresentable {
+    @Binding var selection: ThermalPalette
+    let palettes: [ThermalPalette]
+    let identifier: String
+
+    final class Coordinator {
+        var selection: Binding<ThermalPalette>
+        var displayed: ThermalPalette?
+        var palettes: [ThermalPalette] = []
+        init(selection: Binding<ThermalPalette>) { self.selection = selection }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityLabel = "Palette"
+        button.accessibilityIdentifier = identifier
+        return button
+    }
+    func updateUIView(_ button: UIButton, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.selection = $selection
+        guard coordinator.displayed != selection || coordinator.palettes != palettes else { return }
+        coordinator.displayed = selection; coordinator.palettes = palettes
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = selection.name
+        configuration.image = UIImage(systemName: "chevron.up.chevron.down")
+        configuration.imagePlacement = .trailing; configuration.imagePadding = 6
+        configuration.contentInsets = .zero
+        configuration.titleLineBreakMode = .byTruncatingTail
+        button.configuration = configuration
+        button.contentHorizontalAlignment = .trailing
+        button.accessibilityValue = selection.name
+        var choices = palettes
+        if !choices.contains(selection) { choices.append(selection) }
+        button.menu = UIMenu(children: choices.map { palette in
+            UIAction(title: palette.name, state: palette == selection ? .on : .off) { _ in
+                coordinator.selection.wrappedValue = palette
+            }
+        })
+    }
+}

@@ -3,6 +3,89 @@ import Metal
 import UIKit
 
 final class CameraUITests: XCTestCase {
+    func testGalleryPhotoUsesSharedScaleAndPersistsEdits() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-fahrenheit", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft; app.launch()
+        let shutter = app.buttons["saveCapture"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 10)); shutter.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 captures saved'"), object: shutter)], timeout: 10), .completed)
+        app.buttons["openGallery"].tap()
+        let photo = app.buttons.matching(identifier: "galleryCapture").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 10)); photo.tap()
+        let image = app.descendants(matching: .any).matching(identifier: "captureImage").firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        let measurement = image.label
+        let scale = app.descendants(matching: .any).matching(identifier: "capture.colorScale").firstMatch
+        XCTAssertTrue(app.buttons["capture.toggleScaleLock"].isHittable)
+        app.buttons["capture.editScaleRange"].tap()
+        enterScale("Low", "10", in: app, prefix: "capture."); enterScale("High", "50", in: app, prefix: "capture."); enterScale("Midpoint", "40", in: app, prefix: "capture.")
+        XCTAssertTrue((scale.value as? String ?? "").contains("20.0 °C to 60.0 °C"))
+        XCTAssertEqual(app.buttons["capture.toggleScaleLock"].value as? String, "Locked")
+        XCTAssertEqual(image.label, measurement)
+        XCTAssertLessThanOrEqual(image.frame.maxX, scale.frame.minX)
+        save("photo-shared-scale-editor")
+        app.buttons["capture.editScaleRange"].tap()
+        XCTAssertTrue(app.staticTexts["capture.scaleHighLabel"].exists)
+        app.navigationBars.buttons["Gallery"].tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 10)); photo.tap()
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        XCTAssertTrue((scale.value as? String ?? "").contains("20.0 °C to 60.0 °C"))
+        app.buttons["capture.toggleScaleLock"].tap()
+        XCTAssertEqual(app.buttons["capture.toggleScaleLock"].value as? String, "Automatic")
+        app.navigationBars.buttons["Gallery"].tap(); photo.tap()
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["capture.toggleScaleLock"].value as? String, "Automatic")
+    }
+
+    func testVideoSharedScaleAndPaletteRefreshFilmstrip() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--demo-live", "-burstSuperResolution", "NO", "-fahrenheit", "NO", "--demo-reset-palettes", "--video-interaction-diagnostics"]
+        XCUIDevice.shared.orientation = .landscapeLeft; app.launch()
+        XCTAssertTrue(app.segmentedControls["captureMode"].waitForExistence(timeout: 10))
+        app.segmentedControls["captureMode"].buttons["Video"].tap()
+        let record = app.buttons["recordVideo"]; record.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (Int((record.value as? String ?? "").split(separator: " ").first ?? "0") ?? 0) >= 35
+        }, object: nil)], timeout: 15), .completed)
+        record.tap(); XCTAssertTrue(app.segmentedControls["captureMode"].waitForExistence(timeout: 10))
+        app.buttons["openGallery"].tap()
+        let video = app.buttons.matching(identifier: "galleryVideo").firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 10)); video.tap()
+        let timeline = app.sliders["videoTimeline"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 10))
+        timeline.adjust(toNormalizedSliderPosition: 0.65)
+        let scale = app.descendants(matching: .any).matching(identifier: "video.colorScale").firstMatch
+        app.buttons["video.editScaleRange"].tap()
+        enterScale("Low", "10", in: app, prefix: "video."); enterScale("High", "50", in: app, prefix: "video."); enterScale("Midpoint", "40", in: app, prefix: "video.")
+        XCTAssertTrue((scale.value as? String ?? "").contains("20.0 °C to 60.0 °C"))
+        app.buttons["video.editScaleRange"].tap()
+        timeline.adjust(toNormalizedSliderPosition: 0.2)
+        XCTAssertTrue((scale.value as? String ?? "").contains("20.0 °C to 60.0 °C"))
+        let position = timeline.value as? String
+        app.buttons["videoPalette"].tap(); app.collectionViews.buttons["Spectrum"].tap()
+        let strip = app.staticTexts["videoThumbnailDiagnostics"]
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let entries = strip.label.split(separator: ";")
+            return entries.count == 12 && entries.allSatisfy { $0 == "Spectrum:20.0:60.0" }
+        }, object: nil)], timeout: 10), .completed)
+        XCTAssertEqual(timeline.value as? String, position)
+        save("recording-spectrum-filmstrip-and-scale")
+        app.buttons["video.toggleScaleLock"].tap()
+        XCTAssertEqual(app.buttons["video.toggleScaleLock"].value as? String, "Automatic")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            !(scale.value as? String ?? "").contains("20.0 °C to 60.0 °C")
+        }, object: nil)], timeout: 5), .completed)
+        app.buttons["videoRecordedAppearance"].tap()
+        XCTAssertEqual(app.buttons["video.toggleScaleLock"].value as? String, "Recorded")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let entries = strip.label.split(separator: ";")
+            return entries.count == 12 && entries.allSatisfy { $0.hasPrefix("Iron:") }
+        }, object: nil)], timeout: 10), .completed)
+    }
+
     func testLiveScrubbingCrosshairAndMixedGallery() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -436,9 +519,9 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, text)
     }
 
-    private func enterScale(_ name: String, _ value: String, in app: XCUIApplication) {
-        app.buttons["scale" + name + "Value"].tap()
-        let field = app.textFields["scale" + name]
+    private func enterScale(_ name: String, _ value: String, in app: XCUIApplication, prefix: String = "") {
+        app.buttons[prefix + "scale" + name + "Value"].tap()
+        let field = app.textFields[prefix + "scale" + name]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         if name == "High" { save("inline-number-keyboard") }
         field.typeText(value + "\n")

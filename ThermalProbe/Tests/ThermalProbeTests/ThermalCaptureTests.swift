@@ -14,6 +14,28 @@ final class ThermalCaptureTests: XCTestCase {
             point: ThermalPixel(normalizedX: 0.5, normalizedY: 0.5), fahrenheit: false, showExtrema: true)
         return ThermalCapture(frame: frame, capturedAt: date, metadata: ["emissivity": "128"], demo: true, presentation: state, previewPNG: Data())
     }
+    func testScaleLockEditsPersistAndLegacyCapturesKeepTheirSavedRange() throws {
+        var capture = try fixture()
+        capture.presentation.isScaleLocked = false
+        var restored = try ThermalCapture.decode(capture.encoded())
+        XCTAssertFalse(restored.presentation.isScaleLocked)
+        XCTAssertEqual(restored.rawYUYV, capture.rawYUYV)
+        capture.presentation.isScaleLocked = true
+        capture.presentation.lower = 10; capture.presentation.upper = 80
+        restored = try ThermalCapture.decode(capture.encoded())
+        XCTAssertTrue(restored.presentation.isScaleLocked)
+        XCTAssertEqual(restored.presentation.scale, ThermalScale(minimum: 10, maximum: 80))
+        var legacy = try XCTUnwrap(PropertyListSerialization.propertyList(from: capture.encoded(), format: nil) as? [String: Any])
+        for key in ["original", "presentation"] {
+            var state = try XCTUnwrap(legacy[key] as? [String: Any])
+            state.removeValue(forKey: "scaleLocked"); legacy[key] = state
+        }
+        let data = try PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0)
+        restored = try ThermalCapture.decode(data)
+        XCTAssertTrue(restored.presentation.isScaleLocked)
+        XCTAssertEqual(restored.presentation.scale, capture.presentation.scale)
+        XCTAssertEqual(restored.rawYUYV, capture.rawYUYV)
+    }
     func testCustomCaptureRemainsPortableAfterPaletteDeletion() throws {
         let custom = try XCTUnwrap(ThermalPalette(name: "Sunset", stops: [0x110022, 0xffaacc]))
         let base = try fixture()
