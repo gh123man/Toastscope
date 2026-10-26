@@ -3,7 +3,7 @@
   "build": 56,
   "driver_build": 12,
   "prepared_at": "2026-10-26T15:06:10.708028+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "41fdd33ceb306b37e9b1065d97ffb13b4a88bd9a",
   "purpose": "Add raw temperature-plane video recording, Gallery playback and scrubbing, shared eight-frame super-sampling for preview and H.264 MP4 rendering, raw sharing/import, and bounded recording with interrupted-tail recovery.",
@@ -13,15 +13,17 @@
     "iPad simulator background-finalization and disabled-freeze checks passed",
     "Decoded all 57 frames of a rendered MP4; count matches the raw recording, timestamps match within 1/60000 second, and duration matches within 2 ms",
     "Visually inspected super-sampled preview and a decoded MP4 frame for image orientation and overlays",
-    "Final unsigned and signed iOS builds passed; build 56 and driver 12 verified with deep strict codesign verification"
+    "Final unsigned and signed iOS builds passed; build 56 and driver 12 verified with deep strict codesign verification",
+    "Physical M4 iPad installation and launch succeeded; device app inventory confirms build 56"
   ],
   "pending_checks": [
-    "Install and launch on physical iPad",
     "Real-camera sustained recording, storage throughput, and super-sampled playback/export performance on the physical iPad"
   ],
   "files_sha256": {
     "ThermalProbe": "c793e4ce88f4f491e0da2e13b18fbd78b765dcf801a1bb37c1a3eb1ea7eec8ab",
     "ThermalProbe.debug.dylib": "159480561076381fb63270aa3079b63cb869253947c47d40ee4c8da666b5b002",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "c5e8eb4e331e747baddb5b1ca3dd03c562388429a97cae4e89540b95b7a0ac29"
-  }
+  },
+  "deployment_commit": "cc2cee1cd4361eae9882383e20b97824038fdb15",
+  "deployed_at": "2026-10-26T15:07:19.699199+00:00"
 }
