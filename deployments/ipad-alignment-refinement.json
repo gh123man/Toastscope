@@ -3,7 +3,7 @@
   "build": 62,
   "driver_build": 13,
   "prepared_at": "2026-10-26T19:27:04.290020+00:00",
-  "status": "prepared-for-installation",
+  "status": "installed-and-launched-without-activation",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "11964bd91220bb02a05b4feae5bd02862bfd2844",
   "purpose": "Consistent filtering of enhanced images at display sizes; wider coarse-to-fine thermal registration with existing denoisers and motion rejection retained.",
@@ -12,10 +12,10 @@
     "All 14 synthetic cases passed, including three new larger-shift detail and moving-object fixtures; replay equality and malformed-input checks passed",
     "All 193 recorded frames replayed: 66 of 186 eight-frame windows have supported reconstruction, versus 59 previously; support count is not independent real-image ground truth",
     "Offscreen interpolation comparisons and fixed-scale real replay crops reviewed without a foreground app or simulator",
-    "Unsigned and signed iOS builds succeeded; strict deep code-signature verification passed with system certificate access"
+    "Unsigned and signed iOS builds succeeded; strict deep code-signature verification passed with system certificate access",
+    "Physical iPad installation succeeded; app inventory confirms Toastscope build62; --no-activate process launch succeeded. No foreground UI control used."
   ],
   "pending_checks": [
-    "Installation and background launch not yet confirmed",
     "Sustained live-camera iPad frame rate, thermal load and optical resolution remain unmeasured",
     "Weak-contrast final synthetic error is 4.4 percent above build61, still 54.4 percent below the original spatial-filter baseline; filtering implementation is retained"
   ],
@@ -23,5 +23,7 @@
     "ThermalProbe": "d9ac39f90b6bcf6f658844863e87b43d86a60c1146842d0cfea48579a0c79314",
     "ThermalProbe.debug.dylib": "fa17de84ffe34fd57fcab8bfb3bd57ae9b023850d4488d85ebb979d4c42ff81b",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "df53b99e15df76e83291a8aa7fee17606695180865883451089ef06a92b38896"
-  }
+  },
+  "deployment_commit": "1c2c12f523f3a5cffa327b03fdb827e96ac3e351",
+  "deployed_at": "2026-10-26T19:28:46.066285+00:00"
 }
