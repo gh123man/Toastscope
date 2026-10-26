@@ -25,6 +25,9 @@ struct CameraControls: View {
                     NavigationLink { help } label: {
                         settingsRow("Help", symbol: "questionmark.circle", detail: "Viewfinder and temperature guide")
                     }.accessibilityIdentifier("settingsHelp")
+                    NavigationLink { about } label: {
+                        settingsRow("About Toastscope", symbol: "info.circle", detail: "Compatibility and app information")
+                    }.accessibilityIdentifier("settingsAbout")
                 }
             }
             .modifier(SettingsPage(title: "Settings", onClose: onClose))
@@ -205,7 +208,7 @@ struct CameraControls: View {
             } footer: { Text("Restarts discovery and capture. Plug and unplug events are detected automatically.") }
             Section {
                 Button("Open driver settings", action: model.openSettings)
-            } footer: { Text("Enable P2 Pro Raw USB under Drivers in system settings, then reconnect the camera.") }
+            } footer: { Text("Enable Toastscope USB Camera under Drivers in system settings, then reconnect the camera.") }
             Section {
                 Button("Diagnostics") { diagnostics = true }
             } footer: { Text("View connection and command logs, or export a diagnostic report.") }
@@ -221,6 +224,32 @@ struct CameraControls: View {
             }
         }
         .modifier(SettingsPage(title: "Help", onClose: onClose))
+    }
+
+    private var about: some View {
+        Form {
+            Section {
+                HStack(spacing: 16) {
+                    Image("ToastscopeMark").resizable().scaledToFit().frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 14)).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Toastscope").font(.title2.weight(.semibold))
+                        Text("Thermal Camera & Recorder").foregroundStyle(.secondary)
+                        Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") · Build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }.padding(.vertical, 8)
+            }
+            Section("Compatible hardware") {
+                Text("Requires a compatible USB-C thermal camera. Supports the USB-C InfiRay P2 Pro with USB identifier 0bda:5830.")
+                Text("Direct USB capture requires an M-series iPad and has been verified on an M4 iPad Pro. Direct iPhone USB capture is not supported.")
+                    .foregroundStyle(.secondary)
+            }
+            Section("Independent app") {
+                Text("Toastscope is independently developed and is not affiliated with, endorsed by, or sponsored by InfiRay or the camera manufacturer. Third-party product names identify compatible hardware and belong to their respective owners.")
+            }
+        }
+        .modifier(SettingsPage(title: "About Toastscope", onClose: onClose))
     }
 
     private var viewfinderHelp: some View {

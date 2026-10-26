@@ -6,9 +6,9 @@
 	<array>
 		<dict>
 			<key>FooterText</key>
-			<string>Enable P2 Pro Raw USB in Drivers to read temperature data directly. Reconnect the camera after enabling or disabling the driver.</string>
+			<string>Enable Toastscope USB Camera in Drivers to read temperature data directly. Reconnect the camera after enabling or disabling the driver.</string>
 			<key>Title</key>
-			<string>P2 Pro thermal camera</string>
+			<string>Toastscope USB camera</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 		</dict>

@@ -112,7 +112,7 @@ enum ThermalVideoExporter {
         let width = landscape ? 1024 : 768, height = landscape ? 768 : 1024
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ThermalExports", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let output = folder.appendingPathComponent("Thermal-\(UUID().uuidString).mp4")
+        let output = folder.appendingPathComponent("Toastscope-\(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width, AVVideoHeightKey: height,

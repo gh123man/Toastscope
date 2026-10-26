@@ -303,14 +303,14 @@ private struct CaptureDetailLoader: View {
                     let date = capture.capturedAt
                     try await PHPhotoLibrary.shared().performChanges {
                         let request = PHAssetCreationRequest.forAsset(); request.creationDate = date
-                        let options = PHAssetResourceCreationOptions(); options.originalFilename = annotated ? "Thermal-annotated.png" : "Thermal-clean.png"
+                        let options = PHAssetResourceCreationOptions(); options.originalFilename = annotated ? "Toastscope-annotated.png" : "Toastscope-clean.png"
                         request.addResource(with: .photo, data: data, options: options)
                     }
                     message = annotated ? "Annotated image saved to Photos" : "Clean image saved to Photos"
                 } else {
                     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ThermalExports", isDirectory: true)
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    let name = "Thermal-\(UUID().uuidString)." + (richFile ? "thermalcapture" : "png")
+                    let name = "Toastscope-\(UUID().uuidString)." + (richFile ? "thermalcapture" : "png")
                     let url = folder.appendingPathComponent(name); try data.write(to: url, options: .atomic)
                     share = SharedCaptureFile(url: url)
                 }

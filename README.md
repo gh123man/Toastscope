@@ -1,4 +1,4 @@
-# Thermal Probe
+# Toastscope
 
 An independent thermal camera app for the USB-C InfiRay P2 Pro (`0bda:5830`), with direct USB capture verified on an M4 iPad Pro. This project is not affiliated with or endorsed by the camera manufacturer. Product names identify compatible hardware.
 
@@ -6,7 +6,7 @@ The app provides live thermal imaging, custom palettes, point and area measureme
 
 ## Camera setup
 
-This is currently a development-signed app with an embedded USBDriverKit driver. Open driver settings from Settings → Connection, enable **P2 Pro Raw USB**, and reconnect the camera. The camera sends data directly to the iPad over USB; the Mac and Wi-Fi are only used for development and installation.
+This is currently a development-signed app with an embedded USBDriverKit driver. Open driver settings from Settings → Connection, enable **Toastscope USB Camera**, and reconnect the camera. The camera sends data directly to the iPad over USB; the Mac and Wi-Fi are only used for development and installation.
 
 The app connects through `P2CameraKit` and its public IOKit adapter to our USBDriverKit driver. The driver matches only the camera's USB vendor/product pair. If the driver is unavailable, AVFoundation provides a fallback where supported. Converted video is image-only and cannot supply temperature measurements.
 

@@ -1,4 +1,4 @@
-# Thermal for iPad
+# Toastscope for iPad
 
 The camera screen uses original P2 Pro radiometric frames. The image and spot, minimum and maximum measurements come from the same 256×192 temperature plane. Display palettes do not modify camera measurements.
 
