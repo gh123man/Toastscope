@@ -3,7 +3,7 @@
   "build": 60,
   "driver_build": 13,
   "prepared_at": "2026-10-26T18:41:03.980527+00:00",
-  "status": "ready-for-installation",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "9b2c180ceacb5601340c6ad155f86b4aa4289d79",
   "purpose": "Toastscope branding with the approved minimalist thermal-glasses toast icon, branded header and annotated captures, independent-app and compatibility information, renamed driver and exports; existing app identity and user data retained.",
@@ -12,11 +12,11 @@
     "Signed app and embedded driver 13 passed deep strict codesign verification",
     "Approved icon preserved without cropping; opaque 1024px app asset and 256px in-app mark inspected",
     "Settings categories and native navigation UI test passed",
-    "Camera layout test completed with two portrait-orientation timeout failures; other assertions passed. No additional foreground simulator checks run at user request."
+    "Camera layout test completed with two portrait-orientation timeout failures; other assertions passed. No additional foreground simulator checks run at user request.",
+    "Physical iPad installation succeeded; app inventory confirmed Toastscope version 0.1.0 build 60",
+    "Physical iPad process launch succeeded with --no-activate; no foreground UI inspection performed"
   ],
-  "pending_checks": [
-    "Physical iPad installation and launch"
-  ],
+  "pending_checks": [],
   "files_sha256": {
     "ThermalProbe": "5f72a9697d64e62962709097868dceb26e2bd42e4d7e730f481f97f704cae322",
     "ThermalProbe.debug.dylib": "93c48bc2bde7c67dd158fb54df1f0ee8e634f3b789e3b9977b76697a75ed027b",
@@ -25,5 +25,7 @@
   },
   "limitations": [
     "Portrait rotation UI validation remains incomplete after simulator orientation timeouts; no direct USB hardware claims from simulator checks."
-  ]
+  ],
+  "deployed_at": "2026-10-26T18:47:33.219019+00:00",
+  "deployment_commit": "6808872c2b16792b5a8ebbf2e0b47af863d28f06"
 }
