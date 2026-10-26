@@ -103,6 +103,8 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(highLabel.value as? String, "50.0 °C")
         XCTAssertEqual(app.staticTexts["scaleMidpointLabel"].value as? String, "30.0 °C")
         XCTAssertLessThan(scale.frame.width, editingWidth)
+        XCTAssertEqual(highLabel.frame.maxX, scale.frame.maxX, accuracy: 2,
+                       "Compact numbers should end at the scale edge without a trailing gutter")
         save("compact-scale-locked")
         app.buttons["toggleScaleLock"].tap()
         let liveLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != '50.0 °C'"), object: highLabel)

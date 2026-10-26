@@ -19,8 +19,13 @@ struct ScaleRangeEditor: View {
 
     private var scale: ThermalScale { entryScale ?? model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30) }
     private var span: Double { scale.upper - scale.lower }
-    private var gradient: LinearGradient {
-        LinearGradient(colors: model.palette.stops.reversed().map(Color.init(rgb:)), startPoint: .top, endPoint: .bottom)
+    private func gradient(in limits: ThermalScale) -> LinearGradient {
+        let axisSpan = limits.upper - limits.lower
+        // Preserve temperature/color positions even when the live range moves
+        // outside the held axis during the reframe cooldown.
+        return LinearGradient(colors: model.palette.stops.reversed().map(Color.init(rgb:)),
+            startPoint: UnitPoint(x: 0.5, y: (limits.upper - scale.upper) / axisSpan),
+            endPoint: UnitPoint(x: 0.5, y: (limits.upper - scale.lower) / axisSpan))
     }
     private func displayed(_ value: Double) -> Double { model.fahrenheit ? value * 1.8 + 32 : value }
     private func celsius(_ value: Double) -> Double { model.fahrenheit ? (value - 32) / 1.8 : value }
@@ -92,8 +97,8 @@ struct ScaleRangeEditor: View {
             // Sampling tolerates small live-camera fluctuations without continuously
             // restarting a debounce timer. Monotonic time avoids wall-clock changes.
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+                do { try await Task.sleep(for: .milliseconds(125)) } catch { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
                     viewport.update(scale, interacting: dragStart != nil || activeField != nil,
                                     now: ProcessInfo.processInfo.systemUptime)
                 }
@@ -107,6 +112,8 @@ struct ScaleRangeEditor: View {
             let height = max(144, Double(geometry.size.height))
             let limits = domain ?? scale
             let travel = height - 44
+            let railInset: CGFloat = editing ? 8 : 0
+            let labelInset: CGFloat = editing ? 28 : 16
             let position: (Double) -> Double = { v in
                 22 + min(1, max(0, (limits.upper - v) / (limits.upper - limits.lower))) * travel
             }
@@ -115,20 +122,14 @@ struct ScaleRangeEditor: View {
             let high = min(middle - 48, position(scale.upper))
             let low = max(middle + 48, position(scale.lower))
             ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    Color(rgb: model.palette.stops.last ?? 0xffffff)
-                        .frame(height: max(0, position(scale.upper) - 22))
-                    Rectangle().fill(gradient)
-                        .frame(height: max(0, position(scale.lower) - position(scale.upper)))
-                    Color(rgb: model.palette.stops.first ?? 0)
-                        .frame(height: max(0, height - 22 - position(scale.lower)))
-                }.frame(width: 12, height: travel).clipShape(RoundedRectangle(cornerRadius: 4))
-                    .offset(x: 8, y: 22)
+                RoundedRectangle(cornerRadius: 4).fill(gradient(in: limits))
+                    .frame(width: 12, height: travel)
+                    .offset(x: railInset, y: 22)
                 ForEach(ThermalScale.Handle.allCases, id: \.self) { field in
                     let y = field == .high ? high : field == .low ? low : middle
                     Path { path in
-                        path.move(to: CGPoint(x: 14, y: position(value(field, in: scale))))
-                        path.addLine(to: CGPoint(x: 28, y: y))
+                        path.move(to: CGPoint(x: railInset + 6, y: position(value(field, in: scale))))
+                        path.addLine(to: CGPoint(x: labelInset, y: y))
                     }.stroke(.white.opacity(0.55), lineWidth: 1).allowsHitTesting(false)
                     Group {
                         if editing {
@@ -140,8 +141,8 @@ struct ScaleRangeEditor: View {
                                 .accessibilityLabel("\(title(field)) temperature")
                                 .accessibilityValue(model.temperature(value(field, in: scale)))
                         }
-                    }.frame(width: max(1, geometry.size.width - 28), height: 44)
-                        .offset(x: 28, y: y - 22)
+                    }.frame(width: max(1, geometry.size.width - labelInset), height: 44, alignment: editing ? .center : .trailing)
+                        .offset(x: labelInset, y: y - 22)
                 }
             }.coordinateSpace(name: sliderCoordinates)
         }.frame(minHeight: 144).accessibilityElement(children: .contain).accessibilityIdentifier("scaleTrack")

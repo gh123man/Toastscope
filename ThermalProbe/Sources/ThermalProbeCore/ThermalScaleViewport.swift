@@ -6,6 +6,7 @@ public struct ThermalScaleViewport {
     public private(set) var domain: ThermalScale?
     private var anchor: ThermalScale?
     private var settledSince: TimeInterval?
+    private var lastAutomaticFit: TimeInterval?
 
     public init() {}
 
@@ -22,19 +23,32 @@ public struct ThermalScaleViewport {
             settledSince = nil
             return
         }
-        guard let domain, scale.lower >= domain.lower, scale.upper <= domain.upper else {
+        let canReframe = lastAutomaticFit.map { now - $0 >= 3 } ?? true
+        guard let domain else {
             fit(scale)
+            lastAutomaticFit = now
             return
         }
-        let span = scale.upper - scale.lower
-        guard span / (domain.upper - domain.lower) < 0.3 else {
+        if scale.lower < domain.lower || scale.upper > domain.upper {
+            // Even a range leaving the axis waits out the cooldown. The labels
+            // and color preview continue updating against the held axis.
+            if canReframe {
+                fit(scale)
+                lastAutomaticFit = now
+            }
             anchor = nil
             settledSince = nil
             return
         }
-        // Compare with the initial candidate, not the previous frame: slow drift
-        // must not masquerade as a stationary range. Small sensor noise is allowed.
-        let tolerance = max(0.1, span * 0.05)
+        let span = scale.upper - scale.lower
+        guard span / (domain.upper - domain.lower) < 0.45 else {
+            anchor = nil
+            settledSince = nil
+            return
+        }
+        // Allow ordinary live-scene drift, but compare with the initial candidate
+        // so substantial continuing movement still postpones reframing.
+        let tolerance = max(0.5, span * 0.3)
         guard let anchor, let settledSince,
               abs(scale.lower - anchor.lower) <= tolerance,
               abs(scale.upper - anchor.upper) <= tolerance else {
@@ -42,6 +56,9 @@ public struct ThermalScaleViewport {
             self.settledSince = now
             return
         }
-        if now - settledSince >= 1.5 { fit(scale) }
+        if now - settledSince >= 0.25, canReframe {
+            fit(scale)
+            lastAutomaticFit = now
+        }
     }
 }

@@ -8,14 +8,24 @@ final class ThermalScaleEditingTests: XCTestCase {
         let original = viewport.domain
         let narrow = ThermalScale(minimum: 20, maximum: 30)
         viewport.update(narrow, interacting: false, now: 0)
-        viewport.update(narrow, interacting: false, now: 1.49)
+        viewport.update(narrow, interacting: false, now: 0.24)
         XCTAssertEqual(viewport.domain, original)
-        viewport.update(narrow, interacting: false, now: 1.5)
+        viewport.update(narrow, interacting: false, now: 0.25)
         XCTAssertEqual(viewport.domain, ThermalScale(minimum: 17.5, maximum: 32.5))
         XCTAssertEqual(narrow, ThermalScale(minimum: 20, maximum: 30))
         let zoomed = viewport.domain
         viewport.update(narrow, interacting: false, now: 100)
         XCTAssertEqual(viewport.domain, zoomed, "Do not repeatedly zoom an already readable range")
+    }
+    func testViewportZoomsEarlierDespiteSmallLiveFluctuations() {
+        var viewport = ThermalScaleViewport()
+        viewport.fit(ThermalScale(minimum: 0, maximum: 100))
+        let original = viewport.domain
+        // Forty percent of the axis used to be too wide to trigger any zoom.
+        viewport.update(ThermalScale(minimum: 20, maximum: 80), interacting: false, now: 0)
+        viewport.update(ThermalScale(minimum: 30, maximum: 90), interacting: false, now: 0.25)
+        XCTAssertNotEqual(viewport.domain, original)
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 15, maximum: 105))
     }
     func testViewportDefersZoomDuringInteractionAndContinuingDrift() {
         var viewport = ThermalScaleViewport()
@@ -26,29 +36,56 @@ final class ThermalScaleEditingTests: XCTestCase {
         viewport.update(narrow, interacting: true, now: 2)
         XCTAssertEqual(viewport.domain, original)
         viewport.update(narrow, interacting: false, now: 3)
-        viewport.update(narrow, interacting: false, now: 4)
+        viewport.update(narrow, interacting: false, now: 3.24)
         XCTAssertEqual(viewport.domain, original, "Release starts a fresh settling interval")
         viewport.update(narrow, interacting: true, now: 4)
         for step in 0...20 {
-            viewport.update(ThermalScale(minimum: 20 + Double(step) * 0.2, maximum: 30 + Double(step) * 0.2),
-                            interacting: false, now: 4 + Double(step) * 0.25)
+            viewport.update(ThermalScale(minimum: 20 + Double(step) * 2, maximum: 30 + Double(step) * 2),
+                            interacting: false, now: 4 + Double(step) * 0.05)
         }
         XCTAssertEqual(viewport.domain, original, "Cumulative drift must reset settling")
-        viewport.update(ThermalScale(minimum: 24, maximum: 34), interacting: false, now: 11)
+        viewport.update(ThermalScale(minimum: 60, maximum: 70), interacting: false, now: 11)
         XCTAssertNotEqual(viewport.domain, original)
     }
     func testViewportToleratesNoiseAndFollowsEscapingAutomaticRange() {
         var viewport = ThermalScaleViewport()
         viewport.fit(ThermalScale(minimum: 0, maximum: 100))
         viewport.update(ThermalScale(minimum: 20, maximum: 30), interacting: false, now: 0)
-        viewport.update(ThermalScale(minimum: 20.1, maximum: 30.1), interacting: false, now: 1.5)
+        viewport.update(ThermalScale(minimum: 20.1, maximum: 30.1), interacting: false, now: 0.25)
         XCTAssertEqual(viewport.domain?.lower ?? .nan, 17.6, accuracy: 0.001)
         let original = viewport.domain
         let escaped = ThermalScale(minimum: 40, maximum: 50)
         viewport.update(escaped, interacting: true, now: 2)
         XCTAssertEqual(viewport.domain, original)
         viewport.update(escaped, interacting: false, now: 3)
+        XCTAssertEqual(viewport.domain, original, "Escaping ranges also respect the three-second cooldown")
+        viewport.update(escaped, interacting: false, now: 3.25)
         XCTAssertEqual(viewport.domain, ThermalScale(minimum: 37.5, maximum: 52.5))
+    }
+
+    func testAutomaticZoomHasThreeSecondCooldownWithoutDelayingReadyRangeAgain() {
+        var viewport = ThermalScaleViewport()
+        viewport.fit(ThermalScale(minimum: 0, maximum: 100))
+        let first = ThermalScale(minimum: 20, maximum: 30)
+        viewport.update(first, interacting: false, now: 0)
+        viewport.update(first, interacting: false, now: 0.25)
+        let firstDomain = viewport.domain
+        let narrower = ThermalScale(minimum: 23, maximum: 26)
+        viewport.update(narrower, interacting: false, now: 0.5)
+        viewport.update(narrower, interacting: false, now: 0.75)
+        viewport.update(narrower, interacting: false, now: 3.24)
+        XCTAssertEqual(viewport.domain, firstDomain)
+        viewport.update(narrower, interacting: false, now: 3.25)
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 22, maximum: 27))
+        let secondDomain = viewport.domain
+        let escaped = ThermalScale(minimum: 50, maximum: 60)
+        viewport.update(escaped, interacting: false, now: 6.24)
+        XCTAssertEqual(viewport.domain, secondDomain)
+        viewport.update(escaped, interacting: false, now: 6.25)
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 47.5, maximum: 62.5))
+        // Explicit numeric edits and Fit scene remain immediate during cooldown.
+        viewport.fit(ThermalScale(minimum: 10, maximum: 20))
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 7.5, maximum: 22.5))
     }
 
     func testSliderKeepsItsDomainAndClampsAtVisibleEnds() throws {

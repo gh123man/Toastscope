@@ -196,10 +196,10 @@ struct CameraScreen: View {
                 RoundedRectangle(cornerRadius: fullscreen ? 0 : 24).fill(.black)
                 if let image = model.image {
                     let orientation = model.displayOrientation
-                    let scaleSpace: CGFloat = model.picture == nil || (fullscreen && !editingScale) ? 0 : (editingScale ? 180 : 100)
+                    let scaleSpace: CGFloat = model.picture == nil || (fullscreen && !editingScale) ? 0 : (editingScale ? 180 : 88)
                     let width = min(max(1, geo.size.width - scaleSpace), geo.size.height * orientation.aspectRatio)
                     let height = width / orientation.aspectRatio
-                    HStack(spacing: 12) {
+                    HStack(spacing: editingScale ? 12 : 0) {
                         ZStack(alignment: .topLeading) {
                             ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
                                 point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
@@ -228,7 +228,8 @@ struct CameraScreen: View {
                             Color.clear.frame(width: 168)
                         }
                     }.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.imageRotationSteps)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: !fullscreen && !editingScale ? .trailing : .center)
                         .blur(radius: model.live ? 0 : 18)
                         .opacity(model.live ? 1 : 0.45)
                         .allowsHitTesting(model.live)
@@ -251,8 +252,9 @@ struct CameraScreen: View {
                     HStack {
                         Spacer()
                         inlineScale.frame(width: editingScale ? 168 : 88, height: min(editingScale ? 400 : 280, max(editingScale ? 268 : 224, geo.size.height - 180)))
-                            .padding(6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-                    }.padding(.trailing, 12)
+                            .padding(.vertical, 6).padding(.horizontal, editingScale ? 6 : 0)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                    }.padding(.trailing, editingScale ? 12 : 0)
                 }
                 Rectangle().fill(.white)
                     .keyframeAnimator(initialValue: 0.0, trigger: shutterCount) { content, opacity in
