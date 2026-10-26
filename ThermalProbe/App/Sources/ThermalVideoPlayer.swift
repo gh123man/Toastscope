@@ -205,7 +205,7 @@ import ThermalProbeCore
         guard !exporting else { return }; pause(); exporting = true
         exportTask = Task {
             defer { exporting = false }
-            let target = FileManager.default.temporaryDirectory.appendingPathComponent("Thermal-\(UUID().uuidString).thermalvideo")
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent("Toastscope-\(UUID().uuidString).thermalvideo")
             do {
                 let source = item.url
                 try await Task.detached { try FileManager.default.copyItem(at: source, to: target) }.value

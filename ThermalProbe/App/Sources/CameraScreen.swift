@@ -186,10 +186,12 @@ struct CameraScreen: View {
     }
     private func header(useModalSettings: Bool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "viewfinder").font(.title2).foregroundStyle(accent)
+            Image("ToastscopeMark").resizable().scaledToFit().frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("THERMAL").font(.headline).tracking(3)
-                Text(model.live && !model.demo ? "P2 PRO · " + model.frameRate.components(separatedBy: " • ")[0] : "P2 PRO").font(.caption2.weight(.medium)).tracking(2).foregroundStyle(.secondary)
+                Text("Toastscope").font(.headline)
+                Text(model.demo ? "Thermal camera · Demo" : model.live ? "Thermal camera · " + model.frameRate.components(separatedBy: " • ")[0] : "Thermal camera")
+                    .font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             rotateButton
@@ -573,7 +575,7 @@ struct SnapshotCard: View {
         let stats = region?.statistics(in: picture.frame)
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                Text(demo ? "THERMAL / DEMO" : "THERMAL / P2 PRO").font(.title2.weight(.semibold)).tracking(3)
+                Text(demo ? "Toastscope / Demo" : "Toastscope").font(.title2.weight(.semibold))
                 Spacer(); Text(picture.capturedAt, style: .date); Text(picture.capturedAt, style: .time)
             }
             ThermalCanvas(image: picture.image, picture: picture, orientation: orientation, point: point,

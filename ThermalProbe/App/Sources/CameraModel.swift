@@ -86,7 +86,7 @@ import P2CameraKit
         imageRotationSteps += 1
         imageRotation = imageRotation.rotated(by: .clockwise)
     }
-    let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermalProbe-report.txt")
+    let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Toastscope-report.txt")
     private let capture = Capture()
     private let pipeline = DisplayPipeline()
     let videoRecorder = ThermalVideoRecorder()
