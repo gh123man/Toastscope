@@ -3,7 +3,7 @@
   "build": 61,
   "driver_build": 13,
   "prepared_at": "2026-10-26T18:53:55.850264+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched-without-activation",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "371b39a70f28d7ed63e541411d09aba94a0b359d",
   "purpose": "Faster adaptive display denoising, duplicate-aware motion-gated temporal filtering, bounded 1024x768 still/export rendering, and local gallery dataset/replay tools; includes coordinated Toastscope branding.",
@@ -13,7 +13,8 @@
     "Independent 1024x768 synthetic truth comparisons passed for edges and fine lines",
     "Real iPad gallery copied locally, indexed with hashes and native thermal planes; five recording windows replayed and comparison crops visually reviewed",
     "Final signed iOS build61 succeeded; strict deep signature verification passed",
-    "Toastscope branding and driver13 from the coordinated chat are included"
+    "Toastscope branding and driver13 from the coordinated chat are included",
+    "Physical iPad installation succeeded; app inventory confirms Toastscope build61; --no-activate process launch succeeded after a transient connection retry. No foreground UI control used."
   ],
   "pending_checks": [
     "Foreground simulator tests discontinued at user request; no UI validation pass claimed",
@@ -24,5 +25,7 @@
     "ThermalProbe": "fc907784c4b5023d8413df301df0f0fbf54f71ea3710420ff3c38fa95585b151",
     "ThermalProbe.debug.dylib": "527f09779977c4982ad26e0929eafbab51e7a3d9ffce22ae3a84c8f051c07fae",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "34817c8eefb135409fb8e91adc80c989fd8937a9c0244a7ef5ace86556c6775f"
-  }
+  },
+  "deployment_commit": "b36bfee",
+  "deployed_at": "2026-10-26T18:57:24.842462+00:00"
 }
