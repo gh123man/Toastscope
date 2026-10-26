@@ -1,0 +1,25 @@
+{
+  "environment": "personal-ipad-release-scale",
+  "build": 53,
+  "driver_build": 12,
+  "prepared_at": "2026-10-26T14:03:36.187986+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "e68d7711765a640b30e0c1ae63f251fb6a0f2a33",
+  "purpose": "Keep the scale axis fixed throughout manual dragging and holding; expand an endpoint only after release, preserving the selection and allowing the next drag to go farther.",
+  "validation": [
+    "75 core tests passed",
+    "Targeted iPad simulator checks passed for fixed limits throughout drag-and-hold at both ends, expansion after release, subsequent drags beyond former limits, stable compact width, and existing drag/color behavior",
+    "Unsigned iOS build passed",
+    "Signed iOS build 53 passed; deep strict codesign verification passed"
+  ],
+  "pending_checks": [
+    "Installation and launch on the physical iPad",
+    "User review of resizing after drag release on the physical iPad"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "e59c79c314ad8eade232fac44fa17844a826490b5e290be4cefa0a44708dac8f",
+    "ThermalProbe.debug.dylib": "3e52e352bac781f3013c9d8b8bbda3955af0c9f69655774421efc81e7bafda76",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "1d76e27b0c109e1b24d2706ab1b00dae4dd1c29d7d94678b3efb849efdb14466"
+  }
+}
