@@ -17,6 +17,28 @@ public struct ThermalScaleViewport {
         settledSince = nil
     }
 
+    /// Manual edge dragging opens more axis space without changing the selection.
+    /// Callers rebase the gesture after expansion so subsequent motion is continuous.
+    @discardableResult public mutating func expandForDrag(_ scale: ThermalScale, handle: ThermalScale.Handle,
+                                                          direction: Double, now: TimeInterval) -> Bool {
+        guard let domain else { return false }
+        let extra = max(1, (domain.upper - domain.lower) * 0.5)
+        var lower = domain.lower, upper = domain.upper
+        if direction > 0, handle != .low, scale.upper >= upper - 1e-9, upper < 2000 {
+            upper = min(2000, upper + extra)
+        } else if direction < 0, handle != .high, scale.lower <= lower + 1e-9, lower > -1000 {
+            lower = max(-1000, lower - extra)
+        } else {
+            return false
+        }
+        self.domain = ThermalScale(minimum: lower, maximum: upper)
+        anchor = nil
+        settledSince = nil
+        // Do not immediately undo the deliberate expansion with automatic zoom.
+        lastAutomaticFit = now
+        return true
+    }
+
     public mutating func update(_ scale: ThermalScale, interacting: Bool, now: TimeInterval) {
         guard !interacting else {
             anchor = nil

@@ -108,9 +108,12 @@ final class CameraUITests: XCTestCase {
         XCTAssertLessThan(scale.frame.width, 65, "Compact scale should size to its bar and numbers")
         XCTAssertEqual(rail.frame.minX - image.frame.maxX, 12, accuracy: 2, "Keep the rail separate from the preview")
         XCTAssertEqual(highLabel.frame.minX - rail.frame.maxX, 8, accuracy: 2, "Number must sit just after its indicator")
-        XCTAssertEqual(highLabel.frame.maxX, scale.frame.maxX, accuracy: 2, "No unused number-column width")
-        XCTAssertEqual(app.staticTexts["TEMPERATURE"].frame.minX - 24 - scale.frame.maxX, 20, accuracy: 2,
-                       "The preview panel must end at the scale, leaving only the normal sidebar gap")
+        XCTAssertLessThanOrEqual(scale.frame.maxX - highLabel.frame.maxX, 20, "Only the reserved digit width may trail the number")
+        // AX content bounds omit the reserved blank digit space. The centered
+        // button and rail identify the actual allocated column's right edge.
+        let columnRight = 2 * app.buttons["editScaleRange"].frame.midX - rail.frame.minX
+        XCTAssertEqual(app.staticTexts["TEMPERATURE"].frame.minX - 24 - columnRight, 20, accuracy: 2,
+                       "Only the reserved digits and normal sidebar gap should follow the numbers")
         save("compact-scale-locked")
         app.buttons["toggleScaleLock"].tap()
         let liveLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != '50.0 °C'"), object: highLabel)
@@ -142,6 +145,68 @@ final class CameraUITests: XCTestCase {
         XCTAssertTrue(highLabel.isHittable)
         XCTAssertTrue(app.staticTexts["scaleLowLabel"].isHittable)
         save("compact-scale-portrait-fullscreen")
+    }
+
+    func testScaleMinimumWidthAndContinuousEdgeExpansion() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-fahrenheit", "NO", "-cameraRotation", "0"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        XCTAssertTrue(app.buttons["editScaleRange"].waitForExistence(timeout: 10))
+        cameraAction("freeze", in: app)
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        app.buttons["editScaleRange"].tap()
+        enterScale("Low", "10", in: app)
+        enterScale("High", "99.9", in: app)
+        app.buttons["editScaleRange"].tap()
+        waitForStableFrame(app.buttons["editScaleRange"])
+        let before = image.frame
+        let labelX = app.staticTexts["scaleHighLabel"].frame.minX
+        let buttonX = app.buttons["editScaleRange"].frame.midX
+        app.buttons["editScaleRange"].tap()
+        enterScale("High", "100", in: app)
+        app.buttons["editScaleRange"].tap()
+        waitForStableFrame(app.buttons["editScaleRange"])
+        XCTAssertEqual(app.staticTexts["scaleHighLabel"].frame.minX, labelX, accuracy: 0.5)
+        XCTAssertEqual(app.buttons["editScaleRange"].frame.midX, buttonX, accuracy: 0.5)
+        XCTAssertEqual(image.frame.minX, before.minX, accuracy: 0.5)
+        XCTAssertEqual(image.frame.width, before.width, accuracy: 0.5)
+        save("compact-scale-three-digits")
+
+        app.buttons["editScaleRange"].tap()
+        enterScale("High", "50", in: app) // axis 0...60, selection 10...50
+        let rail = app.descendants(matching: .any).matching(identifier: "scaleColorRail").firstMatch
+        let high = app.descendants(matching: .any).matching(identifier: "scaleHighDrag").firstMatch
+        let low = app.descendants(matching: .any).matching(identifier: "scaleLowDrag").firstMatch
+        let start = high.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -rail.frame.height / 3)),
+                    withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.1)
+        let highValue = try XCTUnwrap(Double((app.buttons["scaleHighValue"].value as? String ?? "").components(separatedBy: " ")[0]))
+        XCTAssertGreaterThan(highValue, 60, "The same gesture must continue beyond the former upper axis limit")
+        XCTAssertEqual(app.buttons["scaleLowValue"].value as? String, "10.0 °C")
+        save("scale-expanded-top")
+        // Expansion changes the domain to 0...90; continue below its lower edge.
+        let bottom = low.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        bottom.press(forDuration: 0.1, thenDragTo: bottom.withOffset(CGVector(dx: 0, dy: rail.frame.height * 20 / 90)),
+                     withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.1)
+        let lowValue = try XCTUnwrap(Double((app.buttons["scaleLowValue"].value as? String ?? "").components(separatedBy: " ")[0]))
+        XCTAssertLessThan(lowValue, 0, "The same gesture must continue beyond the former lower axis limit")
+        let retainedHigh = try XCTUnwrap(Double((app.buttons["scaleHighValue"].value as? String ?? "").components(separatedBy: " ")[0]))
+        XCTAssertEqual(retainedHigh, highValue, accuracy: 0.01)
+        save("scale-expanded-bottom")
+    }
+
+    private func waitForStableFrame(_ element: XCUIElement) {
+        var previous: CGRect?
+        let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let frame = element.frame
+            defer { previous = frame }
+            guard let previous else { return false }
+            return abs(frame.minX - previous.minX) < 0.05 && abs(frame.minY - previous.minY) < 0.05 &&
+                abs(frame.width - previous.width) < 0.05 && abs(frame.height - previous.height) < 0.05
+        }, object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 5), .completed)
     }
 
     private func cameraAction(_ identifier: String, in app: XCUIApplication) {

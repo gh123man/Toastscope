@@ -88,6 +88,40 @@ final class ThermalScaleEditingTests: XCTestCase {
         XCTAssertEqual(viewport.domain, ThermalScale(minimum: 7.5, maximum: 22.5))
     }
 
+    func testDraggingAtEitherEdgeExpandsOnlyThatSideWithoutChangingSelection() throws {
+        var viewport = ThermalScaleViewport()
+        let initial = ThermalScale(minimum: 20, maximum: 40)
+        viewport.fit(initial) // 15...45
+        let high = try XCTUnwrap(initial.setting(.high, celsius: 45))
+        XCTAssertTrue(viewport.expandForDrag(high, handle: .high, direction: 1, now: 0))
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: 15, maximum: 60))
+        XCTAssertEqual(high, ThermalScale(minimum: 20, maximum: 45))
+        XCTAssertFalse(viewport.expandForDrag(high, handle: .high, direction: 0, now: 0.1))
+        XCTAssertFalse(viewport.expandForDrag(high, handle: .high, direction: 1, now: 0.2))
+        XCTAssertEqual(high.setting(.high, celsius: 50, clamped: true, within: viewport.domain)?.upper, 50)
+        let low = try XCTUnwrap(high.setting(.low, celsius: 15))
+        XCTAssertTrue(viewport.expandForDrag(low, handle: .low, direction: -1, now: 0.3))
+        XCTAssertEqual(viewport.domain, ThermalScale(minimum: -7.5, maximum: 60))
+        XCTAssertEqual(low.lower, 15)
+    }
+    func testEdgeExpansionSupportsMidpointAndHonorsHardLimitsAndCooldown() {
+        var viewport = ThermalScaleViewport()
+        viewport.fit(ThermalScale(minimum: 20, maximum: 40))
+        let shifted = ThermalScale(minimum: 25, maximum: 45)
+        XCTAssertTrue(viewport.expandForDrag(shifted, handle: .midpoint, direction: 5, now: 1))
+        let expanded = viewport.domain
+        let compressed = ThermalScale(minimum: 25, maximum: 26)
+        viewport.update(compressed, interacting: false, now: 1.1)
+        viewport.update(compressed, interacting: false, now: 3.99)
+        XCTAssertEqual(viewport.domain, expanded)
+        viewport.update(compressed, interacting: false, now: 4)
+        XCTAssertNotEqual(viewport.domain, expanded)
+        viewport.fit(ThermalScale(minimum: 1900, maximum: 1980)) // upper 2000
+        XCTAssertFalse(viewport.expandForDrag(ThermalScale(minimum: 1900, maximum: 2000), handle: .high, direction: 10, now: 5))
+        viewport.fit(ThermalScale(minimum: -980, maximum: -900)) // lower -1000
+        XCTAssertFalse(viewport.expandForDrag(ThermalScale(minimum: -1000, maximum: -900), handle: .low, direction: -10, now: 6))
+    }
+
     func testSliderKeepsItsDomainAndClampsAtVisibleEnds() throws {
         let scale = ThermalScale(minimum: 20, maximum: 40)
         let domain = ThermalScale(minimum: 10, maximum: 50)

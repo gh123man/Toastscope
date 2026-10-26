@@ -11,6 +11,7 @@ struct ScaleRangeEditor: View {
     private var domain: ThermalScale? { viewport.domain }
     @State private var dragStart: ThermalScale?
     @State private var dragTravel: Double?
+    @State private var dragTranslation = 0.0
     @Namespace private var sliderCoordinates
     @State private var activeField: ThermalScale.Handle?
     @State private var entryScale: ThermalScale?
@@ -24,7 +25,8 @@ struct ScaleRangeEditor: View {
         let font = UIFont.monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
         let labels = [scale.lower, (scale.lower + scale.upper) / 2, scale.upper]
         let width = labels.map { (model.temperature($0, unit: false) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return max(44, 20 + ceil(width))
+        let minimum = ("-999.9" as NSString).size(withAttributes: [.font: font]).width
+        return max(44, 20 + ceil(max(minimum, width)))
     }
     private func gradient(in limits: ThermalScale) -> LinearGradient {
         let axisSpan = limits.upper - limits.lower
@@ -171,15 +173,22 @@ struct ScaleRangeEditor: View {
                     if dragStart == nil {
                         if domain == nil || scale.lower < domain!.lower || scale.upper > domain!.upper { reframe() }
                         viewport.update(scale, interacting: true, now: ProcessInfo.processInfo.systemUptime)
-                        dragStart = scale; dragTravel = travel
+                        dragStart = scale; dragTravel = travel; dragTranslation = 0
                     }
                     guard let initial = dragStart, let domain else { return }
-                    let delta = -Double(gesture.translation.height) / max(1, dragTravel ?? travel) * (domain.upper - domain.lower)
+                    let translation = Double(gesture.translation.height)
+                    let delta = -(translation - dragTranslation) / max(1, dragTravel ?? travel) * (domain.upper - domain.lower)
                     if let updated = initial.setting(field, celsius: value(field, in: initial) + delta, clamped: true, within: domain) {
                         model.setScale(updated, interactive: true)
+                        if viewport.expandForDrag(updated, handle: field, direction: delta,
+                                                  now: ProcessInfo.processInfo.systemUptime) {
+                            // Rebase at the current finger position. Applying the old
+                            // translation to a larger domain would jump temperatures.
+                            dragStart = updated; dragTranslation = translation; dragTravel = travel
+                        }
                     }
                 }.onEnded { _ in
-                    dragStart = nil; dragTravel = nil
+                    dragStart = nil; dragTravel = nil; dragTranslation = 0
                     model.setScale(scale)
                 })
                 .accessibilityElement(children: .ignore)
