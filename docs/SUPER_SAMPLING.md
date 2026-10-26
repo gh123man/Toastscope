@@ -1,6 +1,6 @@
 # Super sampling: design and validation
 
-The live image retains a 512×384 reconstruction from the original 256×192 thermal plane. Still-gallery rendering and super-sampled exports use 1024×768 scalar interpolation before palette mapping, with high-quality image filtering when fitted to the screen. Final landscape exports were already 1024 pixels wide before this intermediate raster was added. The larger raster does not establish four times the sensor's spatial resolving power. Temperature measurements and saved original planes remain unchanged.
+Live preview, enhanced gallery images and rendered exports use the same 2× reconstruction: 512×384 from the 256×192 sensor. Portrait exports are 384×512. Annotated photo cards add labels and padding around that thermal image. Enhanced images use high-quality filtering when fitted to the screen; no separate 1024×768 scalar interpolation runs in the app. Original temperature measurements and archived planes remain unchanged.
 
 ## Research and decisions
 
@@ -9,7 +9,7 @@ The live image retains a 512×384 reconstruction from the original 256×192 ther
 | Robust multi-frame reconstruction | Recover detail from distinct subpixel observations, rejecting motion and occlusion | Retain the current 2× inverse solver and its phase/coverage gates. Reuse its motion estimates for noise reduction. |
 | Short temporal denoising | Average independent observations where no reliable SR detail is available | Use at most three prior frames in locally flat, consistent neighborhoods; skip repeated sensor planes. |
 | Adaptive spatial denoising | Reduce noise without uniformly blurring edges | Combine noise-debiased local gains with the existing guided response. Pool first and second moments separately and bound corrections to high-contrast small features to one estimated native noise sigma. |
-| Higher raster resolution | Improve edge presentation and palette sampling in stills/exports | Use monotonic cubic interpolation in temperature space, with slopes limited to prevent overshoot. Keep the original 512×384 display plane in capture archives. |
+| Higher raster resolution | Tested 1024×768 scalar interpolation for stills/exports | Retain as an offline benchmark candidate only. The app consistently uses 512×384 after the measured presentation gains proved small and inconsistent. |
 | Dense/local registration | Potentially handle rotation, parallax and faster pans | Valuable next experiment; requires independent motion/occlusion validation and an iPad latency budget before enabling. |
 | Learned denoising/SR | Potentially improve low-contrast reconstruction | Do not train or ship a model from this small, unpaired collection. Collect independent sessions and establish thermal noise/blur models first. |
 
@@ -25,7 +25,7 @@ The live image retains a 512×384 reconstruction from the original 256×192 ther
 
 Registration now searches ±8 native pixels on a two-pixel motion grid using a sparse sampling of the twice-blurred guides, then refines on the original denser grid down to 1/64 pixel. Coarse and fine scores are kept separate; ambiguity compares scores from the same sampling grid. The CPU and Metal implementations share the search schedule and rejection policy. This expands usable translation range without a dense ±8 search at every pixel. Motion at or beyond 7.9 pixels remains rejected. Local consistency masks, their erosion, occlusion vetoes and two-axis phase diversity requirements remain in force. Rotation, parallax and moving subjects are not solved by widening translation search.
 
-Both 512 and 1024 enhanced rasters now request high-quality SwiftUI interpolation. Native 256-pixel images retain the existing unfiltered policy. A larger intermediate raster does not imply better image quality at every display size: bounded scalar interpolation is still a presentation choice, separate from recovery of detail from shifted observations.
+Enhanced rasters request high-quality SwiftUI interpolation when fitted to a view. Native 256-pixel images retain the existing unfiltered policy. Build 63 removes the extra scalar upsampling stage; resolution gains come from the shifted-observation reconstruction, not added display pixels.
 
 ## Processing policy
 
@@ -33,7 +33,7 @@ The temporal filter has no persistent recursive state. It uses the current acqui
 
 The spatial filter estimates noise from the native grid, caps the estimate at 0.12 °C, computes local moments/coefficient fields on a half-size grid, then filters the full-resolution values. This cap is a tuning limit, not a calibrated camera specification. Near-noise-level structure can still soften, and sensor drift/fixed patterns still require calibration or shutter correction.
 
-Live preview, interactive video scrubbing and playback remain at their existing resolution. Only a settled photo preview or explicit export incurs the 1024×768 interpolation. Photo edits are coalesced before that larger background render. Video export preserves recorded timestamps and does not drop frames to match processing speed. Recoloring does not rerun temporal denoising; archived display planes remain immutable.
+Live preview, interactive video scrubbing, settled photos and video export share the 512×384 enhanced raster. Photo edits are coalesced in a background render. PNG/MP4 exports use 512×384 (384×512 portrait), with extra space only for annotated photo labels. Video export preserves recorded timestamps and does not drop frames to match processing speed. Recoloring does not rerun temporal denoising; archived display planes remain immutable.
 
 ## Local test/training dataset
 

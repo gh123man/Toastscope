@@ -570,6 +570,7 @@ struct SnapshotCard: View {
     var region: ThermalRegion? = nil
     var mirrored = false
     var showOverlays = true
+    var imageWidth: Double = 512
     private func label(_ c: Double) -> String { String(format: "%.1f %@", fahrenheit ? c*1.8+32 : c, fahrenheit ? "°F" : "°C") }
     var body: some View {
         let stats = region?.statistics(in: picture.frame)
@@ -580,7 +581,7 @@ struct SnapshotCard: View {
             }
             ThermalCanvas(image: picture.image, picture: picture, orientation: orientation, point: point,
                 showExtrema: showExtrema, fahrenheit: fahrenheit,
-                size: CGSize(width: 960, height: 960 / orientation.aspectRatio), region: region, mirrored: mirrored,
+                size: CGSize(width: imageWidth, height: imageWidth / orientation.aspectRatio), region: region, mirrored: mirrored,
                 showOverlays: showOverlays, areaStatistics: stats)
             HStack {
                 Text("MIN  \(label(stats?.minimum ?? picture.frame.minimum))")

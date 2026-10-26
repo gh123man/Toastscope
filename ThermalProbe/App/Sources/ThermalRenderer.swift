@@ -30,11 +30,9 @@ enum ThermalRenderer {
     /// not need another burst reconstruction, denoise pass or histogram scan.
     static func recolor(_ source: ThermalPicture, palette: ThermalPalette, scale: ThermalScale) -> ThermalPicture? {
         let enhanced = source.reconstructedTemperatures?.count == 512 * 384
-        let highResolution = enhanced && source.image.cgImage?.width == 1024
-        let display = highResolution ? ThermalDisplayResampler.doubled(source.reconstructedTemperatures!, width: 512, height: 384) : source.reconstructedTemperatures
-        let bytes = enhanced ? ThermalColorizer.rgba(display!, palette: palette, scale: scale)
+        let bytes = enhanced ? ThermalColorizer.rgba(source.reconstructedTemperatures!, palette: palette, scale: scale)
             : ThermalColorizer.rgba(source.frame.celsius, palette: palette, scale: scale)
-        let width = enhanced ? (highResolution ? 1024 : 512) : 256, height = enhanced ? (highResolution ? 768 : 384) : 192
+        let width = enhanced ? 512 : 256, height = enhanced ? 384 : 192
         guard let provider = CGDataProvider(data: bytes as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
@@ -58,7 +56,7 @@ enum ThermalRenderer {
         return ThermalPreviewDenoiser.smooth(values, width: 512, height: 384, noiseSigma: sigma, subsample: 2)
     }
 
-    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, burstRequested: Bool = false, reconstructedTemperatures: [Float]? = nil, burstStatus: String? = nil, highResolution: Bool = false) -> ThermalPicture? {
+    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, burstRequested: Bool = false, reconstructedTemperatures: [Float]? = nil, burstStatus: String? = nil) -> ThermalPicture? {
         let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
         func image(_ data: Data, width: Int, height: Int, interpolate: Bool) -> CGImage? {
             guard let provider = CGDataProvider(data: data as CFData) else { return nil }
@@ -68,9 +66,7 @@ enum ThermalRenderer {
         }
         let reconstructedImage = reconstructedTemperatures.flatMap { temperatures -> CGImage? in
             guard temperatures.count == 512*384 else { return nil }
-            let display = highResolution ? (ThermalDisplayResampler.doubled(temperatures, width: 512, height: 384) ?? temperatures) : temperatures
-            let width = display.count == 1024*768 ? 1024 : 512
-            return image(ThermalColorizer.rgba(display,palette:palette,scale:scale),width:width,height:width*3/4,interpolate:true)
+            return image(ThermalColorizer.rgba(temperatures,palette:palette,scale:scale),width:512,height:384,interpolate:true)
         }
         // Successful reconstruction already supplies the displayed pixels. Do not also
         // colorize, allocate and construct a native image that will immediately be discarded.

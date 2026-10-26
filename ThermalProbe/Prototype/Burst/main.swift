@@ -67,8 +67,7 @@ func replayFrames(_ frames: [BurstPlane], output: URL, denoisePreview: Bool) thr
         let temporal = BurstTemporalDenoiser.displayValues(result, frames: frames, noiseSigma: sigma)
         let denoised = ThermalPreviewDenoiser.smooth(temporal,width:512,height:384,noiseSigma:sigma,subsample:2)
         print("Display denoise: \((ProcessInfo.processInfo.systemUptime-started)*1000) ms on test host")
-        let display = ThermalDisplayResampler.doubled(denoised,width:512,height:384)!
-        try writePNG(display,width:1024,height:768,lower:lower,upper:upper,to:output.appendingPathComponent("display-1024.png"))
+        try writePNG(denoised,width:512,height:384,lower:lower,upper:upper,to:output.appendingPathComponent("display-512.png"))
         try writeFloatPlane(denoised,to:output.appendingPathComponent("denoised-celsius.f32le"))
         try writePNG(denoised,width:512,height:384,lower:lower,upper:upper,to:output.appendingPathComponent("denoised.png"))
         denoiseSigma = sigma

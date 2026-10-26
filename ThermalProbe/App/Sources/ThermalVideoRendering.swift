@@ -39,8 +39,7 @@ actor ThermalVideoRenderWorker {
     private var lastIndex = -2
     private var cached: (index: Int, sampling: Bool, interactive: Bool, frame: RenderedVideoFrame)?
     private let reconstructor = AcceleratedBurstReconstructor()
-    private let highResolution: Bool
-    init(url: URL, highResolution: Bool = false) throws { reader = try ThermalVideoReader(url: url); self.highResolution = highResolution }
+    init(url: URL) throws { reader = try ThermalVideoReader(url: url) }
     func timing() -> [Double] { reader.times }
     func duration() -> Double { reader.duration }
     func render(index: Int, options: VideoRenderOptions, interactive: Bool = false) throws -> RenderedVideoFrame {
@@ -94,7 +93,7 @@ actor ThermalVideoRenderWorker {
         } else { history.reset(); lastIndex = -2 }
         guard let picture = ThermalRenderer.render(sample.frame, palette: state.resolvedPalette ?? .iron,
             scale: state.scale, capturedAt: sample.frame.receivedAt, burstRequested: options.superSampling,
-            reconstructedTemperatures: enhanced, burstStatus: status, highResolution: highResolution && !interactive) else { throw ThermalVideoError.invalid }
+            reconstructedTemperatures: enhanced, burstStatus: status) else { throw ThermalVideoError.invalid }
         let result = RenderedVideoFrame(picture: picture, presentation: state, time: sample.time)
         cached = (index, options.superSampling, interactive, result)
         return result
@@ -105,11 +104,11 @@ actor ThermalVideoRenderWorker {
 /// reconstruction can lengthen export time but never drops or retimes frames.
 enum ThermalVideoExporter {
     static func export(url: URL, options: VideoRenderOptions, progress: @escaping @Sendable (Double) async -> Void) async throws -> URL {
-        let worker = try ThermalVideoRenderWorker(url: url, highResolution: true)
+        let worker = try ThermalVideoRenderWorker(url: url)
         let times = await worker.timing(), duration = await worker.duration()
         let first = try await worker.render(index: 0, options: options)
         let landscape = first.presentation.orientation.aspectRatio > 1
-        let width = landscape ? 1024 : 768, height = landscape ? 768 : 1024
+        let width = landscape ? 512 : 384, height = landscape ? 384 : 512
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ThermalExports", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let output = folder.appendingPathComponent("Toastscope-\(UUID().uuidString).mp4")

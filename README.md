@@ -2,7 +2,7 @@
 
 An independent thermal camera app for the USB-C InfiRay P2 Pro (`0bda:5830`), with direct USB capture verified on an M4 iPad Pro. This project is not affiliated with or endorsed by the camera manufacturer. Product names identify compatible hardware.
 
-The app provides live thermal imaging, custom palettes, point and area measurements, automatic or manually locked scales, super-sampled previews, photo capture, and raw thermal video recording. Photos and recordings share one gallery. Recordings retain original temperature data for later measurement, recoloring, playback and MP4 rendering, including super sampling. Enhanced stills and exports interpolate the 512×384 reconstruction onto a 1024×768 raster; live reconstruction remains 512×384. The extra display pixels do not add measured detail. See [super-sampling design and validation](docs/SUPER_SAMPLING.md).
+The app provides live thermal imaging, custom palettes, point and area measurements, automatic or manually locked scales, super-sampled previews, photo capture, and raw thermal video recording. Photos and recordings share one gallery. Recordings retain original temperature data for later measurement, recoloring, playback and MP4 rendering, including super sampling. Enhanced preview, stills and exports use the same 2× reconstruction: 512×384, or 384×512 when rotated. Annotated photo cards add labels and padding around that image. See [super-sampling design and validation](docs/SUPER_SAMPLING.md).
 
 ## Camera setup
 

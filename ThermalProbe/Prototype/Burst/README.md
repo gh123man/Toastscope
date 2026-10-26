@@ -146,7 +146,7 @@ The CLI also reads `.thermalvideo` files directly through the production reader:
 
 `--frame` selects the newest frame of an eight-frame window. Timestamp gaps fail
 validation. Video replay includes current temporal/spatial denoising and a bounded
-1024×768 display image. The unused sensor video plane is not reconstructed or
+512×384 display image. The unused sensor video plane is not reconstructed or
 represented as original data. The source recording is read only.
 
 The synthetic suite additionally checks the complete display pipeline against a
@@ -157,4 +157,4 @@ See [design, research and dataset policy](../../../docs/SUPER_SAMPLING.md).
 
 The current suite adds `panning_edge`, `panning_lines` and `panning_object` to the eleven original cases. These use known signed translations up to 6.8 native pixels, beyond the former accepted range. The tests require correct alignment and detail recovery against independent integrated truth, including local rejection around the moving object. Larger out-of-range motion, flat/repeated frames, weak contrast, scene cuts and one-axis sampling retain their safety gates. Merely increasing the supported-pixel count is not a quality pass.
 
-Enhanced 512 and 1024 rasters use high-quality display interpolation; native 256 rasters keep their original unfiltered presentation. The 1024 interpolation metric against bilinear is not a comparison against the former SwiftUI renderer and does not measure additional optical resolution.
+The app now uses only the 512×384 enhanced raster, with high-quality display interpolation; native 256 rasters keep their original unfiltered presentation. The 1024 scalar resampler remains an offline comparison candidate. The 1024 interpolation metric against bilinear is not a comparison against the former SwiftUI renderer and does not measure additional optical resolution.
