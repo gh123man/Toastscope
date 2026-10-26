@@ -26,10 +26,10 @@ final class ThermalReconstructionQualityTests: XCTestCase {
         XCTAssertNil(BurstTemporalDenoiser.filter(frames,alignments:[BurstAlignment(),BurstAlignment()],noiseSigma:0.06))
     }
 
-    func testFastFilterBoundsCorrectionAndFallsBackForOddDimensions() {
+    func testFastFilterProtectsSmallFeaturesAndFallsBackForOddDimensions() {
         let source: [Float] = (0..<32*24).map { $0 == 300 ? 28 : 25+Float($0%7)*0.01 }
         let output = ThermalPreviewDenoiser.smooth(source,width:32,height:24,noiseSigma:0.05,subsample:2)
-        XCTAssertTrue(zip(source,output).allSatisfy { abs($0-$1) <= 0.050002 })
+        XCTAssertLessThanOrEqual(abs(source[300]-output[300]),0.050002)
         let flat = Array(repeating:Float(500),count:32*24)
         XCTAssertEqual(ThermalPreviewDenoiser.smooth(flat,width:32,height:24,noiseSigma:0.1,subsample:2),flat)
         let odd = Array(source.prefix(31*23))

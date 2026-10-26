@@ -79,11 +79,14 @@ public enum ThermalPreviewDenoiser {
                         + (field[jy*w+ix]*(1-fx)+field[jy*w+jx]*fx)*fy
                 }
                 let filtered = Float(origin+sample(meanA)*centered[i]+sample(meanB))
-                // A coarse coefficient footprint must not erase isolated small
-                // hot/cold features. Limit smoothing correction to one native
-                // noise sigmas; this is a convex blend, never a sharpening pass.
-                let limit = Float(sigma)
-                return min(values[i]+limit,max(values[i]-limit,filtered))
+                // Protect high-contrast small features that coarse coefficients
+                // could dilute. Do not clip corrections in noise-only regions:
+                // that leaves isolated bright/dark noise speckles behind.
+                if abs(centered[i]-sample(mean)) > 6*sigma {
+                    let limit = Float(sigma)
+                    return min(values[i]+limit,max(values[i]-limit,filtered))
+                }
+                return filtered
             }
         }
         return values.indices.map { Float(origin+meanA[$0]*centered[$0]+meanB[$0]) }
