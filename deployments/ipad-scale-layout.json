@@ -1,0 +1,26 @@
+{
+  "environment": "personal-ipad-scale-layout",
+  "build": 51,
+  "driver_build": 12,
+  "prepared_at": "2026-10-26T13:46:27.555834+00:00",
+  "status": "prepared",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "8f157e6b3d7ad0d59459aeece0e51dcb62b776bd",
+  "purpose": "Restore preview separation, place compact numbers beside their indicator lines, size the rail and landscape panel to their contents, and stack compact lock/edit buttons with full touch targets.",
+  "validation": [
+    "Unsigned iOS build passed",
+    "Targeted iPad simulator checks passed for compact width, 12-point preview separation, connected number placement, no trailing panel gutter, manual range entry, portrait/fullscreen layouts and stable drag/color behavior",
+    "Fahrenheit editing and automatic-mode simulator checks passed",
+    "Simulator screenshots reviewed for corrected compact scale and fullscreen layout",
+    "Signed iOS build 51 passed; deep strict codesign verification passed"
+  ],
+  "pending_checks": [
+    "Installation and launch on the physical iPad",
+    "User review of compact scale spacing and controls on the physical iPad"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "577a2fc7cb195ebcb6bbbae7c31ca8d08eb18eb8ccf2ec99c38a992fb368f30c",
+    "ThermalProbe.debug.dylib": "47e937b8c96b819838d90134f369aec7b47ba28fc00ae5bed79e6b8398e0a475",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "a01e29208d7c47e7347d3d2f882fae7cadfd73f7a2f65fde4319b506194ebfd4"
+  }
+}
