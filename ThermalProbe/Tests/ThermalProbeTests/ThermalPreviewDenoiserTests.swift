@@ -41,7 +41,7 @@ final class ThermalPreviewDenoiserTests: XCTestCase {
         truth[48*w+40] = 27
         let source = zip(truth,noise(w*h,sigma:0.04)).map(+)
         let sigma = ThermalPreviewDenoiser.noiseSigma(source,width:w,height:h)
-        let result = ThermalPreviewDenoiser.smooth(source,width:w,height:h,noiseSigma:sigma)
+        let result = ThermalPreviewDenoiser.smooth(source,width:w,height:h,noiseSigma:sigma,subsample:2)
         XCTAssertLessThan(rmse(result,truth),rmse(source,truth)*0.65)
         XCTAssertGreaterThan(result[48*w+40]-25,1.8,"Keep the isolated hot spot")
         var lineContrast: Float = 0
@@ -74,7 +74,7 @@ final class ThermalPreviewDenoiserTests: XCTestCase {
         let doubled = BurstPlane(width:256,height:192,values:original,time:0,sequence:0).doubled()
         let started = ProcessInfo.processInfo.systemUptime
         let result = ThermalPreviewDenoiser.smooth(doubled,width:512,height:384,
-            noiseSigma:ThermalPreviewDenoiser.noiseSigma(original,width:256,height:192))
+            noiseSigma:ThermalPreviewDenoiser.noiseSigma(original,width:256,height:192),subsample:2)
         print("512×384 preview denoise including noise estimate: \((ProcessInfo.processInfo.systemUptime-started)*1000) ms on test host")
         XCTAssertEqual(try ThermalSuperSampledPlane(celsius:result).values(),result)
         XCTAssertEqual(original,copy)

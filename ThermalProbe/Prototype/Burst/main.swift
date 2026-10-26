@@ -49,6 +49,10 @@ func replay(manifestURL:URL, output:URL, denoisePreview: Bool = false) throws {
         let thermal = try ThermalFrame(yuyv:data)
         return BurstPlane(width:256,height:192,values:thermal.celsius.map{Float($0)},time:entry.time,sequence:entry.sequence)
     }
+    try replayFrames(frames, output: output, denoisePreview: denoisePreview)
+}
+
+func replayFrames(_ frames: [BurstPlane], output: URL, denoisePreview: Bool) throws {
     let result = try BurstReconstructor().reconstruct(frames)
     let lower = frames.last!.values.min()!, upper = max(lower+0.1,frames.last!.values.max()!)
     try writeFloatPlane(result.values,to:output.appendingPathComponent("burst-celsius.f32le"))
@@ -59,7 +63,12 @@ func replay(manifestURL:URL, output:URL, denoisePreview: Bool = false) throws {
     var denoiseSigma: Float?
     if denoisePreview {
         let sigma = ThermalPreviewDenoiser.noiseSigma(frames.last!.values,width:256,height:192)
-        let denoised = ThermalPreviewDenoiser.smooth(result.values,width:512,height:384,noiseSigma:sigma)
+        let started = ProcessInfo.processInfo.systemUptime
+        let temporal = BurstTemporalDenoiser.displayValues(result, frames: frames, noiseSigma: sigma)
+        let denoised = ThermalPreviewDenoiser.smooth(temporal,width:512,height:384,noiseSigma:sigma,subsample:2)
+        print("Display denoise: \((ProcessInfo.processInfo.systemUptime-started)*1000) ms on test host")
+        let display = ThermalDisplayResampler.doubled(denoised,width:512,height:384)!
+        try writePNG(display,width:1024,height:768,lower:lower,upper:upper,to:output.appendingPathComponent("display-1024.png"))
         try writeFloatPlane(denoised,to:output.appendingPathComponent("denoised-celsius.f32le"))
         try writePNG(denoised,width:512,height:384,lower:lower,upper:upper,to:output.appendingPathComponent("denoised.png"))
         denoiseSigma = sigma
@@ -95,8 +104,8 @@ func checkInvalidInputs() throws {
 let args = Array(CommandLine.arguments.dropFirst())
 func argument(_ name:String) -> String? { guard let i = args.firstIndex(of:name), i+1 < args.count else { return nil }; return args[i+1] }
 do {
-    guard let outputPath = argument("--output"), args.contains("--synthetic") || argument("--manifest") != nil else {
-        print("Usage: ./run.sh --burst-prototype --synthetic [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json [--denoise-preview] --output DIRECTORY")
+    guard let outputPath = argument("--output"), args.contains("--synthetic") || argument("--manifest") != nil || argument("--video") != nil else {
+        print("Usage: ./run.sh --burst-prototype --synthetic [--case NAME] --output DIRECTORY\n       ./run.sh --burst-prototype --manifest burst/manifest.json [--denoise-preview] --output DIRECTORY\n       ./run.sh --burst-prototype --video recording.thermalvideo --frame INDEX --output DIRECTORY")
         exit(2)
     }
     if args.contains("--require-gpu"), !MetalBurstReconstructor.isAvailable {
@@ -110,5 +119,15 @@ do {
         let report = try runBenchmark(output:output,selected:argument("--case"))
         print(report.passed ? "Selected synthetic checks passed. GPU iPad performance/quality validation remains outstanding." : "Synthetic quality gate FAILED.")
         exit(report.passed ? 0 : 1)
+    } else if let path = argument("--video") {
+        let reader = try ThermalVideoReader(url: URL(fileURLWithPath:path))
+        guard let index = argument("--frame").flatMap(Int.init), index >= 7, index < reader.times.count else {
+            throw BurstError.invalidInput("--video requires --frame INDEX with at least seven preceding frames")
+        }
+        let frames = try (index-7...index).map { i -> BurstPlane in
+            let sample = try reader.sample(at:i)
+            return BurstPlane(width:256,height:192,values:sample.frame.celsius.map(Float.init),time:sample.time,sequence:i)
+        }
+        try replayFrames(frames,output:output,denoisePreview:true)
     } else if let path = argument("--manifest") { try replay(manifestURL:URL(fileURLWithPath:path).standardizedFileURL,output:output,denoisePreview:args.contains("--denoise-preview")) }
 } catch { fputs("Burst prototype: \(error)\n",stderr); exit(1) }

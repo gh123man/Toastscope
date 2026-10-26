@@ -133,3 +133,22 @@ Build 34 retains the reference 5×5 rejection mask exactly using separable horiz
 Build 34 was installed from pushed commit `f609f33` and launched after the user unlocked the iPad. A 40.237-second observation on the physical M4 iPad contained 945 accepted preview updates (**23.486/s**), including 472 reconstructed and 473 existing motion/coverage fallback updates. Five-second windows ranged **22.84–24.71/s**. Average burst processing per window was 30.0–38.9 ms; app-receipt-to-publication age was 41.4–55.2 ms. Color/image rendering was 0.25–0.26 ms and native extrema tracking 0.07–0.08 ms. Exact SIMD registration was active. Direct USB acquisition remained near 25 fps with zero reported gaps/drops/USB errors. These observations improve substantially on the earlier build 32 windows (13–14 updates/s, about 100 ms receipt-to-publication), but the live scenes were not a controlled A/B pair. They do not establish uninterrupted 25 fps under every scene, or sustained heat/power behavior.
 
 An isolated warmed Mac fine-line run measured 259.96 ms CPU versus 42.93 ms Metal median over three repeated pairs. This warm case permits prefilter reuse; the cache also reuses overlapping history during live capture. GPU output still differs from the CPU reference by at most 0.00000573 °C in this fixture.
+
+## Gallery replay and display-quality checks
+
+The CLI also reads `.thermalvideo` files directly through the production reader:
+
+```sh
+./run.sh --burst-prototype --video research/evidence/recording.thermalvideo \
+  --frame 100 --output research/evidence/NEW_VIDEO_REPLAY
+./run.sh --index-gallery research/evidence/COPIED_DOCUMENTS research/evidence/NEW_DATASET
+```
+
+`--frame` selects the newest frame of an eight-frame window. Timestamp gaps fail
+validation. Video replay includes current temporal/spatial denoising and a bounded
+1024×768 display image. The unused sensor video plane is not reconstructed or
+represented as original data. The source recording is read only.
+
+The synthetic suite additionally checks the complete display pipeline against a
+frozen pre-change baseline and independently integrated high-resolution scenes.
+See [design, research and dataset policy](../../../docs/SUPER_SAMPLING.md).

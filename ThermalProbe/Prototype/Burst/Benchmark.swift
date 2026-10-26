@@ -211,12 +211,16 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
         }
         let baselineError = rmse(result.baseline,fixture.truth,width:512,height:384)
         let error = rmse(result.values,fixture.truth,width:512,height:384)
+        let sigma = ThermalPreviewDenoiser.noiseSigma(fixture.frames.last!.values,width:256,height:192)
+        let temporal = BurstTemporalDenoiser.displayValues(result,frames:fixture.frames,noiseSigma:sigma)
+        let display = ThermalPreviewDenoiser.smooth(temporal,width:512,height:384,noiseSigma:sigma,subsample:2)
+        let displayError = rmse(display,fixture.truth,width:512,height:384)
         let metal = try metalFX(fixture.frames)
         var alignmentError: Float = 0
         for i in 0..<7 where result.alignments[i].reason == "aligned" {
             alignmentError = max(alignmentError,hypot(result.alignments[i].dx-fixture.shifts[i].x,result.alignments[i].dy-fixture.shifts[i].y))
         }
-        var detail: [String:Double] = ["cpu_solve_seconds": result.solveSeconds]
+        var detail: [String:Double] = ["cpu_solve_seconds": result.solveSeconds, "display_rmse": displayError]
         if !cpuTimings.isEmpty {
             detail["cpu_warm_median_seconds"] = cpuTimings.sorted()[1]
             detail["gpu_warm_median_seconds"] = gpuTimings.sorted()[1]
@@ -244,7 +248,29 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
             detail["bilinear_line_amplitude"] = lineAmplitude(result.baseline)
             detail["burst_line_amplitude"] = lineAmplitude(result.values)
         }
-        var checks: [String:Bool] = ["finite":result.values.allSatisfy{$0.isFinite}]
+        var checks: [String:Bool] = ["finite":result.values.allSatisfy{$0.isFinite},
+            "display_no_more_than_5_percent_rmse_regression": displayError <= error*1.05]
+        // Frozen pre-change display baselines from the same deterministic fixtures.
+        // Includes the prior spatial filter, rather than comparing only to raw SR.
+        let previousDisplayRMSE: [String: Double] = [
+            "slanted_edge": 0.011816, "translated_edge": 0.011988,
+            "noisy_edge": 0.023020, "fine_lines": 0.086707,
+            "moving_object": 0.032694, "repeated": 0.0033035,
+            "flat": 0.0062504, "scene_cut": 0.007835,
+            "low_contrast": 0.002621, "large_motion": 0.007835, "one_axis": 0.007835]
+        detail["previous_display_rmse"] = previousDisplayRMSE[name]!
+        checks["display_within_5_percent_of_previous_pipeline"] = displayError <= previousDisplayRMSE[name]!*1.05+0.000001
+        if name == "slanted_edge" || name == "fine_lines" {
+            let high = ThermalDisplayResampler.doubled(display,width:512,height:384)!
+            let linear = BurstPlane(width:512,height:384,values:display,time:0,sequence:0).doubled()
+            let truth = (0..<768).flatMap { y in (0..<1024).map { x in
+                integrateScene(x:Double(x)/4,y:Double(y)/4,size:0.25,kind:name,frame:7)
+            } }
+            let highError = rmse(high,truth,width:1024,height:768)
+            let linearError = rmse(linear,truth,width:1024,height:768)
+            detail["display_1024_rmse"] = highError; detail["bilinear_1024_rmse"] = linearError
+            checks["bounded_cubic_within_5_percent_of_bilinear"] = highError <= linearError*1.05
+        }
         if let accelerated {
             checks["gpu_matches_cpu_within_0_0001_C"] = detail["gpu_max_abs_difference"]! < 0.0001
             checks["gpu_rmse_matches_cpu_within_0_00001_C"] = abs(detail["gpu_reconstruction_rmse"]! - error) < 0.00001
@@ -284,7 +310,7 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
         let folder = output.appendingPathComponent(name)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         try saveSyntheticBurst(fixture.frames,to:folder)
-        for (label,values) in [("truth",fixture.truth),("bilinear",result.baseline),("burst",result.values),("support",result.support)] {
+        for (label,values) in [("truth",fixture.truth),("bilinear",result.baseline),("burst",result.values),("display",display),("support",result.support)] {
             try writeFloatPlane(values,to:folder.appendingPathComponent(label+".f32le"))
             try writePNG(values,width:512,height:384,lower:label == "support" ? 0 : 24,upper:label == "support" ? 1 : 34,to:folder.appendingPathComponent(label+".png"))
         }

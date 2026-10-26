@@ -215,12 +215,14 @@ private struct CaptureDetailLoader: View {
     @Published var share: SharedCaptureFile?
     private var revision = 0
     private var saveTask: Task<Void, Never>?
+    private var renderTask: Task<Void, Never>?
     init(capture: ThermalCapture, frame: ThermalFrame) {
         self.capture = capture; self.frame = frame; presentation = capture.presentation
         superSampledTemperatures = try? capture.superSampled?.values()
         picture = ThermalRenderer.render(frame, palette: presentation.resolvedPalette ?? .iron,
             scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
             reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil)
+        render()
     }
     var scaleValue: ThermalScale { presentation.scale }
     var scaleIsLocked: Bool { presentation.isScaleLocked }
@@ -239,9 +241,12 @@ private struct CaptureDetailLoader: View {
         revision += 1
         let revision = revision, frame = frame, state = presentation, date = capture.capturedAt
         let temperatures = state.usesSuperSampling ? superSampledTemperatures : nil
-        Task {
+        renderTask?.cancel()
+        renderTask = Task {
+            // Coalesce rapid range/palette edits before the larger still render.
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             let result = await Task.detached(priority: .userInitiated) {
-                ThermalRenderer.render(frame, palette: state.resolvedPalette ?? .iron, scale: state.scale, capturedAt: date, extrema: state.extrema, reconstructedTemperatures: temperatures)
+                ThermalRenderer.render(frame, palette: state.resolvedPalette ?? .iron, scale: state.scale, capturedAt: date, extrema: state.extrema, reconstructedTemperatures: temperatures, highResolution: true)
             }.value
             if revision == self.revision { picture = result }
         }
@@ -250,7 +255,7 @@ private struct CaptureDetailLoader: View {
     private func exportPicture() throws -> ThermalPicture {
         guard presentation.valid, let picture = ThermalRenderer.render(frame, palette: presentation.resolvedPalette ?? .iron,
                 scale: presentation.scale, capturedAt: capture.capturedAt, extrema: presentation.extrema,
-                reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil) else { throw CaptureFileError.invalidCapture }
+                reconstructedTemperatures: presentation.usesSuperSampling ? superSampledTemperatures : nil, highResolution: true) else { throw CaptureFileError.invalidCapture }
         return picture
     }
     func saveChanges(store: CaptureGalleryStore) {

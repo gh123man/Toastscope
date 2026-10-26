@@ -39,7 +39,8 @@ actor ThermalVideoRenderWorker {
     private var lastIndex = -2
     private var cached: (index: Int, sampling: Bool, interactive: Bool, frame: RenderedVideoFrame)?
     private let reconstructor = AcceleratedBurstReconstructor()
-    init(url: URL) throws { reader = try ThermalVideoReader(url: url) }
+    private let highResolution: Bool
+    init(url: URL, highResolution: Bool = false) throws { reader = try ThermalVideoReader(url: url); self.highResolution = highResolution }
     func timing() -> [Double] { reader.times }
     func duration() -> Double { reader.duration }
     func render(index: Int, options: VideoRenderOptions, interactive: Bool = false) throws -> RenderedVideoFrame {
@@ -81,17 +82,19 @@ actor ThermalVideoRenderWorker {
                 history.append(BurstPlane(width: 256, height: 192, values: source.frame.celsius.map(Float.init), time: source.time, sequence: position))
             }
             var reconstruction: [Float]?
+            var burstResult: BurstResult?
             if history.frames.count == 8 {
                 let result = try reconstructor.reconstruct(history.frames)
+                burstResult = result
                 reconstruction = result.values; status = "Super sampling · \(result.backend)"
             } else { status = "Super sampling · collecting \(history.frames.count)/8 frames" }
             try Task.checkCancellation()
-            enhanced = ThermalRenderer.denoisedPreview(sample.frame, reconstruction: reconstruction)
+            enhanced = ThermalRenderer.denoisedPreview(sample.frame, reconstruction: reconstruction, history: history.frames, result: burstResult)
             lastIndex = index
         } else { history.reset(); lastIndex = -2 }
         guard let picture = ThermalRenderer.render(sample.frame, palette: state.resolvedPalette ?? .iron,
             scale: state.scale, capturedAt: sample.frame.receivedAt, burstRequested: options.superSampling,
-            reconstructedTemperatures: enhanced, burstStatus: status) else { throw ThermalVideoError.invalid }
+            reconstructedTemperatures: enhanced, burstStatus: status, highResolution: highResolution && !interactive) else { throw ThermalVideoError.invalid }
         let result = RenderedVideoFrame(picture: picture, presentation: state, time: sample.time)
         cached = (index, options.superSampling, interactive, result)
         return result
@@ -102,7 +105,7 @@ actor ThermalVideoRenderWorker {
 /// reconstruction can lengthen export time but never drops or retimes frames.
 enum ThermalVideoExporter {
     static func export(url: URL, options: VideoRenderOptions, progress: @escaping @Sendable (Double) async -> Void) async throws -> URL {
-        let worker = try ThermalVideoRenderWorker(url: url)
+        let worker = try ThermalVideoRenderWorker(url: url, highResolution: true)
         let times = await worker.timing(), duration = await worker.duration()
         let first = try await worker.render(index: 0, options: options)
         let landscape = first.presentation.orientation.aspectRatio > 1

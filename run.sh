@@ -11,6 +11,10 @@ case "${1:---help}" in
     if [[ "$mode" == --capture-burst ]]; then exec ThermalProbe/.dist/capture/capture_probe "$ROOT/research/evidence/frame.yuyv" --burst-directory "$1"; fi
     if [[ "$mode" == --capture ]]; then exec ThermalProbe/.dist/capture/capture_probe "$ROOT/research/evidence/frame.yuyv"; fi
     ;;
+  --index-gallery)
+    shift
+    exec python3 ThermalProbe/Tools/Analysis/index_gallery.py "$@"
+    ;;
   --build-ios)
     shift
     ThermalProbe/scripts/generate_xcodeproj.sh
@@ -34,7 +38,7 @@ case "${1:---help}" in
   --test-usb) exec bash ThermalProbe/scripts/test_usb_transport.sh ;;
   --test) shift; exec swift test --package-path ThermalProbe --scratch-path ThermalProbe/.dist/swift-build "$@" ;;
   *)
-    echo 'Usage: ./run.sh --capture | --capture-burst NEW_DIRECTORY | --build-ios | --test | --test-usb | --test-metalfx | --test-burst NEW_OUTPUT_DIRECTORY | --burst-prototype [options] | --test-ui [xcodebuild options]'
+    echo 'Usage: ./run.sh --index-gallery COPIED_DOCUMENTS NEW_OUTPUT_DIRECTORY | --capture | --capture-burst NEW_DIRECTORY | --build-ios | --test | --test-usb | --test-metalfx | --test-burst NEW_OUTPUT_DIRECTORY | --burst-prototype [options] | --test-ui [xcodebuild options]'
     echo 'iOS build is unsigned and does not install anything. See README.md for device testing.'
     ;;
 esac

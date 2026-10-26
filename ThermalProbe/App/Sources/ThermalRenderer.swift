@@ -30,9 +30,11 @@ enum ThermalRenderer {
     /// not need another burst reconstruction, denoise pass or histogram scan.
     static func recolor(_ source: ThermalPicture, palette: ThermalPalette, scale: ThermalScale) -> ThermalPicture? {
         let enhanced = source.reconstructedTemperatures?.count == 512 * 384
-        let bytes = enhanced ? ThermalColorizer.rgba(source.reconstructedTemperatures!, palette: palette, scale: scale)
+        let highResolution = enhanced && source.image.cgImage?.width == 1024
+        let display = highResolution ? ThermalDisplayResampler.doubled(source.reconstructedTemperatures!, width: 512, height: 384) : source.reconstructedTemperatures
+        let bytes = enhanced ? ThermalColorizer.rgba(display!, palette: palette, scale: scale)
             : ThermalColorizer.rgba(source.frame.celsius, palette: palette, scale: scale)
-        let width = enhanced ? 512 : 256, height = enhanced ? 384 : 192
+        let width = enhanced ? (highResolution ? 1024 : 512) : 256, height = enhanced ? (highResolution ? 768 : 384) : 192
         guard let provider = CGDataProvider(data: bytes as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
@@ -45,15 +47,18 @@ enum ThermalRenderer {
     }
     /// Prepare once per acquired frame, before palette mapping. Retain this display
     /// plane for freeze, recoloring and capture so those paths never filter twice.
-    static func denoisedPreview(_ frame: ThermalFrame, reconstruction: [Float]?) -> [Float] {
+    static func denoisedPreview(_ frame: ThermalFrame, reconstruction: [Float]?, history: [BurstPlane] = [], result: BurstResult? = nil) -> [Float] {
         let native = frame.celsius.map(Float.init)
         let sigma = ThermalPreviewDenoiser.noiseSigma(native, width: 256, height: 192)
-        let values = reconstruction ?? BurstPlane(width: 256, height: 192, values: native,
+        var values = reconstruction ?? BurstPlane(width: 256, height: 192, values: native,
             time: 0, sequence: 0).doubled()
-        return ThermalPreviewDenoiser.smooth(values, width: 512, height: 384, noiseSigma: sigma)
+        if let result {
+            values = BurstTemporalDenoiser.displayValues(result, frames: history, noiseSigma: sigma)
+        }
+        return ThermalPreviewDenoiser.smooth(values, width: 512, height: 384, noiseSigma: sigma, subsample: 2)
     }
 
-    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, burstRequested: Bool = false, reconstructedTemperatures: [Float]? = nil, burstStatus: String? = nil) -> ThermalPicture? {
+    static func render(_ frame: ThermalFrame, palette: ThermalPalette, scale: ThermalScale?, capturedAt: Date? = nil, extrema: (cold: ThermalPixel, hot: ThermalPixel)? = nil, upscaler: TemporalPreviewUpscaler? = nil, upscalingRequested: Bool = false, burstRequested: Bool = false, reconstructedTemperatures: [Float]? = nil, burstStatus: String? = nil, highResolution: Bool = false) -> ThermalPicture? {
         let scale = scale ?? ThermalAutoScale.target(minimum: frame.minimum, maximum: frame.maximum)
         func image(_ data: Data, width: Int, height: Int, interpolate: Bool) -> CGImage? {
             guard let provider = CGDataProvider(data: data as CFData) else { return nil }
@@ -63,7 +68,9 @@ enum ThermalRenderer {
         }
         let reconstructedImage = reconstructedTemperatures.flatMap { temperatures -> CGImage? in
             guard temperatures.count == 512*384 else { return nil }
-            return image(ThermalColorizer.rgba(temperatures,palette:palette,scale:scale),width:512,height:384,interpolate:true)
+            let display = highResolution ? (ThermalDisplayResampler.doubled(temperatures, width: 512, height: 384) ?? temperatures) : temperatures
+            let width = display.count == 1024*768 ? 1024 : 512
+            return image(ThermalColorizer.rgba(display,palette:palette,scale:scale),width:width,height:width*3/4,interpolate:true)
         }
         // Successful reconstruction already supplies the displayed pixels. Do not also
         // colorize, allocate and construct a native image that will immediately be discarded.
@@ -220,12 +227,14 @@ final class DisplayPipeline: @unchecked Sendable {
             var stages: BurstStageTimings?
             var failureReason: String?
             var hasDetail = false
+            var burstResult: BurstResult?
             if burstEnabled {
                 status = "Multi-frame SR · collecting \(burst.count)/8 frames"
                 if burst.count == 8 && !paused {
                     do {
                         let reconstructed = try burstReconstructor.reconstruct(burst)
                         temperatures = reconstructed.values
+                        burstResult = reconstructed
                         processingSeconds = reconstructed.elapsed; backend = reconstructed.backend; stages = reconstructed.timings; failureReason = reconstructed.fallbackReason
                         let supported = reconstructed.support.contains { $0 > 0.5 }
                         hasDetail = supported
@@ -237,7 +246,7 @@ final class DisplayPipeline: @unchecked Sendable {
             let extremaStart = ProcessInfo.processInfo.systemUptime
             let extrema = tracker.update(frame.celsius)
             let renderStart = ProcessInfo.processInfo.systemUptime
-            if burstEnabled { temperatures = ThermalRenderer.denoisedPreview(frame, reconstruction: temperatures) }
+            if burstEnabled { temperatures = ThermalRenderer.denoisedPreview(frame, reconstruction: temperatures, history: burst, result: burstResult) }
             var rendered = ThermalRenderer.render(frame, palette: palette, scale: scale, extrema: extrema,
                 upscaler: scaler(enabled: enabled), upscalingRequested: enabled,
                 burstRequested: burstEnabled, reconstructedTemperatures: temperatures, burstStatus: status)
