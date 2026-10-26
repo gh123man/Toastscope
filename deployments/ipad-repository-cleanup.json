@@ -1,0 +1,28 @@
+{
+  "environment": "personal-ipad-repository-cleanup",
+  "build": 58,
+  "driver_build": 12,
+  "prepared_at": "2026-10-26T15:55:08.076365+00:00",
+  "status": "prepared-for-installation",
+  "source_tracking": "Source and signed artifact record committed and pushed before installation",
+  "source_commit": "b4b03f020e02db520be5023fa8d103185df1f135",
+  "purpose": "Remove unused private USB probes, vendor accessory registration, hidden hardware audits, automatic raw dumps and obsolete research/relay tooling; preserve production camera and recording behavior.",
+  "validation": [
+    "80 core tests passed",
+    "USB assembly, frame queue and command codec tests passed",
+    "Five iPad simulator regressions passed: live scrubbing and mixed gallery; quick controls; raw recording, playback and super-sampled MP4 export; background recording finalization; settings help",
+    "Unsigned Debug and Release iOS builds passed",
+    "Debug and Release binary/plist audit: removed private probes, vendor accessory protocol, audit flags and automatic raw dump absent; Release has no private framework linkage",
+    "Relocated Mac capture utility compiled; shell syntax and local documentation links checked",
+    "Signed app 58 and unchanged driver version 12 passed deep strict codesign verification"
+  ],
+  "pending_checks": [
+    "Physical iPad installation and launch",
+    "User confirmation of live camera behavior after cleanup"
+  ],
+  "files_sha256": {
+    "ThermalProbe": "ca18733d63ca079c064dfc85f4344d420db47a4861d02599f326517536feccce",
+    "ThermalProbe.debug.dylib": "469fc61d5ccf716ee410af68a2341cfa7614143e695aceaf278f03528782a6a5",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "e20051194ee724351385d2e73320ee557d75ee5379ff41ec9b892c9217ad96c3"
+  }
+}
