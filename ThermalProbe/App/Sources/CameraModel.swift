@@ -313,6 +313,14 @@ import P2CameraKit
             }
         }
     }
+    func refreshAutomaticCalibration() async {
+        guard canControl else { return }
+        busy = true; defer { busy = false }
+        let revision = connectionRevision
+        let enabled = try? await capture.camera.autoShutter(.enabled)
+        guard revision == connectionRevision else { return }
+        shutter[.enabled] = enabled
+    }
     func refreshControls() async {
         guard canControl else { return }
         busy = true; defer { busy = false }

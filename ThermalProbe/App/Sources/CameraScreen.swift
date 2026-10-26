@@ -101,6 +101,9 @@ struct CameraScreen: View {
         .statusBarHidden(fullscreen)
         .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
         .task { await gallery.refresh() }
+        .task(id: model.live && model.picture != nil) {
+            await model.refreshAutomaticCalibration()
+        }
         .sheet(isPresented: $modalControls) {
             CameraControls(model: model, onClose: { modalControls = false })
                 .accessibilityIdentifier("cameraControlsModal")
@@ -419,8 +422,21 @@ struct CameraScreen: View {
         Menu {
             Section {
                 freezeButton
+                Toggle(isOn: $model.burstSuperResolution) {
+                    Label("Super sampling", systemImage: "square.stack.3d.up")
+                }.accessibilityIdentifier("quickSuperSampling")
+                Toggle(isOn: Binding(get: { (model.shutter[.enabled] ?? 0) != 0 },
+                                     set: { model.setShutter(.enabled, value: $0 ? 1 : 0) })) {
+                    Label("Auto-calibration", systemImage: "camera.aperture")
+                }.disabled(!model.canControl || model.shutter[.enabled] == nil)
+                    .accessibilityIdentifier("quickAutoCalibration")
+                    .accessibilityValue(model.shutter[.enabled].map { $0 == 0 ? "Off" : "On" } ?? "Unavailable")
             }
             Section("Measurements") {
+                Button("Re-center crosshair", systemImage: "scope") {
+                    model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5)
+                }.disabled(model.picture == nil)
+                    .accessibilityIdentifier("recenterCrosshair")
                 areaButton
                 overlayVisibilityButton
             }

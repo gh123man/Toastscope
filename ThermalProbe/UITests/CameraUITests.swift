@@ -3,6 +3,50 @@ import Metal
 import UIKit
 
 final class CameraUITests: XCTestCase {
+    func testQuickControlsEnhancementAndCrosshair() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-burstSuperResolution", "NO", "-showMeasurementOverlays", "YES", "-cameraRotation", "0", "-cameraMirrored", "NO"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        let spot = app.staticTexts["spotMarkerTemperature"]
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        cameraAction("freeze", in: app)
+        let centeredTemperature = spot.label
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
+        XCTAssertNotEqual(spot.label, centeredTemperature)
+        cameraAction("recenterCrosshair", in: app)
+        XCTAssertEqual(spot.label, centeredTemperature)
+
+        app.buttons["cameraMenu"].tap()
+        let calibration = app.descendants(matching: .any).matching(identifier: "quickAutoCalibration").firstMatch
+        XCTAssertTrue(calibration.waitForExistence(timeout: 3))
+        XCTAssertFalse(calibration.isEnabled, "Demo must not pretend hardware calibration is available")
+        app.descendants(matching: .any).matching(identifier: "quickSuperSampling").firstMatch.tap()
+        app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
+        let sampling = app.switches["burstSuperResolution"]
+        XCTAssertTrue(sampling.waitForExistence(timeout: 3))
+        XCTAssertEqual(sampling.value as? String, "1")
+        sampling.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(sampling.value as? String, "0")
+        app.buttons["Close camera controls"].tap()
+
+        app.buttons["mirrorImage"].tap()
+        app.buttons["rotateImage"].tap()
+        app.buttons["toggleFullscreen"].tap()
+        XCTAssertTrue(app.buttons["Exit fullscreen"].waitForExistence(timeout: 3))
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
+        XCTAssertNotEqual(spot.label, centeredTemperature)
+        cameraAction("recenterCrosshair", in: app)
+        XCTAssertEqual(spot.label, centeredTemperature)
+        cameraAction("quickSuperSampling", in: app)
+        app.buttons["toggleFullscreen"].tap()
+        app.buttons["Camera controls and settings"].tap()
+        app.buttons["settingsProcessing"].tap()
+        XCTAssertEqual(sampling.value as? String, "1", "Quick toggle shares the current Settings state")
+    }
     private func amberPixelCount(_ element: XCUIElement) -> Int {
         guard let image = element.screenshot().image.cgImage else { return 0 }
         var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
