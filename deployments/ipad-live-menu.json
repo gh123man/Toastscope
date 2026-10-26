@@ -3,7 +3,7 @@
   "build": 55,
   "driver_build": 12,
   "prepared_at": "2026-10-26T14:32:15.043178+00:00",
-  "status": "prepared",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "154462f24f761e03a2425a5264d0302ee6958e17",
   "purpose": "Keep quick controls tappable while thermal preview frames update by retaining a native menu and updating it only when control state changes.",
@@ -11,15 +11,17 @@
     "Unsigned iOS build passed",
     "iPad simulator live-frame regression test passed: recenter, overlay visibility and freeze/resume in standard and fullscreen views",
     "iPad simulator quick-controls test passed: super sampling shares Settings state, calibration unavailable in demo, crosshair centers in normal and rotated/mirrored fullscreen views",
-    "Signed build 55 and driver 12 verified; deep strict codesign verification passed"
+    "Signed build 55 and driver 12 verified; deep strict codesign verification passed",
+    "Physical M4 iPad installation and launch succeeded; device app inventory confirms build 55"
   ],
   "pending_checks": [
-    "Install and launch on physical iPad",
     "User review of quick controls with the physical camera; simulator checks do not verify camera commands"
   ],
   "files_sha256": {
     "ThermalProbe": "603d998723ea75b425e219736947141746550af161e4854b4774269c16ea0fed",
     "ThermalProbe.debug.dylib": "ecd46d2b6263b4f6fa14c8b3868402b08efc5eaaf9aa415b0ba29caf9997ed95",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "44bb6e90f8c559f144b35f8d7ec5fc8c295f17503eea5451610b66dfb0f6ac3f"
-  }
+  },
+  "deployment_commit": "2de536ae7648597772bb8fe6f3e347ec4068268e",
+  "deployed_at": "2026-10-26T14:32:50.881404+00:00"
 }
