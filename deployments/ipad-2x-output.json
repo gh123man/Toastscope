@@ -3,7 +3,7 @@
   "build": 63,
   "driver_build": 13,
   "prepared_at": "2026-10-26T19:45:20.262399+00:00",
-  "status": "prepared-for-installation",
+  "status": "installed-and-launched-without-activation",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "d53ada9c5a0c1373b519e35c5252f2ef19d4d6dc",
   "purpose": "Consistent 512x384 enhanced rendering and photo/video exports; 384x512 portrait; annotated photo metadata surrounds the same 2x thermal image. Retains build62 alignment and denoising.",
@@ -13,15 +13,17 @@
     "Offscreen Mac harness using extracted production render/canvas/photo export code with a CGImage bridge verified all four orientations and reviewed annotated layouts",
     "Production video export code in the offscreen harness rendered the copied 193-frame recording to 512x384 MP4; decoding confirmed all 193 frames and timestamp error within one 60000 Hz media tick",
     "Movie duration differs by 1.14 ms, within its 600 Hz container clock tick",
-    "No foreground simulator or UI control used"
+    "No foreground simulator or UI control used",
+    "Physical iPad installation succeeded; app inventory confirms Toastscope build63; --no-activate process launch succeeded."
   ],
   "pending_checks": [
-    "Physical installation and non-activating launch not yet confirmed",
     "Offscreen Mac validation does not establish exact physical-iPad UI layout or sustained live performance"
   ],
   "files_sha256": {
     "ThermalProbe": "147fb92c40a126191ad7522fb1c457ab0675d20d3457d16d8b0af45a90a91eb4",
     "ThermalProbe.debug.dylib": "d36f2fc97c65123f33a89b006e96cb382eaa1351fa058372e28c332105db5a2f",
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "e59c28cc2c9936b301e55c94d286e4ee7bf91d12747377a90831ccfd114b2869"
-  }
+  },
+  "deployment_commit": "e600714ba746ff064796c82f4b04bf9da7305507",
+  "deployed_at": "2026-10-26T19:46:16.425027+00:00"
 }
