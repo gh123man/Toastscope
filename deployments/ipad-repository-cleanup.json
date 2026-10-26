@@ -3,7 +3,7 @@
   "build": 58,
   "driver_build": 12,
   "prepared_at": "2026-10-26T15:55:08.076365+00:00",
-  "status": "installed-awaiting-unlock",
+  "status": "installed-and-launched",
   "source_tracking": "Source and signed artifact record committed and pushed before installation",
   "source_commit": "b4b03f020e02db520be5023fa8d103185df1f135",
   "purpose": "Remove unused private USB probes, vendor accessory registration, hidden hardware audits, automatic raw dumps and obsolete research/relay tooling; preserve production camera and recording behavior.",
@@ -16,10 +16,10 @@
     "Relocated Mac capture utility compiled; shell syntax and local documentation links checked",
     "Signed app 58 and unchanged driver version 12 passed deep strict codesign verification",
     "Physical iPad installation succeeded and app inventory confirms build 58; development connection dropped before launch verification",
-    "Launch retry reached iPadOS but was denied because the iPad was locked"
+    "Launch retry reached iPadOS but was denied because the iPad was locked",
+    "After user unlocked the physical iPad, app launch succeeded"
   ],
   "pending_checks": [
-    "Launch verification after the user unlocks the iPad",
     "User confirmation of live camera behavior after cleanup"
   ],
   "files_sha256": {
@@ -28,5 +28,6 @@
     "SystemExtensions/P2USBDriver.dext/P2USBDriver": "e20051194ee724351385d2e73320ee557d75ee5379ff41ec9b892c9217ad96c3"
   },
   "deployment_commit": "3ec297011da347fb316258b0eebb11b689bae855",
-  "installed_at": "2026-10-26T15:56:25.789235+00:00"
+  "installed_at": "2026-10-26T15:56:25.789235+00:00",
+  "deployed_at": "2026-10-26T16:58:14.853517+00:00"
 }
