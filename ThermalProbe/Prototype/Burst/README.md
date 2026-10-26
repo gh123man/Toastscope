@@ -57,7 +57,7 @@ Times are increasing seconds in one clock domain. Sequence numbers must be conse
 
 ## Reconstruction
 
-1. Register each original thermal plane to the newest reference. Two low-pass passes reduce aliasing for registration only. Search ±4 sensor pixels on an integer grid, then refine to 1/64 pixel. Trim the largest 20% of matching residuals so moving objects do not dominate translation. Ambiguous matches and search-boundary motion are rejected.
+1. Register each original thermal plane to the newest reference. Two low-pass passes reduce aliasing for registration only. Search ±8 sensor pixels on a two-pixel motion grid with sparse guide samples, then refine on denser samples to 1/64 pixel. Coarse and fine costs are never compared against one another. Trim the largest 20% of matching residuals so moving objects do not dominate translation. Ambiguous matches and search-boundary motion are rejected.
 2. Compute local consistency weights, expand rejected regions and conservatively veto reconstruction where an accepted frame disagrees. This version models translation only; it does not claim dense optical flow, rotation, scale or parallax support.
 3. Require at least three distinct subpixel phases spanning both axes. Repeated frames, flat scenes and one-axis sampling fall back to the newest bilinear frame. Insufficient coverage is also handled per output pixel.
 4. Model each translated sensor pixel as an area integral over the 2× grid. Solve a weighted least-squares problem with a weak newest-frame prior and spatial regularization, using 60 normalized gradient/back-projection iterations. Spatial regularization prevents the inverse operation from amplifying noise. There is no sharpening post-pass or generated intermediate frame.
@@ -152,3 +152,9 @@ represented as original data. The source recording is read only.
 The synthetic suite additionally checks the complete display pipeline against a
 frozen pre-change baseline and independently integrated high-resolution scenes.
 See [design, research and dataset policy](../../../docs/SUPER_SAMPLING.md).
+
+## Expanded alignment regression coverage
+
+The current suite adds `panning_edge`, `panning_lines` and `panning_object` to the eleven original cases. These use known signed translations up to 6.8 native pixels, beyond the former accepted range. The tests require correct alignment and detail recovery against independent integrated truth, including local rejection around the moving object. Larger out-of-range motion, flat/repeated frames, weak contrast, scene cuts and one-axis sampling retain their safety gates. Merely increasing the supported-pixel count is not a quality pass.
+
+Enhanced 512 and 1024 rasters use high-quality display interpolation; native 256 rasters keep their original unfiltered presentation. The 1024 interpolation metric against bilinear is not a comparison against the former SwiftUI renderer and does not measure additional optical resolution.

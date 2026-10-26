@@ -79,7 +79,9 @@ struct ThermalCanvas: View, Animatable {
     }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Image(uiImage: image).resizable().interpolation(image.cgImage?.width == 512 ? .high : .none)
+            // Enhanced rasters still need filtering at non-integral display sizes.
+            // Keep native sensor pixels crisp, including when the image is rotated.
+            Image(uiImage: image).resizable().interpolation((image.cgImage?.width ?? 0) >= 512 ? .high : .none)
                 .frame(width: sensorWidth, height: sensorWidth * 0.75)
                 .rotationEffect(.degrees(angle))
                 .frame(width: size.width, height: size.height)

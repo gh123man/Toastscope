@@ -60,12 +60,12 @@ func syntheticScene(_ x: Double, _ y: Double, kind: String, frame: Int) -> Doubl
     var value: Double
     if kind.hasSuffix("_edge") {
         value = background + 3*(1+tanh((x-110-0.23*y)/0.32))/2
-    } else if kind == "fine_lines" {
+    } else if kind.hasSuffix("_lines") {
         let envelope = exp(-pow((x-130)/45,8)-pow((y-100)/55,8))
         value = background + 1.5*envelope*cos(2*Double.pi*0.65*x+0.4) + 2*exp(-pow((x-65)/9,2)-pow((y-90)/13,2))
     } else {
         value = background + 2*exp(-pow((x-80)/12,2)-pow((y-50)/9,2))
-        if kind == "moving_object" {
+        if kind.hasSuffix("_object") {
             let center = frame == 7 ? 150.0 : 110.0+Double(frame)*2
             value += 5*(1+tanh((x-center+6)/0.3))/2*(1-tanh((x-center-6)/0.3))/2
                 * (1+tanh((y-75)/0.3))/2*(1-tanh((y-115)/0.3))/2
@@ -91,6 +91,9 @@ func syntheticBurst(_ kind: String) -> (frames:[BurstPlane], truth:[Float], shif
     var shifts: [SIMD2<Float>] = [SIMD2(-0.65,0.2),SIMD2(0.12,-0.45),SIMD2(0.55,0.4),SIMD2(-0.3,-0.35),SIMD2(0.8,-0.1),SIMD2(0.25,0.65),SIMD2(-0.55,0.55),SIMD2(0,0)]
     if kind == "translated_edge" {
         shifts = [SIMD2(-2.65,1.2),SIMD2(2.12,-1.45),SIMD2(1.55,2.4),SIMD2(-1.3,-2.35),SIMD2(2.8,-0.1),SIMD2(0.25,-2.65),SIMD2(-2.55,2.55),SIMD2(0,0)]
+    }
+    if kind.hasPrefix("panning_") {
+        shifts = [SIMD2(-6.65,3.2),SIMD2(5.12,-3.45),SIMD2(4.55,5.4),SIMD2(-5.3,-6.35),SIMD2(6.8,-0.1),SIMD2(0.25,-5.65),SIMD2(-5.55,4.55),SIMD2(0,0)]
     }
     if kind == "repeated" || kind == "flat" { shifts = shifts.map { _ in SIMD2(0,0) } }
     if kind == "large_motion" { shifts = shifts.enumerated().map { $0.offset == 7 ? SIMD2(0,0) : SIMD2(Float(12+$0.offset),Float(8+$0.offset)) } }
@@ -191,7 +194,7 @@ func saveSyntheticBurst(_ frames:[BurstPlane], to folder:URL) throws {
 }
 
 func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
-    let names = ["slanted_edge","translated_edge","noisy_edge","fine_lines","moving_object","repeated","flat","scene_cut","low_contrast","large_motion","one_axis"]
+    let names = ["slanted_edge","translated_edge","noisy_edge","fine_lines","moving_object","repeated","flat","scene_cut","low_contrast","large_motion","one_axis","panning_edge","panning_lines","panning_object"]
     if let selected, !names.contains(selected) { throw BurstError.invalidInput("Unknown synthetic case") }
     var report = BenchmarkReport(cases:[],suiteComplete:selected == nil)
     let gpu = MetalBurstReconstructor.isAvailable ? try MetalBurstReconstructor() : nil
@@ -243,7 +246,7 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
             detail["bilinear_edge_width_sensor_pixels"] = edgeWidth(result.baseline)
             detail["burst_edge_width_sensor_pixels"] = edgeWidth(result.values)
         }
-        if name == "fine_lines" {
+        if name.hasSuffix("_lines") {
             detail["truth_line_amplitude"] = lineAmplitude(fixture.truth)
             detail["bilinear_line_amplitude"] = lineAmplitude(result.baseline)
             detail["burst_line_amplitude"] = lineAmplitude(result.values)
@@ -258,9 +261,11 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
             "moving_object": 0.032694, "repeated": 0.0033035,
             "flat": 0.0062504, "scene_cut": 0.007835,
             "low_contrast": 0.002621, "large_motion": 0.007835, "one_axis": 0.007835]
-        detail["previous_display_rmse"] = previousDisplayRMSE[name]!
-        checks["display_within_5_percent_of_previous_pipeline"] = displayError <= previousDisplayRMSE[name]!*1.05+0.000001
-        if name == "slanted_edge" || name == "fine_lines" {
+        if let previous = previousDisplayRMSE[name] {
+            detail["previous_display_rmse"] = previous
+            checks["display_within_5_percent_of_previous_pipeline"] = displayError <= previous*1.05+0.000001
+        }
+        if name == "slanted_edge" || name.hasSuffix("_lines") {
             let high = ThermalDisplayResampler.doubled(display,width:512,height:384)!
             let linear = BurstPlane(width:512,height:384,values:display,time:0,sequence:0).doubled()
             let truth = (0..<768).flatMap { y in (0..<1024).map { x in
@@ -282,13 +287,13 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
                 weight != 0 || accelerated.values[i] == accelerated.baseline[i]
             }
         }
-        if name.hasSuffix("_edge") || name == "fine_lines" {
+        if name.hasSuffix("_edge") || name.hasSuffix("_lines") {
             checks["rmse_gain_at_least_10_percent"] = error < baselineError*0.9
             checks["alignment_error_below_0_15_sensor_pixels"] = alignmentError < 0.15
             checks["sufficient_phase_diversity"] = result.phaseCount >= 3
         } else if ["repeated","flat","scene_cut","large_motion","one_axis"].contains(name) {
             checks["exact_single_frame_fallback"] = result.values == result.baseline
-        } else if name == "moving_object" {
+        } else if name.hasSuffix("_object") {
             let region = (200,140,330,240)
             checks["whole_frame_not_worse_than_baseline"] = error <= baselineError*1.05
             checks["alignment_error_below_0_15_sensor_pixels"] = alignmentError < 0.15
@@ -298,7 +303,7 @@ func runBenchmark(output:URL, selected:String?) throws -> BenchmarkReport {
             let truth = detail["truth_edge_width_sensor_pixels"]!
             checks["edge_width_closer_to_truth"] = abs(detail["burst_edge_width_sensor_pixels"]!-truth) < abs(detail["bilinear_edge_width_sensor_pixels"]!-truth)
         }
-        if name == "fine_lines" {
+        if name.hasSuffix("_lines") {
             let truth = detail["truth_line_amplitude"]!
             checks["resolved_frequency_closer_to_truth"] = abs(detail["burst_line_amplitude"]!-truth) < abs(detail["bilinear_line_amplitude"]!-truth)*0.5
         }

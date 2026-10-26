@@ -86,12 +86,18 @@ public struct BurstReconstructor {
         }
         var dx: Float = 0, dy: Float = 0, best = Float.infinity
         var candidates: [(Float, Float, Float)] = []
+        // Search twice as far without quadrupling the cost. The blurred guide
+        // supports a sparse coarse pass; all subpixel refinement uses the dense
+        // grid. Reset the cost when changing grids so unlike scores never compete.
         for y in -4...4 { for x in -4...4 {
-            let c = cost(Float(x), Float(y), stride: 3)
-            candidates.append((Float(x),Float(y),c))
-            if c < best { best = c; dx = Float(x); dy = Float(y) }
+            let tx = Float(x)*2, ty = Float(y)*2
+            let c = cost(tx, ty, stride: 6)
+            candidates.append((tx,ty,c))
+            if c < best { best = c; dx = tx; dy = ty }
         } }
-        for step: Float in [0.5,0.25,0.125,0.0625,0.03125,0.015625] {
+        let coarseBest = best
+        best = .infinity
+        for step: Float in [1,0.5,0.25,0.125,0.0625,0.03125,0.015625] {
             let cx = dx, cy = dy
             for y in -1...1 { for x in -1...1 {
                 let tx = cx + Float(x)*step, ty = cy + Float(y)*step
@@ -100,8 +106,8 @@ public struct BurstReconstructor {
             } }
         }
         let alternative = candidates.filter { hypot($0.0-dx, $0.1-dy) > 1.5 }.map { $0.2 }.min() ?? .infinity
-        if abs(dx) >= 3.9 || abs(dy) >= 3.9 { return BurstAlignment(dx:dx,dy:dy,reason:"motion outside search range") }
-        if alternative < max(0.000001, best*1.15) { return BurstAlignment(dx:dx,dy:dy,reason:"ambiguous or textureless alignment") }
+        if abs(dx) >= 7.9 || abs(dy) >= 7.9 { return BurstAlignment(dx:dx,dy:dy,reason:"motion outside search range") }
+        if alternative < max(0.000001, coarseBest*1.15) { return BurstAlignment(dx:dx,dy:dy,reason:"ambiguous or textureless alignment") }
         return BurstAlignment(dx: dx, dy: dy, reason: "aligned")
     }
 

@@ -139,7 +139,7 @@ final class MetalBurstSolver {
         let fine = try buffer("registration fine", bytes: count * 9 * MemoryLayout<Float>.stride)
         guard let command = queue.makeCommandBuffer() else { throw MetalBurstError.allocation }
         command.label = "Burst SR registration"
-        for (stage, stepValue) in ([Float(1),0.5,0.25,0.125,0.0625,0.03125,0.015625]).enumerated() {
+        for (stage, stepValue) in ([Float(2),1,0.5,0.25,0.125,0.0625,0.03125,0.015625]).enumerated() {
             let candidates = stage == 0 ? 81 : 9
             let costs = stage == 0 ? coarse : fine
             var dims = SIMD4<UInt32>(UInt32(width),UInt32(height),UInt32(count),UInt32(stage))
@@ -173,12 +173,12 @@ final class MetalBurstSolver {
         return (0..<count).map { f in
             let m = results[f]
             var alternative = Float.infinity
-            for y in -4...4 { for x in -4...4 where hypot(Float(x)-m.x,Float(y)-m.y) > 1.5 {
+            for y in -4...4 { for x in -4...4 where hypot(Float(x)*2-m.x,Float(y)*2-m.y) > 1.5 {
                 alternative = min(alternative,candidates[f*81+(y+4)*9+x+4])
             } }
             let reason: String
-            if abs(m.x) >= 3.9 || abs(m.y) >= 3.9 { reason = "motion outside search range" }
-            else if alternative < max(0.000001,m.z*1.15) { reason = "ambiguous or textureless alignment" }
+            if abs(m.x) >= 7.9 || abs(m.y) >= 7.9 { reason = "motion outside search range" }
+            else if alternative < max(0.000001,m.w*1.15) { reason = "ambiguous or textureless alignment" }
             else { reason = "aligned" }
             return BurstAlignment(dx:m.x,dy:m.y,reason:reason)
         }
@@ -262,8 +262,10 @@ final class MetalBurstSolver {
                               uint lane [[thread_index_in_threadgroup]],
                               uint simdWidth [[threads_per_simdgroup]],
                               threadgroup float *errors [[threadgroup(0)]]) {
-        uint columns = (dims.x-16+2)/3, rows = (dims.y-16+2)/3;
-        uint samples = columns*rows, padded = 1;
+        uint stride = dims.w == 0 ? 6 : 3;
+        uint columns = (dims.x-16+stride-1)/stride, rows = (dims.y-16+stride-1)/stride;
+        // SIMD exchange reads all 32 lanes even for the smallest coarse grid.
+        uint samples = columns*rows, padded = 32;
         while (padded < samples) padded *= 2;
         uint side = dims.w == 0 ? 9 : 3, candidates = side*side;
         float2 center = dims.w == 0 ? float2(0) : shifts[group.y].xy;
@@ -274,7 +276,7 @@ final class MetalBurstSolver {
         for (uint i=lane; i<padded; i+=256) {
             float value = INFINITY;
             if (i<samples) {
-                uint2 p = uint2(8+3*(i%columns),8+3*(i/columns));
+                uint2 p = uint2(8+stride*(i%columns),8+stride*(i/columns));
                 float d = source[p.y*dims.x+p.x]-samplePlane(reference,float2(p)+offset,dims.xy);
                 value = min(d*d,cap);
             }
@@ -341,6 +343,7 @@ final class MetalBurstSolver {
         uint side=dims.w==0 ? 9 : 3, candidates=side*side;
         float4 best=dims.w==0 ? float4(0,0,INFINITY,0) : shifts[f];
         float2 center=best.xy;
+        if (dims.w==1) best.z=INFINITY; // Dense and sparse costs are not comparable.
         for (uint i=0; i<candidates; ++i) {
             float c=costs[f*candidates+i];
             if (c<best.z) {
@@ -348,6 +351,7 @@ final class MetalBurstSolver {
                 best.z=c;
             }
         }
+        if (dims.w==0) best.w=best.z;
         shifts[f]=best;
     }
 
