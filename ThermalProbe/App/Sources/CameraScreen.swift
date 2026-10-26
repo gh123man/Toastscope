@@ -35,24 +35,30 @@ struct CameraScreen: View {
             VStack(spacing: 16) {
                 header(useModalSettings: useModalSettings)
                 if wide || (controls && geometry.size.width > 700) {
-                    HStack(spacing: 20) {
-                        viewfinder
-                        if controls {
-                            controlsPanel.frame(width: min(360, geometry.size.width * 0.42))
-                        } else {
-                            ScrollView {
-                            VStack(alignment: .leading, spacing: 24) {
-                                Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
-                                measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
-                                Divider()
-                                measurement(model.measurementRegion == nil ? "HOTTEST" : "AREA HIGH", value: model.maximumTemperature, color: .orange)
-                                measurement(model.measurementRegion == nil ? "COLDEST" : "AREA LOW", value: model.minimumTemperature, color: .cyan)
-                                Divider()
-                                TemperatureHistogram(picture: model.live ? model.picture : nil,
-                                    fahrenheit: model.fahrenheit, frozen: model.frozen)
-                            }.padding(24)
-                            }.frame(width: 228).background(panel, in: RoundedRectangle(cornerRadius: 24))
-                        }
+                    GeometryReader { content in
+                        let sidebarWidth = controls ? min(360, geometry.size.width * 0.42) : 228
+                        let legendWidth = model.picture == nil ? 0 : (editingScale ? 168 : ScaleRangeEditor.compactWidth(for: model)) + 12
+                        let availableWidth = max(1, content.size.width - sidebarWidth - 20)
+                        let fittedWidth = model.image == nil ? availableWidth : min(availableWidth, content.size.height * model.displayOrientation.aspectRatio + legendWidth)
+                        HStack(spacing: 20) {
+                            viewfinder.frame(width: fittedWidth)
+                            if controls {
+                                controlsPanel.frame(width: sidebarWidth)
+                            } else {
+                                ScrollView {
+                                VStack(alignment: .leading, spacing: 24) {
+                                    Text("TEMPERATURE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
+                                    measurement("SPOT", value: model.spotTemperature, color: accent, large: true)
+                                    Divider()
+                                    measurement(model.measurementRegion == nil ? "HOTTEST" : "AREA HIGH", value: model.maximumTemperature, color: .orange)
+                                    measurement(model.measurementRegion == nil ? "COLDEST" : "AREA LOW", value: model.minimumTemperature, color: .cyan)
+                                    Divider()
+                                    TemperatureHistogram(picture: model.live ? model.picture : nil,
+                                        fahrenheit: model.fahrenheit, frozen: model.frozen)
+                                }.padding(24)
+                                }.frame(width: sidebarWidth).background(panel, in: RoundedRectangle(cornerRadius: 24))
+                            }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 } else {
                     viewfinder
@@ -196,10 +202,11 @@ struct CameraScreen: View {
                 RoundedRectangle(cornerRadius: fullscreen ? 0 : 24).fill(.black)
                 if let image = model.image {
                     let orientation = model.displayOrientation
-                    let scaleSpace: CGFloat = model.picture == nil || (fullscreen && !editingScale) ? 0 : (editingScale ? 180 : 88)
+                    let scaleWidth = editingScale ? 168 : ScaleRangeEditor.compactWidth(for: model)
+                    let scaleSpace: CGFloat = model.picture == nil || (fullscreen && !editingScale) ? 0 : scaleWidth + 12
                     let width = min(max(1, geo.size.width - scaleSpace), geo.size.height * orientation.aspectRatio)
                     let height = width / orientation.aspectRatio
-                    HStack(spacing: editingScale ? 12 : 0) {
+                    HStack(spacing: 12) {
                         ZStack(alignment: .topLeading) {
                             ThermalCanvas(image: image, picture: model.picture, orientation: orientation,
                                 point: model.point, showExtrema: model.showExtrema, fahrenheit: model.fahrenheit,
@@ -223,13 +230,12 @@ struct CameraScreen: View {
                         .accessibilityValue("\(model.measurementRegion == nil ? "Entire image" : "Selected area"). Low \(model.temperature(model.minimumTemperature)); high \(model.temperature(model.maximumTemperature)). Color range \(model.temperature(model.picture?.scale.lower)) to \(model.temperature(model.picture?.scale.upper))")
                         .accessibilityAction(named: "Measure center") { model.point = ThermalPixel(normalizedX: 0.5, normalizedY: 0.5) }
                         if !fullscreen, model.picture != nil {
-                            inlineScale.frame(width: editingScale ? 168 : 88, height: max(editingScale ? 268 : 224, height))
+                            inlineScale.frame(width: scaleWidth, height: max(editingScale ? 268 : 280, height))
                         } else if fullscreen && editingScale {
                             Color.clear.frame(width: 168)
                         }
                     }.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.imageRotationSteps)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity,
-                               alignment: !fullscreen && !editingScale ? .trailing : .center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .blur(radius: model.live ? 0 : 18)
                         .opacity(model.live ? 1 : 0.45)
                         .allowsHitTesting(model.live)
@@ -251,10 +257,10 @@ struct CameraScreen: View {
                 if fullscreen, model.live, model.picture != nil {
                     HStack {
                         Spacer()
-                        inlineScale.frame(width: editingScale ? 168 : 88, height: min(editingScale ? 400 : 280, max(editingScale ? 268 : 224, geo.size.height - 180)))
-                            .padding(.vertical, 6).padding(.horizontal, editingScale ? 6 : 0)
+                        inlineScale.frame(width: editingScale ? 168 : ScaleRangeEditor.compactWidth(for: model), height: min(editingScale ? 400 : 320, max(editingScale ? 268 : 280, geo.size.height - 180)))
+                            .padding(6)
                             .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-                    }.padding(.trailing, editingScale ? 12 : 0)
+                    }.padding(.trailing, 12)
                 }
                 Rectangle().fill(.white)
                     .keyframeAnimator(initialValue: 0.0, trigger: shutterCount) { content, opacity in
@@ -265,7 +271,7 @@ struct CameraScreen: View {
                     }
                     .allowsHitTesting(false).accessibilityHidden(true)
             }.clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 24))
-        }.frame(minHeight: editingScale ? 268 : 224)
+        }.frame(minHeight: editingScale ? 268 : 280)
             .matchedGeometryEffect(id: transitionID("viewfinder"), in: fullscreenTransition)
     }
     private var inlineScale: some View {

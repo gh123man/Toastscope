@@ -19,6 +19,13 @@ struct ScaleRangeEditor: View {
 
     private var scale: ThermalScale { entryScale ?? model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30) }
     private var span: Double { scale.upper - scale.lower }
+    @MainActor static func compactWidth(for model: CameraModel) -> CGFloat {
+        let scale = model.lockedScale ?? model.picture?.scale ?? ThermalScale(minimum: 20, maximum: 30)
+        let font = UIFont.monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
+        let labels = [scale.lower, (scale.lower + scale.upper) / 2, scale.upper]
+        let width = labels.map { (model.temperature($0, unit: false) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return max(44, 20 + ceil(width))
+    }
     private func gradient(in limits: ThermalScale) -> LinearGradient {
         let axisSpan = limits.upper - limits.lower
         // Preserve temperature/color positions even when the live range moves
@@ -44,7 +51,8 @@ struct ScaleRangeEditor: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 0) {
+            let buttonLayout = editing ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            buttonLayout {
                 Button {
                     cancelEntry()
                     model.toggleScale()
@@ -69,8 +77,8 @@ struct ScaleRangeEditor: View {
                 Text(error).font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("scaleRangeError")
             } else {
-                Text("\(model.lockedScale == nil ? "Auto" : "Locked") · \(model.unit)")
-                    .font(.caption2).foregroundStyle(.secondary)
+                Text(editing ? "\(model.lockedScale == nil ? "Auto" : "Locked") · \(model.unit)" : "\(model.lockedScale == nil ? "Auto" : "Locked")\n\(model.unit)")
+                    .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             if editing {
                 if typing {
@@ -113,7 +121,7 @@ struct ScaleRangeEditor: View {
             let limits = domain ?? scale
             let travel = height - 44
             let railInset: CGFloat = editing ? 8 : 0
-            let labelInset: CGFloat = editing ? 28 : 16
+            let labelInset: CGFloat = editing ? 28 : 20
             let position: (Double) -> Double = { v in
                 22 + min(1, max(0, (limits.upper - v) / (limits.upper - limits.lower))) * travel
             }
@@ -124,12 +132,13 @@ struct ScaleRangeEditor: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 4).fill(gradient(in: limits))
                     .frame(width: 12, height: travel)
+                    .accessibilityIdentifier("scaleColorRail")
                     .offset(x: railInset, y: 22)
                 ForEach(ThermalScale.Handle.allCases, id: \.self) { field in
                     let y = field == .high ? high : field == .low ? low : middle
                     Path { path in
                         path.move(to: CGPoint(x: railInset + 6, y: position(value(field, in: scale))))
-                        path.addLine(to: CGPoint(x: labelInset, y: y))
+                        path.addLine(to: CGPoint(x: editing ? labelInset : labelInset - 2, y: y))
                     }.stroke(.white.opacity(0.55), lineWidth: 1).allowsHitTesting(false)
                     Group {
                         if editing {
@@ -141,7 +150,7 @@ struct ScaleRangeEditor: View {
                                 .accessibilityLabel("\(title(field)) temperature")
                                 .accessibilityValue(model.temperature(value(field, in: scale)))
                         }
-                    }.frame(width: max(1, geometry.size.width - labelInset), height: 44, alignment: editing ? .center : .trailing)
+                    }.frame(width: max(1, geometry.size.width - labelInset), height: 44, alignment: editing ? .center : .leading)
                         .offset(x: labelInset, y: y - 22)
                 }
             }.coordinateSpace(name: sliderCoordinates)

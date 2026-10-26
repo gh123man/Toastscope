@@ -103,8 +103,14 @@ final class CameraUITests: XCTestCase {
         XCTAssertEqual(highLabel.value as? String, "50.0 °C")
         XCTAssertEqual(app.staticTexts["scaleMidpointLabel"].value as? String, "30.0 °C")
         XCTAssertLessThan(scale.frame.width, editingWidth)
-        XCTAssertEqual(highLabel.frame.maxX, scale.frame.maxX, accuracy: 2,
-                       "Compact numbers should end at the scale edge without a trailing gutter")
+        let rail = app.descendants(matching: .any).matching(identifier: "scaleColorRail").firstMatch
+        let image = app.descendants(matching: .any).matching(identifier: "thermalImage").firstMatch
+        XCTAssertLessThan(scale.frame.width, 65, "Compact scale should size to its bar and numbers")
+        XCTAssertEqual(rail.frame.minX - image.frame.maxX, 12, accuracy: 2, "Keep the rail separate from the preview")
+        XCTAssertEqual(highLabel.frame.minX - rail.frame.maxX, 8, accuracy: 2, "Number must sit just after its indicator")
+        XCTAssertEqual(highLabel.frame.maxX, scale.frame.maxX, accuracy: 2, "No unused number-column width")
+        XCTAssertEqual(app.staticTexts["TEMPERATURE"].frame.minX - 24 - scale.frame.maxX, 20, accuracy: 2,
+                       "The preview panel must end at the scale, leaving only the normal sidebar gap")
         save("compact-scale-locked")
         app.buttons["toggleScaleLock"].tap()
         let liveLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != '50.0 °C'"), object: highLabel)
