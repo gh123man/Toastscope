@@ -10,10 +10,13 @@
     "Unsigned Release build passed.",
     "Signed Release build passed with both development profiles covering the iPad Air.",
     "Strict deep signature verification passed.",
-    "Device inventory verified Toastscope 0.1.0 build 64 after installation. CoreDevice and the user confirmed launch."
+    "Device inventory verified Toastscope 0.1.0 build 64 after installation. CoreDevice and the user confirmed launch.",
+    "Toastscope had camera permission but found no driver service or external AVFoundation camera.",
+    "The iPad USB host reported five persistent enumeration failures across both USB-C orientations. All 40 address attempts returned xHCI result 4 (USB transaction error) before driver matching.",
+    "A separate Mac USB device check recognized the expected camera vendor and product pair (0bda:5830)."
   ],
   "pending_checks": [
-    "Initial scans had camera permission but returned kIOReturnNotFound for the driver and zero external AVFoundation cameras. Verify driver enablement and USB capture on this iPad Air."
+    "Verify USB enumeration, driver startup and direct thermal capture on the iPad Air."
   ],
   "files_sha256": {
     "ThermalProbe": "a1c6a26a64d7dcd5c91150ec870d21dc31b63157f77e21533272b549f578eaae",
