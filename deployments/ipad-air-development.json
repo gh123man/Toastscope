@@ -1,0 +1,21 @@
+{
+  "environment": "ipad-air-m2-development",
+  "build": 64,
+  "driver_build": 13,
+  "prepared_at": "2026-12-11T23:40:35.246453+00:00",
+  "status": "prepared",
+  "source_commit": "c6b622e6ae4c7742e1171ec4eeb7fffc0a9e9966",
+  "purpose": "Provision the new 11-inch iPad Air (M2) for local Toastscope development and USB camera testing.",
+  "validation": [
+    "Unsigned Release build passed.",
+    "Signed Release build passed with both development profiles covering the iPad Air.",
+    "Strict deep signature verification passed."
+  ],
+  "pending_checks": [
+    "Direct USB camera capture on this iPad Air requires a physical camera test."
+  ],
+  "files_sha256": {
+    "ThermalProbe": "a1c6a26a64d7dcd5c91150ec870d21dc31b63157f77e21533272b549f578eaae",
+    "SystemExtensions/P2USBDriver.dext/P2USBDriver": "b31a18f3a86caa37ce0a2ef5e0963510d3bd8a61b2da2bf8ecb2afdecb2fa2eb"
+  }
+}
