@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 63
+    CURRENT_PROJECT_VERSION: 64
     MARKETING_VERSION: 0.1.0
 targets:
   ThermalProbeCore:
@@ -49,7 +49,7 @@ targets:
   ThermalProbe:
     type: application
     platform: iOS
-    sources: [App/Sources, App/Settings.bundle, App/Assets.xcassets]
+    sources: [App/Sources, App/Settings.bundle, App/Assets.xcassets, App/PrivacyInfo.xcprivacy]
     dependencies:
       - target: ThermalBurst
       - target: ThermalProbeCore
@@ -115,7 +115,8 @@ targets:
         ARCHS: arm64
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: Driver/P2USBDriver.entitlements
+        P2_DRIVER_ENTITLEMENTS: Driver/P2USBDriver.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(P2_DRIVER_ENTITLEMENTS)
         PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ThermalProbe.P2USBDriver
         SKIP_INSTALL: YES
         HEADER_SEARCH_PATHS: "$(inherited) $(DERIVED_SOURCES_DIR)"

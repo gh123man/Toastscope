@@ -15,6 +15,7 @@ case "${1:---help}" in
     shift
     exec python3 ThermalProbe/Tools/Analysis/index_gallery.py "$@"
     ;;
+  --testflight) shift; exec bash ThermalProbe/scripts/testflight.sh "$@" ;;
   --build-ios)
     shift
     ThermalProbe/scripts/generate_xcodeproj.sh
@@ -38,7 +39,7 @@ case "${1:---help}" in
   --test-usb) exec bash ThermalProbe/scripts/test_usb_transport.sh ;;
   --test) shift; exec swift test --package-path ThermalProbe --scratch-path ThermalProbe/.dist/swift-build "$@" ;;
   *)
-    echo 'Usage: ./run.sh --index-gallery COPIED_DOCUMENTS NEW_OUTPUT_DIRECTORY | --capture | --capture-burst NEW_DIRECTORY | --build-ios | --test | --test-usb | --test-metalfx | --test-burst NEW_OUTPUT_DIRECTORY | --burst-prototype [options] | --test-ui [xcodebuild options]'
+    echo 'Usage: ./run.sh --index-gallery COPIED_DOCUMENTS NEW_OUTPUT_DIRECTORY | --capture | --capture-burst NEW_DIRECTORY | --build-ios | --testflight {archive|export|upload} | --test | --test-usb | --test-metalfx | --test-burst NEW_OUTPUT_DIRECTORY | --burst-prototype [options] | --test-ui [xcodebuild options]'
     echo 'iOS build is unsigned and does not install anything. See README.md for device testing.'
     ;;
 esac
