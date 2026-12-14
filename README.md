@@ -1,62 +1,40 @@
-# Toastscope
+<p align="center">
+  <img src="ThermalProbe/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="Toastscope app icon" width="160">
+</p>
 
-An independent thermal camera app for the USB-C InfiRay P2 Pro (`0bda:5830`), with direct USB capture verified on an M4 iPad Pro. This project is not affiliated with or endorsed by the camera manufacturer. Product names identify compatible hardware.
+<h1 align="center">Toastscope</h1>
+<p align="center">Turn your iPad into a thermal camera with the USB-C InfiRay P2 Pro.</p>
 
-The app provides live thermal imaging, custom palettes, point and area measurements, automatic or manually locked scales, super-sampled previews, photo capture, and raw thermal video recording. Photos and recordings share one gallery. Recordings retain original temperature data for later measurement, recoloring, playback and MP4 rendering, including super sampling. Enhanced preview, stills and exports use the same 2× reconstruction: 512×384, or 384×512 when rotated. Annotated photo cards add labels and padding around that image. See [super-sampling design and validation](docs/SUPER_SAMPLING.md).
+<h2 align="center"><a href="docs/DEVELOPMENT.md#install-on-ipad">Build locally for iPad</a></h2>
+<p align="center">iPadOS 17+ · Direct USB capture verified on M4 iPad Pro</p>
 
-## Camera setup
+<p align="center">
+  <img src="docs/media/screenshots/camera.webp" alt="Toastscope measuring a cup of coffee with spot, hottest and coldest readings and a live temperature histogram" width="1000">
+</p>
+<p align="center"><sub>Toastscope running in iPad Simulator with simulated temperatures.</sub></p>
 
-This is currently a development-signed app with an embedded USBDriverKit driver. Open driver settings from Settings → Connection, enable **Toastscope USB Camera**, and reconnect the camera. The camera sends data directly to the iPad over USB; the Mac and Wi-Fi are only used for development and installation.
+<details>
+<summary>Measure an area and change the palette in the gallery</summary>
+<img src="docs/media/screenshots/gallery.webp" alt="The same cup in the Spectrum palette with minimum, average and maximum temperatures for a selected area" width="1000">
+</details>
 
-The app connects through `P2CameraKit` and its public IOKit adapter to our USBDriverKit driver. The driver matches only the camera's USB vendor/product pair. If the driver is unavailable, AVFoundation provides a fallback where supported. Converted video is image-only and cannot supply temperature measurements.
+## Highlights
 
-**Direct iPhone USB capture is not supported or verified.** Earlier iPhone investigations did not establish an accessible camera stream. A Mac capture, simulator run or successful build is not evidence of iPhone operation.
+- Plug the camera directly into your iPad. Once installed, Toastscope works without a Mac or Wi-Fi.
+- Tap to check a temperature, drag to measure an area, or follow the hottest and coldest spots as they move.
+- Choose from six palettes or make your own. Lock the scale so the same color means the same temperature across shots.
+- Use 2× super-sampling for a clearer view while keeping measurements at the original sensor resolution.
+- Save photos and record thermal video. Reopen either in the gallery to measure and recolor it after the camera is unplugged.
+- Share clean or annotated PNGs, render MP4s, or send the original thermal files for further editing.
 
-## Development
+## Get started
 
-Requirements: Xcode and XcodeGen (`brew bundle`). Apple's Python 3 supports the benchmark utilities. Use the root entry point:
+Toastscope doesn’t yet have the DriverKit entitlements required for App Store distribution. **You’ll need to build it locally on a Mac and deploy it to your iPad with Xcode.**
 
-```bash
-./run.sh --build-ios          # unsigned app build; does not install
-./run.sh --test               # core decoding, processing and file-format tests
-./run.sh --test-usb           # command codec, UVC assembly and frame queue tests
-./run.sh --test-ui -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)'
-./run.sh --test-metalfx       # optional MetalFX backend checks
-./run.sh --test-burst research/evidence/NEW_BENCHMARK
-```
+1. Follow the [installation guide](docs/DEVELOPMENT.md#install-on-ipad) to sign the app and its USB driver.
+2. In Toastscope, go to **Settings → Connection → Open driver settings** and enable **Toastscope USB Camera**.
+3. Reconnect the P2 Pro and tap the image to take your first reading.
 
-`ThermalProbe/project.yml` is canonical. Xcode projects and build products are generated and ignored. Device deployments require the relevant source and a sanitized deployment record to be committed and pushed before installation; signing credentials and device identifiers remain local.
+Direct USB capture on iPhone is unsupported. Toastscope is an independent project with no affiliation with or endorsement from InfiRay.
 
-| Location | Purpose |
-| --- | --- |
-| `ThermalProbe/App` | SwiftUI camera, gallery, recording and rendering |
-| `ThermalProbe/Sources/P2CameraKit` | Camera API and command serialization |
-| `ThermalProbe/Sources/P2DriverTransport` | Public IOKit communication with our driver |
-| `ThermalProbe/Driver`, `ThermalProbe/Shared` | USBDriverKit backend, command protocol and UVC assembly |
-| `ThermalProbe/Sources/ThermalProbeCore` | Thermal decoding, measurement, palettes and portable file formats |
-| `ThermalProbe/Sources/ThermalBurst` | Live and exported super-sampling implementation |
-| `ThermalProbe/Prototype/Burst` | Quality benchmarks using the production reconstruction kernels |
-| `ThermalProbe/Tools/Capture` | Explicit Mac frame capture for benchmarks |
-| `deployments` | Historical, sanitized device deployment records |
-
-For a connected camera on a Mac, `./run.sh --capture` saves one original packed frame to ignored `research/evidence/frame.yuyv`. `./run.sh --capture-burst research/evidence/NEW_BURST` records twelve consecutive frames for benchmark replay. These commands request camera access and save data only when explicitly run. The burst utility checks format and timestamp continuity; its physical burst-capture workflow still needs hardware validation.
-
-Private framework probes, vendor app inspection tools, the old browser relay, hidden hardware-audit commands and duplicate build wrappers have been removed. The app no longer writes an automatic first-frame dump. Original protocol code, public API integrations, useful tests and sanitized historical validation remain. No vendor SDK or proprietary camera software is bundled.
-
-Raw frames, captures, recordings, proprietary downloads, signing material, local logs and research evidence must remain outside commits. The entire local `research/` directory is ignored. Cleanup does not remove existing local research files or user recordings.
-
-## Verified results and remaining hardware tests
-
-- Direct raw capture and temperature decoding were verified on the physical M4 iPad Pro. The native thermal plane is 256×192; the packed USB frame is 256×384 / 196,608 bytes.
-- The continuous driver delivered 1,501 frames over 60.050 seconds (25.00 fps) in a measured hardware run, with no reported packet errors, malformed packets, transfer errors, queue drops or delivered sequence gaps in that run. This is an observation, not a sustained-performance guarantee.
-- An enhanced preview run measured 23.5 updates/s over 40 seconds on the M4 iPad. USB capture and processed preview rates are measured separately. Super sampling produces a 512×384 display plane; temperature measurements use the original sensor plane.
-- Camera command acceptance, readbacks and restoration were tested for the controls documented in [the camera API](docs/CAMERA_API.md). Readback alone does not establish physical calibration accuracy or a compensation parameter's effect.
-- Core and simulator checks cover recording fidelity, recovery, reopening, live scrubbing, mixed gallery ordering, super-sampled preview, rendered MP4 export and background finalization. These do not establish sustained real-camera recording performance.
-
-Remaining hardware work includes longer recordings and thermal/load testing, storage exhaustion, reconnect/background recovery across devices and firmware, controlled image-quality comparisons, and temperature comparison against a calibrated reference. The optional Mac burst-capture workflow also needs a physical test.
-
-## Distribution status
-
-Repository cleanup does not make the current development profiles distribution-ready. App Store preparation still includes DriverKit distribution entitlement approval and provisioning, product naming and artwork review, privacy disclosures, compatibility wording, and physical release validation. The current development USB entitlement remains unchanged so existing personal deployments continue to work.
-
-See [the iPad app guide](docs/IPAD_APP.md), [camera API and validated protocol](docs/CAMERA_API.md), [thermal video format](docs/THERMAL_VIDEO_FORMAT.md), and [reconstruction benchmarks](ThermalProbe/Prototype/Burst/README.md). Historical investigation and deployment details remain in Git history and the sanitized deployment records.
+[iPad guide](docs/IPAD_APP.md) · [Development](docs/DEVELOPMENT.md) · [Hardware validation](docs/DEVELOPMENT.md#verified-results-and-remaining-hardware-tests)

@@ -3,6 +3,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 case "${1:---help}" in
+  --screenshots)
+    shift
+    exec python3 ThermalProbe/scripts/screenshots.py "$@"
+    ;;
   --capture|--capture-burst)
     mode="$1"; shift
     if [[ "$mode" == --capture-burst && "$#" != 1 ]]; then echo "Usage: ./run.sh --capture-burst NEW_DIRECTORY"; exit 2; fi
@@ -39,6 +43,7 @@ case "${1:---help}" in
   --test) shift; exec swift test --package-path ThermalProbe --scratch-path ThermalProbe/.dist/swift-build "$@" ;;
   *)
     echo 'Usage: ./run.sh --index-gallery COPIED_DOCUMENTS NEW_OUTPUT_DIRECTORY | --capture | --capture-burst NEW_DIRECTORY | --build-ios | --test | --test-usb | --test-metalfx | --test-burst NEW_OUTPUT_DIRECTORY | --burst-prototype [options] | --test-ui [xcodebuild options]'
-    echo 'iOS build is unsigned and does not install anything. See README.md for device testing.'
+    echo '       ./run.sh --screenshots [--check | --skip-build] [--output DIRECTORY]'
+    echo 'iOS build is unsigned and does not install anything. See docs/DEVELOPMENT.md for device testing.'
     ;;
 esac

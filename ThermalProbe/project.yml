@@ -143,6 +143,34 @@ targets:
               IOUserClass: P2UserClient
     scheme: {}
 
+  # A separate simulator host uses the production views without embedding the driver.
+  ToastscopeScreenshots:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+        excludes: [App.swift]
+      - App/Assets.xcassets
+      - Tools/Screenshots
+    dependencies:
+      - target: ThermalBurst
+      - target: ThermalProbeCore
+      - target: P2CameraKit
+      - target: P2DriverTransport
+      - sdk: IOKit.framework
+    settings:
+      base:
+        SUPPORTED_PLATFORMS: iphonesimulator
+        TARGETED_DEVICE_FAMILY: "2"
+        PRODUCT_BUNDLE_IDENTIFIER: io.opensnek.ToastscopeScreenshots
+    info:
+      path: .dist/ScreenshotInfo.plist
+      properties:
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight]
+    scheme: {}
+
   ThermalProbeUITests:
     type: bundle.ui-testing
     platform: iOS
