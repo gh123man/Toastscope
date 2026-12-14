@@ -32,19 +32,22 @@ import ThermalProbeCore
     private func render() async throws {
         precondition(model.demo)
         UIView.setAnimationsEnabled(false)
-        let frame = try CoffeeScene.frame()
+        let sample = try SampleScene()
+        let frame = sample.frame
+        model.selectPalette(.spectrum)
         let preview = ThermalRenderer.denoisedPreview(frame, reconstruction: nil)
-        guard let picture = ThermalRenderer.render(frame, palette: .iron, scale: nil,
+        guard var picture = ThermalRenderer.render(frame, palette: .spectrum, scale: nil,
             reconstructedTemperatures: preview) else { throw CaptureFileError.invalidCapture }
+        picture.image = sample.image
         model.picture = picture
-        model.point = ThermalPixel(normalizedX: 0.45, normalizedY: 0.5)
+        model.point = ThermalPixel(normalizedX: 0.62, normalizedY: 0.48)
         model.live = true
 
-        var state = CapturePresentation(palette: .spectrum, scale: picture.scale, orientation: .upright,
+        var state = CapturePresentation(palette: .iron, scale: picture.scale, orientation: .upright,
             point: model.point, fahrenheit: false, showExtrema: true, usesSuperSampling: true)
-        state.region = ThermalRegion(from: .init(normalizedX: 0.26, normalizedY: 0.26),
-                                     to: .init(normalizedX: 0.64, normalizedY: 0.76))
-        guard let recolored = ThermalRenderer.recolor(picture, palette: .spectrum, scale: picture.scale)
+        state.region = ThermalRegion(from: .init(normalizedX: 0.33, normalizedY: 0.37),
+                                     to: .init(normalizedX: 0.75, normalizedY: 0.74))
+        guard let recolored = ThermalRenderer.recolor(picture, palette: .iron, scale: picture.scale)
         else { throw CaptureFileError.invalidCapture }
         let thumbnail = try CaptureImageExporter.png(picture: recolored, presentation: state,
             demo: true, annotated: false, width: 256)
@@ -58,8 +61,8 @@ import ThermalProbeCore
         try await save("gallery")
     }
 
-    // The gallery loads its capture asynchronously. Wait for the large warm
-    // region in the coffee scene so a loading indicator can't replace the image.
+    // The gallery loads its capture asynchronously. Wait for the colored
+    // region in the sample so a loading indicator can't replace the image.
     private func save(_ name: String) async throws {
         for _ in 0..<20 {
             try await Task.sleep(for: .milliseconds(400))
@@ -71,23 +74,26 @@ import ThermalProbeCore
             let image = renderer.image { _ in
                 complete = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
-            guard complete, let cgImage = image.cgImage, containsCoffee(cgImage),
+            guard complete, let cgImage = image.cgImage, containsSample(cgImage),
                   let png = image.pngData() else { continue }
             try png.write(to: URL.documentsDirectory.appending(path: "\(name).png"), options: .atomic)
             return
         }
+        print("Timed out waiting for the thermal image in \(name)")
         throw CaptureFileError.invalidCapture
     }
 
-    private func containsCoffee(_ image: CGImage) -> Bool {
+    private func containsSample(_ image: CGImage) -> Bool {
         guard let context = CGContext(data: nil, width: 32, height: 24, bitsPerComponent: 8,
             bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
             let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
         context.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 24))
-        let warm = (0..<(32 * 24)).filter { i in
-            bytes[i*4] > 200 && bytes[i*4+1] > 100 && bytes[i*4+2] < 225
-        }
-        return warm.count > 32
+        // Both palettes show the flame against a blue background. Exclude
+        // the toolbar and thumbnail so a loading gallery cannot pass.
+        let center = (7...17).flatMap { y in (5...19).map { x in 4 * (y * 32 + x) } }
+        let bright = center.filter { bytes[$0] > 115 || bytes[$0 + 1] > 115 }
+        let blue = center.filter { Int(bytes[$0 + 2]) - Int(bytes[$0]) > 20 }
+        return bright.count >= 10 && blue.count >= 30
     }
 }

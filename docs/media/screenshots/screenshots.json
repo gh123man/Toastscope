@@ -47,15 +47,16 @@
     "ThermalProbe/Sources/ThermalProbeCore/ThermalScaleViewport.swift": "ebddadfc125caabaa109ce77ee78bed7bcc5275d664ab41f06b12cef74228fe2",
     "ThermalProbe/Sources/ThermalProbeCore/ThermalSuperSampledPlane.swift": "63610f0a935b6a093ab6e2da408800992d5832200f244bffc0ee3844d7dadef7",
     "ThermalProbe/Sources/ThermalProbeCore/ThermalVideo.swift": "660da7646ef06b0b2f2efe4c253bf007d8c51f81238d1ac35a984e4c50acc5f5",
-    "ThermalProbe/Tools/Screenshots/CoffeeScene.swift": "d201beabf5522f039b80f4799449bcce37383f8563d20c6d8972b3ac79455b36",
-    "ThermalProbe/Tools/Screenshots/ScreenshotApp.swift": "3d8dd05e58929029f355c47db9a805256d6891e92048c3fea3ccf949d0c3be0e",
+    "ThermalProbe/Tools/Screenshots/SampleScene.swift": "6e7f2a871779d78e1bb5d918e1776d71f29715cbd7df06bf9ac42ba86854a418",
+    "ThermalProbe/Tools/Screenshots/ScreenshotApp.swift": "576beedfd67ccdd8a8f2aa49a3c96858cf5c87f7ea609b68c150a9e37368ac28",
+    "ThermalProbe/Tools/Screenshots/Thermal-clean.png": "0d9f9ceb762b30703b4e94e124e3e5f734748ec62c5e687d8b94a8286e5094e5",
     "ThermalProbe/project.yml": "f633ab405c2334322dfe99d3819522a331949606432e7787ddbfcdfb2f41d5aa",
     "ThermalProbe/scripts/generate_xcodeproj.sh": "024281401c9cd2ab92c88829ace567591e381693683967475b2baea95493367e",
     "ThermalProbe/scripts/screenshots.py": "734290b459c80f15a419fc2e65859b20a0f2d7ff44f73b80084bf2d22ac10bcd",
     "run.sh": "a500670356a5f16e6461f8f2c587a7e337c4fabe02acfcd4870a807540c047aa"
   },
   "images": {
-    "camera.webp": "7518a68ca5a844cf9946de7108c0619b316894a14c68b5657178dbb0a5fe4e7b",
-    "gallery.webp": "508a05cfc5bb7f9ebb503f327ac56a2281b0ccf206a560e6f49bb18d65dfe47c"
+    "camera.webp": "17ed84c96ce23484132a054e8a61dc27f84e43c704ac16f7cc6f7d445678caac",
+    "gallery.webp": "2963ea0868816a6cb8a05019216615731c0c3a11d7f08a341fc0c29b81198852"
   }
 }

@@ -9,13 +9,13 @@
 <p align="center">iPadOS 17+ · Direct USB capture verified on M4 iPad Pro</p>
 
 <p align="center">
-  <img src="docs/media/screenshots/camera.webp" alt="Toastscope measuring a cup of coffee with spot, hottest and coldest readings and a live temperature histogram" width="1000">
+  <img src="docs/media/screenshots/camera.webp" alt="Thermal image of a lit stove burner in Toastscope’s Spectrum palette with spot readings and a temperature histogram" width="1000">
 </p>
-<p align="center"><sub>Toastscope running in iPad Simulator with simulated temperatures.</sub></p>
+<p align="center"><sub>Real thermal image in iPad Simulator. Temperature readings are simulated.</sub></p>
 
 <details>
 <summary>Measure an area and change the palette in the gallery</summary>
-<img src="docs/media/screenshots/gallery.webp" alt="The same cup in the Spectrum palette with minimum, average and maximum temperatures for a selected area" width="1000">
+<img src="docs/media/screenshots/gallery.webp" alt="The same burner in the Iron palette with minimum, average and maximum temperatures for the selected area" width="1000">
 </details>
 
 ## Highlights

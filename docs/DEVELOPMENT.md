@@ -19,7 +19,9 @@ The driver matches USB `0bda:5830`. The app uses `P2CameraKit` and its public IO
 ./run.sh --screenshots --skip-build --output /tmp/toastscope-preview
 ```
 
-Install an iOS Simulator runtime in Xcode and run `brew bundle` for XcodeGen and the WebP encoder. The first command builds the **ToastscopeScreenshots** simulator target and creates a temporary 13-inch iPad Pro simulator. The host renders only its own window, using the app’s SwiftUI camera and gallery views with a simulated temperature field. It never starts camera capture, embeds the USB driver or reads a personal gallery. The simulator is deleted after rendering.
+Install an iOS Simulator runtime in Xcode and run `brew bundle` for XcodeGen and the WebP encoder. The first command builds the **ToastscopeScreenshots** simulator target and creates a temporary 13-inch iPad Pro simulator. The host renders only its own window, using the app’s SwiftUI camera and gallery views with a [clean thermal PNG](../ThermalProbe/Tools/Screenshots/Thermal-clean.png). It never starts camera capture, embeds the USB driver or reads a personal gallery. The simulator is deleted after rendering.
+
+The camera view displays the original PNG in Spectrum. The PNG contains no temperature measurements or scale limits. For the demo readings, histogram and Iron gallery view, the screenshot host maps each color to its closest Spectrum palette entry and assigns it a simulated temperature between 20 and 275 °C. The PNG and sample code belong only to the screenshot target.
 
 Review both WebP files and commit them with `docs/media/screenshots/screenshots.json` whenever the tracked sources change. GitHub Actions runs the check on pull requests and pushes to main. The manifest records SHA-256 hashes of the sources and images. Simulator rendering can vary slightly between runs, so CI checks the committed images against the manifest without re-rendering them. Use `--check` to verify them with Python alone, `--output` for a separate preview directory and `--skip-build` to reuse a matching local simulator build.
 
